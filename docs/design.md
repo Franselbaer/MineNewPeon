@@ -158,6 +158,13 @@ Eigene lokale CA genügt, kein Let's Encrypt.
   `<hostname>.local`, `minenewpeon.local` und die aktuelle IP. HTTP leitet auf HTTPS um.
 - Die CA-Datei steht in der Oberfläche zum Import bereit, mit Anleitung je Betriebssystem.
   Ohne Import zeigt der Browser eine Warnung, die man einmal bestätigen kann.
-- Das Zertifikat wird bei IP- oder Hostnamenwechsel neu ausgestellt, die CA bleibt gleich (einmal importieren genügt).
+- Namensliste (SAN), vor dem Ausstellen ermittelt:
+  - Hostname des Systems und `minenewpeon.local`
+  - der Name, den der Pi per DHCP bekommen hat (aus dem Lease des Netzwerkdienstes, je nach Image systemd-networkd,
+    NetworkManager oder dhcpcd; ersatzweise Rückwärtsauflösung der eigenen IP), auch mit der Domain aus dem Lease
+  - alle lokalen IP-Adressen (v4 und v6, ohne Link-Local-Zwang)
+- Der Daemon prüft die Liste beim Start und danach regelmäßig (alle 60 Sekunden). Weicht sie vom Zertifikat ab
+  (neue IP, neuer Hostname, neuer DHCP-Name) oder läuft das Zertifikat in weniger als 30 Tagen ab, stellt er ein neues
+  aus und lädt es ohne Neustart (`tls.Config.GetCertificate`). Die CA bleibt gleich, einmal importieren genügt.
 - HTTP-only bleibt als bewusster Schalter für Testumgebungen.
 - Das Passwort der Oberfläche (Basic Auth) setzt HTTPS voraus, sonst läuft es im Klartext durchs Netz.
