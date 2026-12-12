@@ -20,6 +20,21 @@ getrennt vom Aufbau von MineNewPeon, wird er aktualisiert. Erste Version des For
 - Tests: Funktionstest mit Mock-Pool läuft in MineNewPeon; für den Fork eigene Tests ergänzen.
 - Pipeline im Fork gibt `bfgminer --help` und die Treiberliste als Artefakt aus, um Optionen zu belegen.
 
+## Veraltete und verworfene Arbeit bei schnellen Pool-Wechseln
+
+Beobachtung (Martin, 12.12.2026, rund 8 GH/s, gute Erfahrungen mit public-pool.io): Bei geteilten Pools kann neue Arbeit
+so schnell kommen, dass langsame Geräte ihren Nonce-Bereich nicht fertig scannen, vor allem wenn die Schwierigkeit hoch ist.
+Folge: viele verworfene (Discarded) und veraltete (Stale) Shares.
+
+- Kennzahlen aus der API (`summary`: Discarded, Stale, Getworks) in der Oberfläche anzeigen und bei hoher Quote (z. B. über 5 %) warnen.
+- Stellschrauben prüfen und anbieten: Scan-Zeit je Gerät, Verfallszeit (`--expiry`), Warteschlange (`--queue`), Treiber-Timing.
+- Test: Mock-Pool mit häufigem `mining.notify` (clean_jobs) und hoher Schwierigkeit gegen den CPU-Miner, Stale-Quote messen.
+
+## Branches im Fork, die sich anzusehen lohnen
+
+Der Fork enthält viele Upstream-Branches. Für diese Runde interessant: `cksuggest` (vermutlich Schwierigkeitsvorschlag an den Pool),
+`retrodiff`, `opt_sha256d`, `segwit`, `zeusminer-support`. Vor einer Übernahme prüfen, was sie ändern und ob sie bauen.
+
 ## Vorgehen
 
 Je Punkt ein `feature/*`- oder `bug/*`-Branch im Fork, PR nach `dev`, Funktionstest grün, dann Release-Tag.
