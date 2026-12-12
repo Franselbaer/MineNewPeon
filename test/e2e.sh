@@ -43,4 +43,19 @@ wait_for "Status zeigt Pool 2" "api http://127.0.0.1:8080/api/status | grep -q 1
 # Miner-Neustart per Oberfläche
 api -X POST http://127.0.0.1:8080/api/action/restart-miner >/dev/null
 wait_for "Miner nach Neustart wieder erreichbar" "api http://127.0.0.1:8080/api/status | grep -q '\"miner_version\":\"bfgminer 5.5.0'" 60
+# --- CPU-Mining: echte Hashrate und angenommene Shares, höchstens 90 s und ein Thread ---
+kill %1 %2 2>/dev/null || true
+pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
+mockpool -listen 127.0.0.1:3335 -diff 0.0005 >"$T/pool3.log" 2>&1 &
+cat >"$T/config-cpu.json" <<JSON
+{"listen":"127.0.0.1:8081","state_dir":"$T/state-cpu",
+ "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4029",
+          "args":["-S","cpu:auto","--cpu-threads","1","--algo","c"]},
+ "pools":[{"url":"stratum+tcp://127.0.0.1:3335","user":"cpu","pass":"x","enabled":true}]}
+JSON
+minenewpeon -config "$T/config-cpu.json" >"$T/daemon-cpu.log" 2>&1 &
+wait_for "CPU-Initialpasswort" "test -s $T/state-cpu/initial-password" 15
+PW=$(cat "$T/state-cpu/initial-password")
+wait_for "CPU-Gerät erscheint" "api http://127.0.0.1:8081/api/status | grep -q '\"Name\":\"CPU'" 60
+wait_for "CPU-Miner liefert angenommene Shares" "api http://127.0.0.1:8081/api/status | grep -Eq '\"Accepted\":[1-9]'" 90
 echo "ALLE FUNKTIONSTESTS BESTANDEN"

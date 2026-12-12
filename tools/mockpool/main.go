@@ -11,8 +11,12 @@ import (
 	"net"
 )
 
+// diff ist die vorgegebene Share-Schwierigkeit, mit kleinen Werten findet auch ein CPU-Thread sofort Shares.
+var diff = 1.0
+
 func main() {
 	addr := flag.String("listen", "127.0.0.1:3333", "Adresse")
+	flag.Float64Var(&diff, "diff", 1, "Schwierigkeit, die der Pool vorgibt (klein = Shares sofort)")
 	flag.Parse()
 	l, err := net.Listen("tcp", *addr)
 	if err != nil {
@@ -51,7 +55,7 @@ func serve(c net.Conn) {
 				[]any{[]any{"mining.set_difficulty", "1"}, []any{"mining.notify", "1"}}, "08000002", 4}})
 		case "mining.authorize":
 			send(map[string]any{"id": req.ID, "error": nil, "result": true})
-			send(map[string]any{"id": nil, "method": "mining.set_difficulty", "params": []any{1}})
+			send(map[string]any{"id": nil, "method": "mining.set_difficulty", "params": []any{diff}})
 			send(map[string]any{"id": nil, "method": "mining.notify", "params": []any{
 				"1", "0000000000000000000000000000000000000000000000000000000000000000",
 				"01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff",
