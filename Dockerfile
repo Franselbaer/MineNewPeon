@@ -32,5 +32,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=bfg /opt/bfgminer /opt/bfgminer
 COPY --from=go /out/ /usr/local/bin/
 COPY test/e2e.sh /usr/local/bin/e2e.sh
-ENV PATH=/opt/bfgminer/bin:$PATH
+ENV PATH=/opt/bfgminer/bin:$PATH LD_LIBRARY_PATH=/opt/bfgminer/lib
 CMD ["/usr/local/bin/e2e.sh"]

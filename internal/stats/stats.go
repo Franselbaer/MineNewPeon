@@ -29,8 +29,8 @@ var Tiers = []Tier{
 type ring struct {
 	Vals []float64 `json:"vals"` // NaN als -1 gespeichert
 	Last int64     `json:"last"` // Index (Unix/Step) des letzten Slots
-	sum  float64
-	n    int
+	Sum  float64 `json:"sum"` // laufender, noch nicht abgeschlossener Slot
+	N    int     `json:"n"`
 }
 
 type Store struct {
@@ -62,19 +62,19 @@ func (s *Store) Add(now time.Time, mhs float64) {
 		for r.Last < idx { // Slot abschließen, Lücken bleiben leer
 			r.flush(t.Slots)
 		}
-		r.sum += mhs
-		r.n++
+		r.Sum += mhs
+		r.N++
 	}
 }
 
 func (r *ring) flush(slots int) {
 	v := -1.0
-	if r.n > 0 {
-		v = r.sum / float64(r.n)
+	if r.N > 0 {
+		v = r.Sum / float64(r.N)
 	}
 	copy(r.Vals, r.Vals[1:])
 	r.Vals[slots-1] = v
-	r.sum, r.n = 0, 0
+	r.Sum, r.N = 0, 0
 	r.Last++
 }
 
@@ -87,8 +87,8 @@ func (s *Store) Series(tier string) []float64 {
 		return nil
 	}
 	out := append([]float64(nil), r.Vals...)
-	if r.n > 0 { // laufenden Slot ersetzt den letzten Wert
-		out[len(out)-1] = r.sum / float64(r.n)
+	if r.N > 0 { // laufenden Slot ersetzt den letzten Wert
+		out[len(out)-1] = r.Sum / float64(r.N)
 	}
 	return out
 }
