@@ -24,6 +24,8 @@ docker run --rm --platform linux/arm/v6 -v "$W/ov:/out" alpine:${ALPINE_VER%.*} 
   tar -C /r --exclude=./etc --exclude=./var --exclude=./lib/apk --exclude='./lib/ld-musl*' --exclude='./lib/libc.musl*' \
       --exclude=./bin --exclude=./sbin --exclude=./usr/bin --exclude=./usr/sbin --exclude=./usr/share -cf - . | tar -C /out -xf -"
 
+sudo chown -R "$(id -u):$(id -g)" "$W/ov"
+
 # 3. Overlay zusammenstellen
 cp -a "$HERE/overlay/." "$W/ov/"
 install -D -m 755 "$DAEMON" "$W/ov/usr/local/bin/minenewpeon"
