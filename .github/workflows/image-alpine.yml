@@ -76,11 +76,24 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           for i in $(seq 1 40); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
           f=minenewpeon-${GITHUB_REF_NAME}-alpine-armv6.img.xz
           mv minenewpeon-alpine-armv6.img.xz "$f"; sha256sum "$f" > "$f.sha256"
-          # Das Update über die Weboberfläche tauscht nur die Konfigurationsdatei der Boot-Partition aus
+          # Das Update über die Weboberfläche tauscht nur die Konfigurationsdatei der Boot-Partition aus.
+          # Die Prüfsummendatei wird mit dem Release-Schlüssel signiert (wenn hinterlegt).
           u=minenewpeon-${GITHUB_REF_NAME}-alpine-armv6.apkovl.tar.gz
-          cp /tmp/minenewpeon.apkovl.tar.gz "$u"; sha256sum "$u" > "$u.sha256"
-          gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" "$u" "$u.sha256" --clobber
+          cp /tmp/minenewpeon.apkovl.tar.gz "$u"; sha256sum "$u" > SHA256SUMS-alpine-armv6
+          extra=""
+          if [ -n "$SIGNING_KEY" ]; then
+            umask 077
+            printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/release-key.pem"
+            openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/release-key.pem" -in SHA256SUMS-alpine-armv6 -out SHA256SUMS-alpine-armv6.sig
+            rm -f "$RUNNER_TEMP/release-key.pem"
+            test "$(stat -c %s SHA256SUMS-alpine-armv6.sig)" = 64
+            extra=SHA256SUMS-alpine-armv6.sig
+          else
+            echo "::notice::RELEASE_SIGNING_KEY nicht gesetzt, Update-Paket bleibt unsigniert"
+          fi
+          gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" "$u" SHA256SUMS-alpine-armv6 $extra --clobber

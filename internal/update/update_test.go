@@ -1,6 +1,8 @@
 package update
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
@@ -37,6 +39,8 @@ func apkovl(t *testing.T, files ...string) []byte {
 var goodFiles = []string{"usr/local/bin/minenewpeon", "etc/init.d/minenewpeon", "etc/fstab"}
 
 type fixture struct {
+	priv     ed25519.PrivateKey // Schlüssel, mit dem der Test-Server signiert
+	noSig    bool               // Release ohne Signaturdatei
 	srv      *httptest.Server
 	boot     string
 	m        *Manager
@@ -48,6 +52,8 @@ type fixture struct {
 func newFixture(t *testing.T, tag, current string, pkg []byte, sum string) *fixture {
 	t.Helper()
 	f := &fixture{boot: t.TempDir()}
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	f.priv = priv
 	name := "minenewpeon-" + tag + "-alpine-armv6.apkovl.tar.gz"
 	if sum == "" {
 		s := sha256.Sum256(pkg)
@@ -61,24 +67,30 @@ func newFixture(t *testing.T, tag, current string, pkg []byte, sum string) *fixt
 			{Tag: "v0.0.1", Assets: []Asset{}},
 			{Tag: tag, Body: "Hinweise", Assets: []Asset{
 				{Name: name, URL: f.srv.URL + "/pkg"},
-				{Name: name + ".sha256", URL: f.srv.URL + "/sum"},
-			}},
+				{Name: "SHA256SUMS-alpine-armv6", URL: f.srv.URL + "/sum"},
+				{Name: "SHA256SUMS-alpine-armv6.sig", URL: f.srv.URL + "/sig"},
+			}[:map[bool]int{true: 2, false: 3}[f.noSig]]},
 			{Tag: "v9.9.9", Prerelease: true, Assets: []Asset{{Name: "minenewpeon-v9.9.9-alpine-armv6.apkovl.tar.gz", URL: f.srv.URL + "/pkg"}}},
 		})
 	})
 	mux.HandleFunc("/pkg", func(w http.ResponseWriter, r *http.Request) { w.Write(pkg) })
-	mux.HandleFunc("/sum", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(sum + "  " + name + "\n")) })
+	sums := []byte(sum + "  " + name + "\n")
+	mux.HandleFunc("/sum", func(w http.ResponseWriter, r *http.Request) { w.Write(sums) })
+	mux.HandleFunc("/sig", func(w http.ResponseWriter, r *http.Request) { w.Write(f.sig(sums)) })
 	if err := os.WriteFile(filepath.Join(f.boot, apkovlName), []byte("alt"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	f.m = &Manager{
 		APIBase: f.srv.URL, Repo: "x/y", Arch: "armv6", Current: current, BootDir: f.boot, WorkDir: t.TempDir(),
+		Keys: []ed25519.PublicKey{pub}, RequireSig: true,
 		AllowURL: func(u *url.URL) bool { return strings.HasPrefix(u.String(), f.srv.URL) },
 		Remount:  func(rw bool) error { f.remounts = append(f.remounts, rw); return nil },
 		Restart:  func() error { f.restarts++; return nil },
 	}
 	return f
 }
+
+func (f *fixture) sig(b []byte) []byte { return ed25519.Sign(f.priv, b) }
 
 func read(t *testing.T, p string) string {
 	t.Helper()
@@ -193,5 +205,32 @@ func TestRemountFailureLeavesFile(t *testing.T) {
 	}
 	if read(t, filepath.Join(f.boot, apkovlName)) != "alt" {
 		t.Fatal("Datei darf unverändert bleiben")
+	}
+}
+
+func TestRejectsMissingOrWrongSignature(t *testing.T) {
+	pkg := apkovl(t, goodFiles...)
+	// Release ohne Signaturdatei: bei vorgeschriebener Signatur ablehnen
+	f := newFixture(t, "v0.2.0", "v0.1.6", pkg, "")
+	other, _, _ := ed25519.GenerateKey(rand.Reader)
+	f.m.Keys = []ed25519.PublicKey{other} // Server signiert mit einem anderen Schlüssel
+	if err := f.m.Install(context.Background()); err == nil || !strings.Contains(err.Error(), "Signatur") {
+		t.Fatalf("falsche Signatur muss abgelehnt werden: %v", err)
+	}
+	if read(t, filepath.Join(f.boot, apkovlName)) != "alt" || f.restarts != 0 {
+		t.Fatal("Boot-Partition darf nicht angefasst werden")
+	}
+}
+
+func TestRejectsUnsignedWhenEnforced(t *testing.T) {
+	f := newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, goodFiles...), "")
+	f.noSig = true
+	if err := f.m.Install(context.Background()); err == nil || !strings.Contains(err.Error(), "nicht signiert") {
+		t.Fatalf("unsigniert muss abgelehnt werden: %v", err)
+	}
+	// ohne eingebaute Schlüssel (Übergangszustand) bleibt das Update möglich
+	f.m.Keys, f.m.RequireSig = nil, false
+	if err := f.m.Install(context.Background()); err != nil {
+		t.Fatalf("ohne Schlüssel erlaubt: %v", err)
 	}
 }

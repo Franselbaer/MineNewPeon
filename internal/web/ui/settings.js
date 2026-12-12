@@ -45,7 +45,7 @@ async function checkUpdate() {
     if (!u.supported) { info.textContent = 'Version ' + u.current + '. ' + (u.reason || 'Updates are not available here.'); return; }
     if (u.error) { info.textContent = 'Version ' + u.current + '. Could not check for updates: ' + u.error; return; }
     if (!u.available) { info.textContent = 'Version ' + u.current + '. You are up to date.'; return; }
-    info.textContent = 'Version ' + u.current + ' is installed. ' + u.latest + ' is available. Your settings, password and pools stay.';
+    info.textContent = 'Version ' + u.current + ' is installed. ' + u.latest + ' is available. Your settings, password and pools stay.' + (u.sig_enforced ? '' : ' Note: this update cannot be checked against a signature yet, only against its checksum.');
     if (u.notes) { $('#unotes').textContent = u.notes; $('#unotes').hidden = false; }
     btn.hidden = false; btn.textContent = 'Install ' + u.latest; btn.dataset.armed = '';
     btn.onclick = () => {

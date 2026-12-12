@@ -4,6 +4,7 @@
 package update
 
 import (
+	"crypto/ed25519"
 	"archive/tar"
 	"compress/gzip"
 	"context"
@@ -23,6 +24,7 @@ import (
 	"sync"
 
 	"github.com/Franselbaer/MineNewPeon/internal/fetch"
+	"github.com/Franselbaer/MineNewPeon/internal/verify"
 )
 
 const (
@@ -61,6 +63,7 @@ type Info struct {
 	Latest    string `json:"latest"`
 	Available bool   `json:"available"`
 	Notes     string `json:"notes"`
+	SigEnforced bool `json:"sig_enforced"` // Update wird nur mit gültiger Signatur installiert
 	Supported bool   `json:"supported"` // false: kein Alpine-Image mit Boot-Partition, Update nicht möglich
 	Reason    string `json:"reason,omitempty"`
 }
@@ -75,6 +78,10 @@ type Manager struct {
 	Client  *http.Client
 	// AllowURL: siehe fetch.Fetcher.
 	AllowURL func(*url.URL) bool
+	// Keys sind die fest eingebauten Release-Schlüssel. RequireSig verlangt eine gültige Signatur der Prüfsummen
+	// (gilt, sobald Schlüssel eingebaut sind); sonst wird unsigniert installiert und das angezeigt.
+	Keys       []ed25519.PublicKey
+	RequireSig bool
 	// Remount hängt die Boot-Partition beschreibbar (true) oder schreibgeschützt (false) ein.
 	Remount func(rw bool) error
 	// Restart startet das Gerät neu.
@@ -148,6 +155,9 @@ func (m *Manager) assetName(tag string) string {
 	return fmt.Sprintf("minenewpeon-%s-alpine-%s.apkovl.tar.gz", tag, m.Arch)
 }
 
+// sumsName ist die Prüfsummendatei zum Paket (Format von sha256sum), die signiert wird.
+func (m *Manager) sumsName() string { return "SHA256SUMS-alpine-" + m.Arch }
+
 // supported prüft, ob dieses System aktualisiert werden kann.
 func (m *Manager) supported() (bool, string) {
 	if m.Arch == "" || m.BootDir == "" || m.Remount == nil || m.Restart == nil {
@@ -197,7 +207,7 @@ func findAsset(r Release, name string) *Asset {
 // Check fragt die neueste Version ab.
 func (m *Manager) Check(ctx context.Context) (Info, error) {
 	ok, why := m.supported()
-	info := Info{Current: m.Current, Supported: ok, Reason: why}
+	info := Info{Current: m.Current, Supported: ok, Reason: why, SigEnforced: len(m.Keys) > 0 && m.RequireSig}
 	if !ok {
 		return info, nil
 	}
@@ -242,13 +252,25 @@ func (m *Manager) Install(ctx context.Context) (err error) {
 	}
 	tag = r.Tag
 	pkg := findAsset(*r, m.assetName(tag))
-	sumA := findAsset(*r, m.assetName(tag)+".sha256")
+	sumA, sigA := findAsset(*r, m.sumsName()), findAsset(*r, m.sumsName()+".sig")
 	if sumA == nil {
-		return errors.New("Release enthält keine Prüfsumme (.sha256) für das Update")
+		return errors.New("Release enthält keine Prüfsummen (" + m.sumsName() + ") für das Update")
 	}
-	want, err := m.readSum(ctx, sumA.URL, m.assetName(tag))
+	sums, err := m.fetcher().ReadAll(ctx, sumA.URL, maxSum)
 	if err != nil {
-		return err
+		return fmt.Errorf("Prüfsummen laden: %w", err)
+	}
+	switch {
+	case sigA != nil && len(m.Keys) > 0:
+		sig, err := m.fetcher().ReadAll(ctx, sigA.URL, 4096)
+		if err != nil {
+			return fmt.Errorf("Signatur laden: %w", err)
+		}
+		if err := verify.VerifySums(sums, sig, m.Keys); err != nil {
+			return fmt.Errorf("Signatur ungültig: %w", err)
+		}
+	case m.RequireSig && len(m.Keys) > 0:
+		return errors.New("Update ist nicht signiert, die Signatur ist aber vorgeschrieben")
 	}
 
 	if err := os.MkdirAll(m.WorkDir, 0o755); err != nil {
@@ -275,8 +297,9 @@ func (m *Manager) Install(ctx context.Context) (err error) {
 		return errors.New("Update zu groß")
 	}
 	m.set("verifying", tag, "Prüfsumme und Inhalt prüfen")
-	if got := hex.EncodeToString(h.Sum(nil)); got != want {
-		return errors.New("Prüfsumme des Updates stimmt nicht")
+	want := hex.EncodeToString(h.Sum(nil))
+	if err := verify.CheckSum(sums, m.assetName(tag), want); err != nil {
+		return fmt.Errorf("Prüfsumme des Updates stimmt nicht: %w", err)
 	}
 	if err := tmp.Sync(); err != nil {
 		return err
@@ -294,25 +317,6 @@ func (m *Manager) Install(ctx context.Context) (err error) {
 	}
 	m.set("restarting", tag, "Gerät startet neu")
 	return m.Restart()
-}
-
-// readSum liest eine Prüfsummendatei ("<hex>  <name>" oder nur "<hex>").
-func (m *Manager) readSum(ctx context.Context, u, name string) (string, error) {
-	b, err := m.fetcher().ReadAll(ctx, u, maxSum)
-	if err != nil {
-		return "", fmt.Errorf("Prüfsumme laden: %w", err)
-	}
-	f := strings.Fields(string(b))
-	if len(f) == 0 || len(f[0]) != 64 {
-		return "", errors.New("Prüfsummendatei ungültig")
-	}
-	if len(f) > 1 && strings.TrimPrefix(f[1], "*") != name {
-		return "", errors.New("Prüfsummendatei gehört zu einer anderen Datei")
-	}
-	if _, err := hex.DecodeString(f[0]); err != nil {
-		return "", errors.New("Prüfsummendatei ungültig")
-	}
-	return strings.ToLower(f[0]), nil
 }
 
 // checkApkovl prüft, ob das Archiv lesbar ist und das Nötigste enthält. Entpackt wird nichts.
