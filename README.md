@@ -4,19 +4,19 @@ Neuaufbau von [MinePeon](https://mineforeman.com/minepeon/) (Neil Fincham, GPLv3
 ein schlankes Linux-Image für Raspberry Pi mit automatisch gestartetem Miner und einer einfachen
 Weboberfläche zum Steuern und Auswerten. Gedacht für Hobby-Hardware (USB-ASIC und FPGA-Sticks), nicht als Gewinnprojekt.
 
-Status: erste Vorabversion (v0.1.2). Der Daemon läuft und wird in der Pipeline gegen einen echten BFGMiner getestet.
-Das Raspberry-Pi-Image wird beim Release gebaut, ist aber noch nicht auf echter Hardware geprüft.
+Status: Vorabversion (v0.1.3). Der Daemon läuft und wird in der Pipeline gegen einen echten BFGMiner getestet.
+Das Raspberry-Pi-Image (Alpine Linux, zuerst für den Pi 1) wird beim Release gebaut und im Emulator getestet, ist aber noch nicht auf echter Hardware geprüft.
 Wie man es installiert, steht in der [Installationsanleitung](docs/install.md).
 
 ## Schnellstart
 
-1. Aus den [Releases](https://github.com/Franselbaer/MineNewPeon/releases) das Image für das eigene Gerät laden:
-   `armhf` für Raspberry Pi 2 und 3, `arm64` für Pi 3 (64 Bit), 4, 5 und Zero 2.
+1. Aus den [Releases](https://github.com/Franselbaer/MineNewPeon/releases) das Image laden:
+   `alpine-armv6` für den Raspberry Pi 1. Images für Pi 2 bis 5 folgen.
 2. Mit dem [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (Eintrag "Eigenes Image verwenden") auf eine SD-Karte oder einen USB-Stick schreiben.
-3. Optional, aber empfohlen: auf der Boot-Partition die Datei `minenewpeon-password` mit dem gewünschten Passwort anlegen (siehe Anleitung). Ohne Datei gilt das Standardpasswort `minenewpeon`, die Oberfläche verlangt dann sofort ein neues.
+3. Optional, aber empfohlen: auf dem Laufwerk `ALPINE` (Boot-Partition) die Datei `minenewpeon-password` mit dem gewünschten Passwort anlegen (siehe Anleitung). Ohne Datei gilt das Standardpasswort `minenewpeon`, die Oberfläche verlangt dann sofort ein neues.
 4. Pi mit Netzwerkkabel (der Router muss per DHCP eine Adresse vergeben) und Miner-Sticks starten, im Browser
-   `https://minenewpeon.local` öffnen. Es funktioniert auch die IP-Adresse (`https://<IP-Adresse>`, im Router nachsehen)
-   oder der Name, den der Router dem Pi per DHCP zugewiesen hat. Die Zertifikatswarnung bestätigen (siehe Anleitung),
+   `https://<IP-Adresse>` öffnen (im Router nachsehen) oder den Namen, den der Router dem Pi per DHCP zugewiesen hat.
+   `minenewpeon.local` geht im Alpine-Image noch nicht. Die Zertifikatswarnung bestätigen (siehe Anleitung),
    Passwort ändern, Pool eintragen, fertig.
 
 Raspberry Pi 1 und Zero (ARMv6) werden noch nicht unterstützt, sind aber als Ziel fest eingeplant: Möglichst viel alte Hardware soll laufen.
@@ -34,9 +34,9 @@ Raspberry Pi 1 und Zero (ARMv6) werden noch nicht unterstützt, sind aber als Zi
 | Stratum-V2-Pools über Translator-Proxy | geplant |
 | HTTPS mit selbstsigniertem Zertifikat, Namen folgen DHCP-Name und IP | gebaut |
 | Signierte Releases (Ed25519 über SHA256SUMS) | vorbereitet, noch ohne Schlüssel |
-| Raspberry-Pi-Image (armhf und arm64), Bau beim Release | gebaut, nicht auf Hardware geprüft |
-| Image mit schreibgeschützter Wurzel und Datenpartition (SD-Karte schonen) | geplant |
-| Raspberry Pi 1 und Zero (ARMv6) | geplant |
+| Alpine-Image für den Pi 1 (ARMv6, rund 70 MB, System im RAM, Datenpartition), Starttest im Emulator | gebaut, nicht auf Hardware geprüft |
+| Images für Pi 2 bis 5 (armv7, aarch64) | geplant, BFGMiner-Pakete sind gebaut |
+| Raspberry Pi Zero (kein Ethernet) | später |
 | XMRig als optionaler zweiter Miner | geplant |
 
 Der Entwurf steht in [docs/design.md](docs/design.md), die Installation in [docs/install.md](docs/install.md), die Aufräum-Liste für BFGMiner in
@@ -127,7 +127,7 @@ flowchart LR
 
 Es wird nichts lokal installiert oder gebaut. Alles läuft in GitHub Actions (Go-Prüfung, Funktionstest im Container mit
 BFGMiner 5.5.0 aus dem Quellcode, Mock-Pool unter `tools/mockpool`). Der Test begrenzt sich selbst auf höchstens
-170 Sekunden und einen CPU-Kern.
+280 Sekunden und einen CPU-Kern.
 
 ## Lizenz
 

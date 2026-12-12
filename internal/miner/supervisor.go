@@ -10,6 +10,10 @@ import (
 	"time"
 )
 
+// restartPause ist die Mindestpause zwischen Ende und Neustart des Miners. Sie schützt kleine Geräte vor
+// Dauerlast bei Fehlern und gibt frisch eingesteckten USB-Geräten Zeit, sich bereit zu machen.
+var restartPause = 10 * time.Second
+
 // Supervisor startet den Miner als Kindprozess und startet ihn nach einem Absturz neu.
 type Supervisor struct {
 	// op serialisiert Start, Stop und Restart. mu schützt nur den Zustand und wird nie
@@ -72,7 +76,7 @@ func (s *Supervisor) loop(ctx context.Context, argv, env []string, done chan str
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(3 * time.Second):
+		case <-time.After(restartPause):
 		}
 	}
 }

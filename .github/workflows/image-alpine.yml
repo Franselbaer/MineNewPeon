@@ -1,0 +1,83 @@
+name: Image Alpine
+
+# Prototyp: schlankes Alpine-Image für Raspberry Pi 1 (ARMv6). Manuell oder bei Release-Tags.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/alpine**', 'bug/alpine**']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: write
+
+env:
+  BFGMINER_REPO: Franselbaer/bfgminer
+  BFGMINER_TAG: v5.5.4
+
+jobs:
+  image:
+    name: Image (Alpine, armv6)
+    # ARM-Runner: der ARMv6-Container (Laufzeitbibliotheken) und der Starttest laufen ohne QEMU-Binfmt
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: BFGMiner-Release vorhanden? (früh prüfen, vor dem Bauen)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=$(gh release view "$BFGMINER_TAG" -R "$BFGMINER_REPO" --json assets --jq '.assets[].name') \
+            || { echo "::error::Release $BFGMINER_TAG fehlt in $BFGMINER_REPO (noch nicht gebaut oder Tag falsch)"; exit 1; }
+          echo "$assets" | grep -Eq '^bfgminer-.*-alpine-armv6\.tar\.gz$' \
+            || { echo "::error::Release $BFGMINER_TAG hat kein Paket '^bfgminer-.*-alpine-armv6\.tar\.gz$'"; echo "$assets"; exit 1; }
+      - uses: actions/checkout@v4
+      # Nicht jeder ARM-Runner kann 32-Bit-ARM (AArch32). Erst probieren, sonst QEMU nachladen.
+      - name: 32-Bit-ARM nativ möglich?
+        id: arm32
+        continue-on-error: true
+        run: docker run --rm --platform linux/arm/v6 ghcr.io/franselbaer/mirror/alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc true
+      - uses: docker/setup-qemu-action@v3
+        if: steps.arm32.outcome == 'failure'
+        with: { platforms: arm }
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.24', cache: false }
+      - uses: actions/cache@v4
+        with:
+          path: /home/runner/mnp-cache
+          key: alpine-${{ hashFiles('image/alpine/versions.env') }}-${{ env.BFGMINER_TAG }}
+      - name: Daemon bauen (ARMv6)
+        run: |
+          GOOS=linux GOARCH=arm GOARM=6 CGO_ENABLED=0 go build -trimpath \
+            -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o /tmp/minenewpeon ./cmd/minenewpeon
+      - name: BFGMiner (Alpine, ARMv6) aus dem Fork laden und prüfen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$BFGMINER_TAG" -R "$BFGMINER_REPO" -p "bfgminer-*-alpine-armv6.tar.gz" -p SHA256SUMS -D /tmp/bfg
+          (cd /tmp/bfg && sha256sum --ignore-missing -c SHA256SUMS)
+      - name: Image bauen
+        env:
+          CACHE_DIR: /home/runner/mnp-cache
+          APKOVL_OUT: /tmp/minenewpeon.apkovl.tar.gz
+        run: |
+          image/alpine/build.sh "$PWD/minenewpeon-alpine-armv6.img" /tmp/minenewpeon /tmp/bfg/bfgminer-*-alpine-armv6.tar.gz "${BFGMINER_TAG#v}"
+      - name: Starttest in QEMU
+        timeout-minutes: 12
+        env:
+          CACHE_DIR: /home/runner/mnp-cache
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm e2fsprogs >/dev/null
+          go build -o /tmp/mockpool ./tools/mockpool
+          MOCKPOOL=/tmp/mockpool image/alpine/boot-test.sh /tmp/minenewpeon.apkovl.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-alpine-armv6
+          path: minenewpeon-alpine-armv6.img.xz
+      - name: An das Release anhängen
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 40); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
+          f=minenewpeon-${GITHUB_REF_NAME}-alpine-armv6.img.xz
+          mv minenewpeon-alpine-armv6.img.xz "$f"; sha256sum "$f" > "$f.sha256"
+          gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" --clobber

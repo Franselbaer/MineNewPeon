@@ -1,0 +1,13 @@
+{
+  "listen": ":80",
+  "state_dir": "/var/lib/minenewpeon",
+  "password_file": "/media/mmcblk0p1/minenewpeon-password",
+  "miner": {
+    "backend": "bfgminer",
+    "binary": "/opt/minenewpeon/miners/bfgminer/current/bin/bfgminer",
+    "api_addr": "127.0.0.1:4028",
+    "args": []
+  },
+  "pools": [],
+  "power_actions": true
+}

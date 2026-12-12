@@ -1,9 +1,10 @@
 name: Image
 
-# Raspberry-Pi-Images werden nur bei einem Release gebaut (Tag vX.Y.Z), nicht bei jedem Push.
+# Pi-OS-Images (pi-gen) sind der Altweg: Alpine wird die Basis (siehe image-alpine.yml). Nur noch von Hand und auf Branches
+# feature/pios**, bis das Alpine-Image auf den Geräten läuft und dieser Weg entfernt wird.
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+    branches: ['feature/pios**']
   workflow_dispatch:
 
 permissions:
@@ -12,7 +13,7 @@ permissions:
 env:
   # BFGMiner-Release im Fork, das ins Image kommt (Tag im Fork, Paketname bfgminer-<tag>-linux-<arch>.tar.gz)
   BFGMINER_REPO: Franselbaer/bfgminer
-  BFGMINER_TAG: v5.5.1
+  BFGMINER_TAG: v5.5.4
 
 jobs:
   image:
@@ -27,6 +28,14 @@ jobs:
           - { variant: armhf, goarch: arm, pigen: bookworm }
           - { variant: arm64, goarch: arm64, pigen: bookworm-arm64 }
     steps:
+      - name: BFGMiner-Release vorhanden? (früh prüfen, vor dem Bauen)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=$(gh release view "$BFGMINER_TAG" -R "$BFGMINER_REPO" --json assets --jq '.assets[].name') \
+            || { echo "::error::Release $BFGMINER_TAG fehlt in $BFGMINER_REPO (noch nicht gebaut oder Tag falsch)"; exit 1; }
+          echo "$assets" | grep -Eq '^bfgminer-.*-linux-${{ matrix.variant }}\.tar\.gz$' \
+            || { echo "::error::Release $BFGMINER_TAG hat kein Paket '^bfgminer-.*-linux-${{ matrix.variant }}\.tar\.gz$'"; echo "$assets"; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: { go-version: '1.24', cache: false }

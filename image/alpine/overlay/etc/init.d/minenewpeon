@@ -1,0 +1,44 @@
+#!/sbin/openrc-run
+name="minenewpeon"
+description="MineNewPeon daemon"
+command=/usr/local/bin/minenewpeon
+command_args="-config /var/lib/minenewpeon/config.json"
+command_background=true
+pidfile=/run/minenewpeon.pid
+output_log=/var/log/minenewpeon.log
+error_log=/var/log/minenewpeon.log
+export LD_LIBRARY_PATH=/opt/minenewpeon/miners/bfgminer/current/lib
+
+depend() {
+	need net localmount
+	after firewall
+}
+
+start_pre() {
+	# Boot-Partition ist im Diskless-Modus schreibgeschützt eingehängt; der Daemon muss die Passwortdatei löschen können.
+	if [ -e /media/mmcblk0p1/minenewpeon-password ]; then
+		mount -o remount,rw /media/mmcblk0p1 || true
+	fi
+	# /etc liegt im Diskless-Modus im RAM: die Konfiguration (Passwort-Hash, Pools) lebt auf der Datenpartition.
+	# Aus /etc kommt nur die Vorlage für den allerersten Start.
+	mountpoint -q /var/lib/minenewpeon || { eend 1 "Datenpartition MNPDATA nicht eingehängt"; return 1; }
+	[ -e /var/lib/minenewpeon/config.json ] || cp /etc/minenewpeon/config.json /var/lib/minenewpeon/config.json
+}
+
+start_post() {
+	# Diagnose für den Starttest (Kernel-Parameter mnp.debug=1): Zustand nach 40 s auf die Konsole
+	if grep -q 'mnp.debug=1' /proc/cmdline; then
+		( sleep 40; {
+			echo "--- MNP-DEBUG"
+			ps | grep -E 'minenewpeon|bfgminer' | grep -v grep
+			tail -n 40 /var/log/minenewpeon.log
+			B=/opt/minenewpeon/miners/bfgminer/current
+			ls -l "$B" "$B/bin" 2>&1
+			"$B/bin/bfgminer" --version 2>&1 | head -2
+			echo "--- bfgminer ohne -S noauto:"
+			timeout 8 "$B/bin/bfgminer" -T --api-listen --api-port 4039 2>&1 | head -12
+			echo "--- ENDE MNP-DEBUG"
+		} > /dev/console 2>&1 ) &
+	fi
+	( sleep 30; mount -o remount,ro /media/mmcblk0p1 2>/dev/null ) &
+}

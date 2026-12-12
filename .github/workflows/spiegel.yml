@@ -1,0 +1,32 @@
+name: Basis-Images spiegeln
+
+# Kopiert die in ci/base-images.txt gepinnten Images nach ghcr.io (Digest bleibt gleich), damit die Pipelines
+# nicht gegen die Rate-Limits von Docker Hub und ECR laufen. Läuft nur bei Änderung der Liste oder von Hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/image-spiegel**', dev, main]
+    paths: ['ci/base-images.txt', '.github/workflows/spiegel.yml']
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  spiegeln:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Anmelden
+        run: echo "${{ github.token }}" | skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Kopieren und Digest prüfen
+        run: |
+          grep -vE '^\s*(#|$)' ci/base-images.txt | while read -r name tag src; do
+            dst="ghcr.io/franselbaer/mirror/$name"
+            skopeo copy --all "docker://$src" "docker://$dst:$tag"
+            want="${src#*@}"
+            got=$(skopeo inspect --raw "docker://$dst:$tag" | sha256sum | cut -d' ' -f1)
+            echo "$name:$tag Quelle=$want Spiegel=sha256:$got"
+            [ "sha256:$got" = "$want" ] || { echo "::error::Digest weicht ab bei $name:$tag"; exit 1; }
+          done

@@ -13,7 +13,8 @@ wait_for() { # Beschreibung, Befehl, Versuche
 }
 
 timeout 20 bfgminer --version | head -1 | tee "$T/ver"
-grep -q 5.5.0 "$T/ver" || fail "BFGMiner nicht 5.5.0"
+WANT=${EXPECT_BFG_VERSION#v}
+grep -q "bfgminer $WANT" "$T/ver" || fail "BFGMiner nicht $WANT"
 
 mockpool -listen 127.0.0.1:3333 >"$T/pool.log" 2>&1 &
 mockpool -listen 127.0.0.1:3334 >"$T/pool2.log" 2>&1 &
@@ -29,7 +30,7 @@ PW=$(cat "$T/state/initial-password")
 api() { curl -sS --max-time 10 --fail-with-body -u "admin:$PW" "$@"; }
 
 wait_for "Weboberfläche antwortet" "api http://127.0.0.1:8080/" 20
-wait_for "Miner-API erreichbar (Version)" "api http://127.0.0.1:8080/api/status | grep -q '\"miner_version\":\"bfgminer 5.5.0'" 60
+wait_for "Miner-API erreichbar (Version)" "api http://127.0.0.1:8080/api/status | grep -q '\"miner_version\":\"bfgminer $WANT'" 60
 wait_for "Pool 1 ist Alive" "api http://127.0.0.1:8080/api/status | grep -q '\"Status\":\"Alive\"'" 60
 grep -q mining.authorize "$T/pool.log" || fail "Mock-Pool sah kein authorize"
 curl -s --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/status | grep -q 401 && echo "ok: ohne Login 401"
@@ -42,22 +43,25 @@ wait_for "Status zeigt Pool 2" "api http://127.0.0.1:8080/api/status | grep -q 1
 
 # Miner-Neustart per Oberfläche
 api -X POST http://127.0.0.1:8080/api/action/restart-miner >/dev/null
-wait_for "Miner nach Neustart wieder erreichbar" "api http://127.0.0.1:8080/api/status | grep -q '\"miner_version\":\"bfgminer 5.5.0'" 60
+wait_for "Miner nach Neustart wieder erreichbar" "api http://127.0.0.1:8080/api/status | grep -q '\"miner_version\":\"bfgminer $WANT'" 60
 # --- CPU-Mining: echte Hashrate und angenommene Shares, höchstens 90 s und ein Thread ---
 kill %1 %2 2>/dev/null || true
 pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
-mockpool -listen 127.0.0.1:3335 -diff 0.0005 >"$T/pool3.log" 2>&1 &
+mockpool -listen 127.0.0.1:3335 -diff 0.002 -reject-every 4 >"$T/pool3.log" 2>&1 &
 cat >"$T/config-cpu.json" <<JSON
 {"listen":"127.0.0.1:8081","tls_enabled":false,"default_password":false,"state_dir":"$T/state-cpu",
  "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4029",
-          "args":["-S","cpu:auto","--cpu-threads","1","--algo","c"]},
+          "args":["-S","cpu:auto","--cpu-threads","1","--algo","c"],"allow_cpu_mining":true},
  "pools":[{"url":"stratum+tcp://127.0.0.1:3335","user":"cpu","pass":"x","enabled":true}]}
 JSON
 minenewpeon -config "$T/config-cpu.json" >"$T/daemon-cpu.log" 2>&1 &
 wait_for "CPU-Initialpasswort" "test -s $T/state-cpu/initial-password" 15
 PW=$(cat "$T/state-cpu/initial-password")
 wait_for "CPU-Gerät erscheint" "api http://127.0.0.1:8081/api/status | grep -q '\"Name\":\"CPU'" 60
-wait_for "CPU-Miner liefert angenommene Shares" "api http://127.0.0.1:8081/api/status | grep -Eq '\"Accepted\":[1-9]'" 90
+wait_for "CPU-Miner liefert mehrere angenommene Shares" "api http://127.0.0.1:8081/api/status | grep -Eq '\"Accepted\":([3-9]|[1-9][0-9])'" 90
+wait_for "abgelehnter Share wird gezählt" "api http://127.0.0.1:8081/api/status | grep -Eq '\"Rejected\":[1-9]'" 60
+# Der Mockpool muss die Einreichungen tatsächlich bekommen haben
+test "$(grep -c 'Methode mining.submit' "$T/pool3.log")" -ge 4 || fail "Mockpool hat zu wenige Shares empfangen"
 
 # --- HTTPS: selbstsigniertes Zertifikat, Redirect von HTTP ---
 pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
@@ -94,7 +98,7 @@ echo "ok: Passwortdatei"
 pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
 cat >"$T/config-def.json" <<JSON
 {"listen":"127.0.0.1:8084","tls_enabled":false,"state_dir":"$T/state-def","password_file":"$T/gibt-es-nicht",
- "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4032","args":["-S","noauto"]},
+ "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4032","args":[]},
  "pools":[{"url":"stratum+tcp://127.0.0.1:3335","user":"def","pass":"x","enabled":true}]}
 JSON
 minenewpeon -config "$T/config-def.json" >"$T/daemon-def.log" 2>&1 &
@@ -106,5 +110,8 @@ curl -sS --max-time 10 -u admin:minenewpeon http://127.0.0.1:8084/api/config | g
 curl -sS --max-time 10 --fail-with-body -u admin:minenewpeon -X POST -d '{"password":"ein-neues-passwort","repeat":"ein-neues-passwort"}' http://127.0.0.1:8084/api/password >/dev/null || fail "Passwort ändern"
 wait_for "Oberfläche nach Passwortwechsel frei" "curl -sS --max-time 10 --fail-with-body -u admin:ein-neues-passwort http://127.0.0.1:8084/api/status" 20
 test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeon http://127.0.0.1:8084/api/status)" = 401 || fail "altes Passwort muss abgelehnt werden"
-echo "ok: Standardpasswort"
+wait_for "Miner läuft mit Standardsuche" "curl -sS --max-time 10 -u admin:ein-neues-passwort http://127.0.0.1:8084/api/status | grep -q '\"miner_version\":\"bfgminer'" 60
+sleep 8
+curl -sS --max-time 10 -u admin:ein-neues-passwort http://127.0.0.1:8084/api/status | grep -q '"Name":"CPU' && fail "CPU-Mining wurde ohne Auftrag aktiv (Standardsuche)"
+echo "ok: Standardpasswort, kein CPU-Mining bei Standardsuche"
 echo "ALLE FUNKTIONSTESTS BESTANDEN"
