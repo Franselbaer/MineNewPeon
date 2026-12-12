@@ -31,11 +31,18 @@ type Runtime interface {
 	MinerUptime() time.Duration
 }
 
+// TLSControl ist die Verbindung zum Zertifikat (nil, wenn HTTPS aus ist).
+type TLSControl interface {
+	// Info liefert den SHA-256-Fingerabdruck, das Ablaufdatum und die Namen und Adressen des Zertifikats.
+	Info() (fingerprint string, expires time.Time, names []string)
+}
+
 type Server struct {
 	Cfg     *config.Store
 	RT      Runtime
 	Stats   *stats.Store
 	Version string
+	TLS     TLSControl
 	// Miners lädt und verwaltet Miner-Versionen (kann nil sein, dann ist die Seite "Miner" leer).
 	Miners *installer.Manager
 }
@@ -65,6 +72,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/password", s.setPassword)
 	mux.HandleFunc("POST /api/action/{name}", s.action)
 	mux.HandleFunc("GET /graph/{tier}", s.graph)
+	mux.HandleFunc("GET /api/tls/info", s.tlsInfo)
 	mux.Handle("GET /", http.FileServerFS(mustSub()))
 	return s.guard(mux)
 }
@@ -92,6 +100,15 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) tlsInfo(w http.ResponseWriter, r *http.Request) {
+	if s.TLS == nil {
+		writeJSON(w, map[string]any{"enabled": false})
+		return
+	}
+	fp, exp, names := s.TLS.Info()
+	writeJSON(w, map[string]any{"enabled": true, "fingerprint": fp, "expires": exp.Format(time.RFC3339), "names": names})
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
