@@ -1,0 +1,14 @@
+body{font-family:sans-serif;margin:0;background:#ffffd8;color:#222}
+nav{background:#eee;padding:10px 20px;border-bottom:1px solid #ccc}
+nav b{margin-right:20px}nav a{margin-right:16px;color:#555;text-decoration:none}
+main{padding:10px 24px;max-width:1000px}
+table{border-collapse:collapse;width:100%;margin-bottom:16px}
+th,td{padding:4px 8px;text-align:center;border-bottom:1px solid #ddd}
+.graphs{display:flex;flex-wrap:wrap;gap:4px}
+button{background:#444;color:#fff;border:0;padding:8px 14px;border-radius:3px;cursor:pointer;margin-right:6px}
+input,select{padding:6px;width:100%;box-sizing:border-box}
+.row{display:grid;grid-template-columns:2fr 2fr 1fr;gap:8px;margin-bottom:8px}
+.alert{background:#fdd;border:1px solid #d99;padding:8px;margin:8px 0}
+.warn{background:#fff3cd;border:1px solid #e6d28b;padding:8px;margin:8px 0}
+.badge{display:inline-block;padding:1px 6px;border-radius:3px;font-size:11px;font-weight:bold;color:#fff}.badge.solo{background:#8e44ad}.badge.shared{background:#2e7d32}
+.info{display:inline-block;width:14px;height:14px;line-height:14px;text-align:center;border-radius:50%;background:#888;color:#fff;font-size:10px;font-weight:bold;cursor:help;margin-left:4px;font-style:normal}

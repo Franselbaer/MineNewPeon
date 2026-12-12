@@ -1,0 +1,13 @@
+[Unit]
+Description=MineNewPeon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Environment=LD_LIBRARY_PATH=/opt/minenewpeon/miners/bfgminer/current/lib
+ExecStart=/usr/local/bin/minenewpeon -config /etc/minenewpeon/config.json
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

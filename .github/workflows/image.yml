@@ -1,0 +1,76 @@
+name: Image
+
+# Raspberry-Pi-Images werden nur bei einem Release gebaut (Tag vX.Y.Z), nicht bei jedem Push.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # BFGMiner-Release im Fork, das ins Image kommt (Tag im Fork, Paketname bfgminer-<tag>-linux-<arch>.tar.gz)
+  BFGMINER_REPO: Franselbaer/bfgminer
+  BFGMINER_TAG: v5.5.1
+
+jobs:
+  image:
+    name: Image (${{ matrix.variant }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # armhf: Pi 2 und neuer (Fork-Build ist armv7); Pi 1 und Zero (armv6) sind nicht unterstützt
+          - { variant: armhf, goarch: arm, pigen: master }
+          - { variant: arm64, goarch: arm64, pigen: arm64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.24', cache: false }
+      - name: Daemon bauen
+        run: |
+          GOOS=linux GOARCH=${{ matrix.goarch }} GOARM=7 CGO_ENABLED=0 go build -trimpath \
+            -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o image/stage-mnp/00-install/files/minenewpeon ./cmd/minenewpeon
+      - name: BFGMiner aus dem Fork laden und prüfen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          d=image/stage-mnp/00-install/files
+          gh release download "$BFGMINER_TAG" -R "$BFGMINER_REPO" -p "bfgminer-*-linux-${{ matrix.variant }}.tar.gz" -p SHA256SUMS -D /tmp/bfg
+          (cd /tmp/bfg && sha256sum --ignore-missing -c SHA256SUMS)
+          cp /tmp/bfg/bfgminer-*-linux-${{ matrix.variant }}.tar.gz $d/bfgminer.tar.gz
+          echo "${BFGMINER_TAG#v}" > $d/bfgminer.version
+      - name: Image bauen
+        id: pigen
+        uses: usimd/pi-gen-action@v2.0.1
+        with:
+          image-name: minenewpeon-${{ github.ref_name }}-${{ matrix.variant }}
+          stage-list: stage0 stage1 stage2 ./image/stage-mnp
+          release: bookworm
+          pi-gen-version: ${{ matrix.pigen }}
+          hostname: minenewpeon
+          locale: en_GB.UTF-8
+          timezone: UTC
+          username: pi
+          password: ''
+          enable-ssh: 0
+          compression: xz
+          enable-pigen-cache: true
+          increase-runner-disk-size: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.variant }}
+          path: ${{ steps.pigen.outputs.image-path }}
+      - name: An das Release anhängen
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMG: ${{ steps.pigen.outputs.image-path }}
+        run: |
+          # Das Release legt release.yml parallel an; kurz warten, bis es existiert.
+          for i in $(seq 1 40); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
+          (cd "$(dirname "$IMG")" && sha256sum "$(basename "$IMG")" > "$(basename "$IMG").sha256")
+          gh release upload "$GITHUB_REF_NAME" "$IMG" "$IMG.sha256" --clobber
