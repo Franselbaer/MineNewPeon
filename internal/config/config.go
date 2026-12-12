@@ -26,8 +26,10 @@ type Miner struct {
 }
 
 type Config struct {
-	Listen          string  `json:"listen"`
-	StateDir        string  `json:"state_dir"`
+	Listen   string `json:"listen"`
+	StateDir string `json:"state_dir"`
+	// ReleasesRepo ist der Fork, aus dem Miner-Versionen geladen werden.
+	ReleasesRepo    string  `json:"releases_repo"`
 	Miner           Miner   `json:"miner"`
 	Pools           []Pool  `json:"pools"`
 	PasswordHash    string  `json:"password_hash"`
@@ -37,6 +39,12 @@ type Config struct {
 	ExpectedMHs     float64 `json:"expected_mhs"`
 	// PowerActions erlaubt Reboot und Shutdown über die Oberfläche.
 	PowerActions bool `json:"power_actions"`
+	// ListenTLS ist die Adresse des HTTPS-Listeners (Standard ":443").
+	ListenTLS string `json:"listen_tls"`
+	// HTTPRedirect leitet HTTP auf "listen" per 308 auf HTTPS um (Standard true).
+	HTTPRedirect bool `json:"http_redirect"`
+	// TLSEnabled schaltet HTTPS ein (Standard true). Aus: nur HTTP, kein Redirect.
+	TLSEnabled bool `json:"tls_enabled"`
 }
 
 // Store schützt die Konfiguration bei gleichzeitigem Zugriff und speichert sie atomar.
@@ -47,13 +55,16 @@ type Store struct {
 }
 
 func Defaults() Config {
-	return Config{
-		Listen:   ":80",
-		StateDir: "/var/lib/minenewpeon",
-		Miner:    Miner{Backend: "bfgminer", Binary: "bfgminer", APIAddr: "127.0.0.1:4028"},
-		Timezone: "UTC",
-		Language: "en",
+	c := Config{
+		Listen:       ":80",
+		StateDir:     "/var/lib/minenewpeon",
+		ReleasesRepo: "Franselbaer/bfgminer",
+		Miner:        Miner{Backend: "bfgminer", Binary: "bfgminer", APIAddr: "127.0.0.1:4028"},
+		Timezone:     "UTC",
+		Language:     "en",
 	}
+	c.ListenTLS, c.HTTPRedirect, c.TLSEnabled = ":443", true, true
+	return c
 }
 
 func Load(path string) (*Store, error) {

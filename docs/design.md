@@ -151,24 +151,26 @@ laufen durch denselben Funktionstest.
 
 ## HTTPS für die lokale Weboberfläche
 
-Chrome warnt bei HTTPS mit unbekannter CA nur und blockiert reines HTTP zunehmend. Entscheidung (Martin, 12.12.2026):
-Eigene lokale CA genügt, kein Let's Encrypt.
+Entscheidung (Martin, 12.12.2026): ein selbstsigniertes Serverzertifikat genügt vorerst. Der Browser zeigt eine
+Warnung, die man einmal bestätigt. Eine eigene CA oder Let's Encrypt bleibt als spätere Option offen.
 
-- Beim ersten Start erzeugt der Daemon eine CA und ein Serverzertifikat (Go-Standardbibliothek) für
-  `<hostname>.local`, `minenewpeon.local` und die aktuelle IP. HTTP leitet auf HTTPS um.
-- Die CA-Datei steht in der Oberfläche zum Import bereit, mit Anleitung je Betriebssystem.
-  Ohne Import zeigt der Browser eine Warnung, die man einmal bestätigen kann.
+- Beim ersten Start erzeugt der Daemon (Go-Standardbibliothek) ein selbstsigniertes Zertifikat (ECDSA P-256,
+  1 Jahr gültig) in `<state_dir>/tls/`: `server.key` (0600), `server.pem`, `server.fingerprint`. HTTP leitet auf HTTPS um.
+- Der SHA-256-Fingerabdruck steht im Log, in `server.fingerprint` und auf der Seite `https.html` (angemeldet, über
+  `GET /api/tls/info` mit Ablaufdatum und Namen), damit man ihn mit der Browserwarnung vergleichen kann.
 - Namensliste (SAN), vor dem Ausstellen ermittelt:
-  - Hostname des Systems und `minenewpeon.local`
+  - Hostname des Systems, `minenewpeon.local` und `localhost`
   - der Name, den der Pi per DHCP bekommen hat (aus dem Lease des Netzwerkdienstes, je nach Image systemd-networkd,
-    NetworkManager oder dhcpcd; ersatzweise Rückwärtsauflösung der eigenen IP), auch mit der Domain aus dem Lease
-  - alle lokalen IP-Adressen (v4 und v6, ohne Link-Local-Zwang)
+    NetworkManager oder dhcpcd), auch mit der Domain aus dem Lease
+  - alle lokalen IP-Adressen (v4 und v6, ohne Loopback)
 - Der Daemon prüft die Liste bei jedem Start des Dienstes (also nach jedem Reboot) und danach einmal täglich. Zusätzlich löst ein Verbindungsaufbau mit einem Namen
   oder einer IP, die nicht im Zertifikat steht, sofort eine Neuprüfung aus (höchstens alle 5 Minuten). So kostet die
   Prüfung im Leerlauf nichts, und ein DHCP-Wechsel der IP wird beim nächsten Aufruf behoben. Weicht die Liste ab oder läuft
-  das Zertifikat in weniger als 30 Tagen ab, stellt er ein neues aus und lädt es ohne Neustart (`tls.Config.GetCertificate`).
-  Die CA bleibt gleich, einmal importieren genügt.
-- HTTP-only bleibt als bewusster Schalter für Testumgebungen.
+  das Zertifikat in weniger als 30 Tagen ab, stellt er ein neues aus (derselbe Schlüssel) und lädt es ohne Neustart (`tls.Config.GetCertificate`).
+  Der Fingerabdruck ändert sich dabei, die Browserwarnung kann erneut erscheinen.
+- Konfiguration: `listen_tls` (Standard `:443`), `http_redirect` (Standard `true`, HTTP auf `listen` antwortet mit 308 auf
+  `https://<Host>/`) und `tls_enabled` (Standard `true`).
+- HTTP-only bleibt als bewusster Schalter für Testumgebungen (`tls_enabled: false`).
 - Das Passwort der Oberfläche (Basic Auth) setzt HTTPS voraus, sonst läuft es im Klartext durchs Netz.
 
 ## SD-Karte schonen (Image)

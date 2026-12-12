@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"flag"
 	"log"
@@ -11,13 +12,17 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	goruntime "runtime"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/Franselbaer/MineNewPeon/internal/config"
+	"github.com/Franselbaer/MineNewPeon/internal/installer"
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
+	"github.com/Franselbaer/MineNewPeon/internal/tlsca"
+	"github.com/Franselbaer/MineNewPeon/internal/verify"
 	"github.com/Franselbaer/MineNewPeon/internal/web"
 )
 
@@ -39,6 +44,8 @@ func (r *runtime) Apply() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	c := r.cfg.Get()
+	// Reihenfolge: nachgeladene Version (Datenpartition), mitgelieferte Version (Image), sonst Konfiguration/PATH.
+	c.Miner.Binary = installer.ResolveBinary(minersDir(c), bundledMinersDir, c.Miner.Binary)
 	b, err := miner.New(c, r.dir)
 	if err != nil {
 		return err
@@ -48,9 +55,14 @@ func (r *runtime) Apply() error {
 		return err
 	}
 	r.b = b
-	r.sup.Start(argv)
+	r.sup.Start(argv, installer.LibEnv(argv[0])...)
 	return nil
 }
+
+// bundledMinersDir enthält die mit dem Image gelieferte BFGMiner-Version (schreibgeschützt).
+const bundledMinersDir = "/opt/minenewpeon/miners/bfgminer"
+
+func minersDir(c config.Config) string { return filepath.Join(c.StateDir, "miners", "bfgminer") }
 
 func main() {
 	confPath := flag.String("config", "/etc/minenewpeon/config.json", "Konfigurationsdatei")
@@ -96,17 +108,66 @@ func main() {
 	defer stop()
 	go sample(ctx, rt, st, statsFile)
 
-	srv := &http.Server{Addr: cfg.Listen, Handler: (&web.Server{Cfg: store, RT: rt, Stats: st, Version: version}).Handler(), ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		<-ctx.Done()
-		sc, c := context.WithTimeout(context.Background(), 5*time.Second)
-		defer c()
-		_ = srv.Shutdown(sc)
-	}()
-	log.Printf("minenewpeon %s lauscht auf %s", version, cfg.Listen)
-	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
+	keys, _ := verify.EmbeddedKeys()
+	miners := &installer.Manager{
+		APIBase: "https://api.github.com", Repo: cfg.ReleasesRepo, Dir: minersDir(cfg),
+		Arch: installer.ArchName(goruntime.GOARCH), Keys: keys, RequireSig: verify.Enforced(),
+		Apply: rt.Apply,
+		Healthy: func(ctx context.Context) error {
+			_, err := rt.Backend().Version(ctx)
+			return err
+		},
+	}
+	ws := &web.Server{Cfg: store, RT: rt, Stats: st, Version: version, Miners: miners}
+	var servers []*http.Server
+	errc := make(chan error, 2)
+	serve := func(srv *http.Server, useTLS bool) {
+		servers = append(servers, srv)
+		go func() {
+			if useTLS {
+				errc <- srv.ListenAndServeTLS("", "")
+			} else {
+				errc <- srv.ListenAndServe()
+			}
+		}()
+	}
+	if cfg.TLSEnabled {
+		mgr := tlsca.New(filepath.Join(cfg.StateDir, "tls"))
+		if err := mgr.Init(); err != nil {
+			log.Fatalf("TLS: %v", err)
+		}
+		ws.TLS = mgr
+		fp, _, _ := mgr.Info()
+		log.Printf("TLS-Zertifikat, Fingerabdruck (SHA-256): %s", fp)
+		tick := time.NewTicker(24 * time.Hour)
+		defer tick.Stop()
+		go mgr.Run(ctx, tick.C)
+		httpHandler := ws.Handler()
+		if cfg.HTTPRedirect {
+			httpHandler = web.RedirectHandler(cfg.ListenTLS)
+		}
+		serve(&http.Server{Addr: cfg.Listen, Handler: httpHandler, ReadHeaderTimeout: 10 * time.Second}, false)
+		serve(&http.Server{
+			Addr:              cfg.ListenTLS,
+			Handler:           ws.Handler(),
+			ReadHeaderTimeout: 10 * time.Second,
+			TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: mgr.GetCertificate},
+		}, true)
+		log.Printf("minenewpeon %s lauscht auf %s (HTTP) und %s (HTTPS)", version, cfg.Listen, cfg.ListenTLS)
+	} else {
+		serve(&http.Server{Addr: cfg.Listen, Handler: ws.Handler(), ReadHeaderTimeout: 10 * time.Second}, false)
+		log.Printf("minenewpeon %s lauscht auf %s (nur HTTP)", version, cfg.Listen)
+	}
+	select {
+	case <-ctx.Done():
+	case err := <-errc:
 		log.Fatal(err)
 	}
+	sc, c := context.WithTimeout(context.Background(), 5*time.Second)
+	for _, srv := range servers {
+		_ = srv.Shutdown(sc)
+	}
+	c()
 	_ = st.Save(statsFile)
 	rt.sup.Stop()
 }

@@ -22,9 +22,10 @@ ARG BFGMINER_TAG=bfgminer-5.5.0
 RUN git config --global url."https://github.com/".insteadOf git://github.com/ \
  && git clone --depth 1 --branch "${BFGMINER_TAG}" --recurse-submodules --shallow-submodules "${BFGMINER_REPO}" /bfgminer
 WORKDIR /bfgminer
+# CPU-Mining nur in diesem Test-Image: ohne USB-Gerät ist es der einzige Weg, echte Hashrate zu testen.
 # Quellcode von 2018: neuere Compiler brauchen -fcommon und dürfen Warnungen nicht als Fehler werten.
 RUN ./autogen.sh \
- && CFLAGS="-O2 -fcommon -Wno-error -Wno-deprecated-declarations" ./configure --prefix=/opt/bfgminer --disable-opencl --without-sensors \
+ && CFLAGS="-O2 -fcommon -Wno-error -Wno-deprecated-declarations" ./configure --prefix=/opt/bfgminer --disable-opencl --without-sensors --enable-cpumining \
  && make -j"$(nproc)" && make install
 
 FROM debian:bookworm-slim
@@ -37,4 +38,4 @@ COPY test/e2e.sh /usr/local/bin/e2e.sh
 ENV PATH=/opt/bfgminer/bin:$PATH LD_LIBRARY_PATH=/opt/bfgminer/lib
 # Fehlende Laufzeitbibliotheken sofort vollständig anzeigen statt eine nach der anderen.
 RUN if ldd /opt/bfgminer/bin/bfgminer | grep "not found"; then exit 1; fi
-CMD ["/usr/local/bin/e2e.sh"]
+CMD ["timeout", "-k", "5", "170", "/usr/local/bin/e2e.sh"]

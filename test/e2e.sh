@@ -18,7 +18,7 @@ grep -q 5.5.0 "$T/ver" || fail "BFGMiner nicht 5.5.0"
 mockpool -listen 127.0.0.1:3333 >"$T/pool.log" 2>&1 &
 mockpool -listen 127.0.0.1:3334 >"$T/pool2.log" 2>&1 &
 cat >"$T/config.json" <<JSON
-{"listen":"127.0.0.1:8080","state_dir":"$T/state",
+{"listen":"127.0.0.1:8080","tls_enabled":false,"state_dir":"$T/state",
  "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4028","args":["-S","noauto"]},
  "pools":[{"url":"stratum+tcp://127.0.0.1:3333","user":"test","pass":"x","enabled":true}],
  "power_actions":false}
@@ -43,4 +43,35 @@ wait_for "Status zeigt Pool 2" "api http://127.0.0.1:8080/api/status | grep -q 1
 # Miner-Neustart per Oberfläche
 api -X POST http://127.0.0.1:8080/api/action/restart-miner >/dev/null
 wait_for "Miner nach Neustart wieder erreichbar" "api http://127.0.0.1:8080/api/status | grep -q '\"miner_version\":\"bfgminer 5.5.0'" 60
+# --- CPU-Mining: echte Hashrate und angenommene Shares, höchstens 90 s und ein Thread ---
+kill %1 %2 2>/dev/null || true
+pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
+mockpool -listen 127.0.0.1:3335 -diff 0.0005 >"$T/pool3.log" 2>&1 &
+cat >"$T/config-cpu.json" <<JSON
+{"listen":"127.0.0.1:8081","tls_enabled":false,"state_dir":"$T/state-cpu",
+ "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4029",
+          "args":["-S","cpu:auto","--cpu-threads","1","--algo","c"]},
+ "pools":[{"url":"stratum+tcp://127.0.0.1:3335","user":"cpu","pass":"x","enabled":true}]}
+JSON
+minenewpeon -config "$T/config-cpu.json" >"$T/daemon-cpu.log" 2>&1 &
+wait_for "CPU-Initialpasswort" "test -s $T/state-cpu/initial-password" 15
+PW=$(cat "$T/state-cpu/initial-password")
+wait_for "CPU-Gerät erscheint" "api http://127.0.0.1:8081/api/status | grep -q '\"Name\":\"CPU'" 60
+wait_for "CPU-Miner liefert angenommene Shares" "api http://127.0.0.1:8081/api/status | grep -Eq '\"Accepted\":[1-9]'" 90
+
+# --- HTTPS: selbstsigniertes Zertifikat, Redirect von HTTP ---
+pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
+cat >"$T/config-tls.json" <<JSON
+{"listen":"127.0.0.1:8082","listen_tls":"127.0.0.1:8443","state_dir":"$T/state-tls",
+ "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4030","args":["-S","noauto"]},
+ "pools":[{"url":"stratum+tcp://127.0.0.1:3335","user":"tls","pass":"x","enabled":true}]}
+JSON
+minenewpeon -config "$T/config-tls.json" >"$T/daemon-tls.log" 2>&1 &
+wait_for "TLS-Initialpasswort" "test -s $T/state-tls/initial-password" 15
+PW=$(cat "$T/state-tls/initial-password")
+wait_for "HTTPS antwortet" "curl -sS --max-time 10 --fail-with-body -k -u admin:$PW https://localhost:8443/" 20
+test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8082/)" = 308 || fail "HTTP leitet nicht per 308 um"
+curl -sSk --max-time 10 -u "admin:$PW" https://localhost:8443/api/tls/info | grep -q fingerprint || fail "api/tls/info ohne Fingerabdruck"
+test -s "$T/state-tls/tls/server.fingerprint" || fail "server.fingerprint fehlt"
+echo "ok: HTTPS und Redirect"
 echo "ALLE FUNKTIONSTESTS BESTANDEN"
