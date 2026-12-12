@@ -43,7 +43,7 @@ d="$W/ov/opt/minenewpeon/miners/bfgminer/$BFGVER"; mkdir -p "$d"
 tar -xzf "$BFGPKG" -C "$d" --strip-components=2 opt/bfgminer/bin opt/bfgminer/lib
 ln -sfn "$BFGVER" "$W/ov/opt/minenewpeon/miners/bfgminer/current"
 rl() { mkdir -p "$W/ov/etc/runlevels/$1"; shift_=$1; shift; for s in "$@"; do ln -sfn /etc/init.d/$s "$W/ov/etc/runlevels/$shift_/$s"; done; }
-rl sysinit devfs dmesg mdev hwdrivers cgroups
+rl sysinit devfs dmesg mdev hwdrivers cgroups modloop
 rl boot modules sysctl hostname bootmisc swclock syslog localmount
 rl default networking ntpd minenewpeon
 rl shutdown mount-ro killprocs savecache
