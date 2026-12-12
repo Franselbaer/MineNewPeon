@@ -162,9 +162,9 @@ func TestChecksumMismatchRejected(t *testing.T) {
 
 func TestUnsafeArchivesRejected(t *testing.T) {
 	cases := map[string][]entry{
-		"path upwards":  {{name: "opt/bfgminer/../../evil", body: "x", mode: 0o644}},
-		"foreign path":    {{name: "etc/passwd", body: "x", mode: 0o644}},
-		"absolute link":  {{name: "opt/bfgminer/bin/x", typ: tar.TypeSymlink, link: "/etc/passwd"}},
+		"path upwards":        {{name: "opt/bfgminer/../../evil", body: "x", mode: 0o644}},
+		"foreign path":        {{name: "etc/passwd", body: "x", mode: 0o644}},
+		"absolute link":       {{name: "opt/bfgminer/bin/x", typ: tar.TypeSymlink, link: "/etc/passwd"}},
 		"link to the outside": {{name: "opt/bfgminer/bin/x", typ: tar.TypeSymlink, link: "../../../etc/passwd"}},
 		"link chain to the outside": {
 			{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o755},
@@ -176,12 +176,12 @@ func TestUnsafeArchivesRejected(t *testing.T) {
 			{name: "opt/bfgminer/a", typ: tar.TypeSymlink, link: ".."},
 			{name: "opt/bfgminer/a/x", typ: tar.TypeSymlink, link: "foo"},
 		},
-		"Link ins Leere": {
+		"link to nowhere": {
 			{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o755},
 			{name: "opt/bfgminer/lib/x", typ: tar.TypeSymlink, link: "doesnotexist"},
 		},
-		"without bfgminer":    {{name: "opt/bfgminer/bin/other", body: "x", mode: 0o755}},
-		"not executable": {{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o644}},
+		"without bfgminer": {{name: "opt/bfgminer/bin/other", body: "x", mode: 0o755}},
+		"not executable":   {{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o644}},
 	}
 	for name, es := range cases {
 		f := newFixture(t, map[string][]byte{"v1": tarball(t, es)}, false, false)
