@@ -186,3 +186,16 @@ Karte hält, muss nicht bekannt sein. Verzögerte Schreibvorgänge im Minutenber
 - **Systemupdates** kommen über neue Images, nicht über `apt` auf dem Gerät. Miner-Updates gehen auf die Datenpartition.
 - **Richtwert**: unter 500 MB Schreibmenge pro Tag auf der Karte. Gemessen wird die Menge mit `/proc/diskstats` nach
   einer Stunde Laufzeit und das Ergebnis in der Doku festgehalten.
+
+## Unterstützte Raspberry-Pi-Modelle
+
+- **arm64-Image**: Pi 3, 4, 5, Zero 2 (64 Bit).
+- **armhf-Image**: Pi 2 und neuer im 32-Bit-Betrieb. Der BFGMiner-Build des Forks entsteht auf Debian-armhf (armv7).
+- **Pi 1 und Pi Zero (armv6)** sind vorerst nicht unterstützt. Dafür müsste BFGMiner in einer Raspberry-Pi-OS-armhf-Umgebung
+  (armv6-Baseline) gebaut werden. Offen: Martin fragen, ob das Ziel-Gerät ein Pi 1 oder Zero ist.
+
+## Image-Bau (`image.yml`)
+
+Nur bei einem Release-Tag. pi-gen (Action `usimd/pi-gen-action`) baut Raspberry Pi OS Lite (bookworm) plus die Stufe
+`image/stage-mnp`: Daemon, mitgelieferte BFGMiner-Version aus einem Fork-Release (Prüfsumme geprüft) und systemd-Dienst.
+Noch offen: schreibgeschützte Wurzel, Datenpartition, Erststart-Erweiterung, Zertifikatsdienst.
