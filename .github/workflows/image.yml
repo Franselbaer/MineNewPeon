@@ -1,9 +1,10 @@
 name: Image
 
-# Raspberry-Pi-Images werden nur bei einem Release gebaut (Tag vX.Y.Z), nicht bei jedem Push.
+# Pi-OS-Images (pi-gen) sind der Altweg: Alpine wird die Basis (siehe image-alpine.yml). Nur noch von Hand und auf Branches
+# feature/pios**, bis das Alpine-Image auf den Geräten läuft und dieser Weg entfernt wird.
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+    branches: ['feature/pios**']
   workflow_dispatch:
 
 permissions:
