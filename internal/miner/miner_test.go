@@ -65,3 +65,35 @@ func TestCPUArgsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestScanAllByDefault(t *testing.T) {
+	cfg := config.Defaults()
+	b, err := New(cfg, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	argv, err := b.Prepare(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(argv); n < 2 || argv[n-2] != "-S" || argv[n-1] != "all" {
+		t.Fatalf("expected -S all by default, got %v", argv)
+	}
+	// an explicit choice by the user wins and is not extended
+	for _, args := range [][]string{{"-S", "noauto"}, {"--scan-serial", "/dev/ttyUSB0"}, {"--scan-serial=all"}, {"--devscan", "noauto"}} {
+		cfg.Miner.Args = args
+		argv, err = b.Prepare(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cnt := 0
+		for _, a := range argv {
+			if a == "all" {
+				cnt++
+			}
+		}
+		if len(args) == 2 && args[1] == "noauto" && cnt != 0 || cnt > 1 {
+			t.Fatalf("args %v became %v", args, argv)
+		}
+	}
+}
