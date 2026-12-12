@@ -19,7 +19,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 (async () => {
   const l = await (await fetch('/api/poollist')).json();
   $('#listinfo').innerHTML = `List last reviewed ${esc(l.geprueft_am)}` + (l.veraltet ? ' <b>(older than a year, may be outdated)</b>' : '') + '. Use at your own risk, check the pool website first.';
-  const badge = t => t === 'solo' ? '<span class="badge solo">SOLO</span>' : '<span class="badge shared">SHARED</span>';
+  const badge = t => t === 'solo'
+    ? '<span class="badge solo" title="Lottery: you only get paid if your miner finds a whole block (extremely unlikely for slow miners), but then you get the full block reward.">SOLO</span>'
+    : '<span class="badge shared" title="Many miners share the work and the reward: small regular payouts. A minimum payout threshold may take very long to reach with slow miners.">SHARED</span>';
   $('#suggest').innerHTML = (l.pools || []).map((p, i) => `<div class="warn">${badge(p.typ)} <b>${esc(p.name)}</b> (<a href="${esc(p.website)}" rel="noopener">site</a>)<br>
     ${esc(p.auszahlung)}, fee ${esc(p.gebuehr)}, min. difficulty ${esc(p.min_difficulty)}. ${esc(p.diff_anfrage)}<br>Username: ${esc(p.benutzername)}<br>
     ${(p.stratum_v1 || []).map((e, j) => `<button type="button" data-p="${i}" data-e="${j}" title="${esc(e.hinweis)}">Use ${esc(e.url)}</button>`).join(' ')}</div>`).join('');
