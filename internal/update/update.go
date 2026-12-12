@@ -4,10 +4,10 @@
 package update
 
 import (
-	"crypto/ed25519"
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -59,13 +59,13 @@ type Status struct {
 
 // Info ist die Antwort auf "gibt es eine neue Version?".
 type Info struct {
-	Current   string `json:"current"`
-	Latest    string `json:"latest"`
-	Available bool   `json:"available"`
-	Notes     string `json:"notes"`
-	SigEnforced bool `json:"sig_enforced"` // Update wird nur mit gültiger Signatur installiert
-	Supported bool   `json:"supported"` // false: kein Alpine-Image mit Boot-Partition, Update nicht möglich
-	Reason    string `json:"reason,omitempty"`
+	Current     string `json:"current"`
+	Latest      string `json:"latest"`
+	Available   bool   `json:"available"`
+	Notes       string `json:"notes"`
+	SigEnforced bool   `json:"sig_enforced"` // Update wird nur mit gültiger Signatur installiert
+	Supported   bool   `json:"supported"`    // false: kein Alpine-Image mit Boot-Partition, Update nicht möglich
+	Reason      string `json:"reason,omitempty"`
 }
 
 type Manager struct {

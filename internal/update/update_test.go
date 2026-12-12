@@ -1,12 +1,12 @@
 package update
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
