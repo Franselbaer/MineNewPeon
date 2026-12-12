@@ -4,7 +4,7 @@ Neuaufbau von [MinePeon](https://mineforeman.com/minepeon/) (Neil Fincham, GPLv3
 ein schlankes Linux-Image für Raspberry Pi mit automatisch gestartetem Miner und einer einfachen
 Weboberfläche zum Steuern und Auswerten. Gedacht für Hobby-Hardware (USB-ASIC und FPGA-Sticks), nicht als Gewinnprojekt.
 
-Status: erste Vorabversion (v0.1.0). Der Daemon läuft und wird in der Pipeline gegen einen echten BFGMiner getestet.
+Status: erste Vorabversion (v0.1.1). Der Daemon läuft und wird in der Pipeline gegen einen echten BFGMiner getestet.
 Das Raspberry-Pi-Image wird beim Release gebaut, ist aber noch nicht auf echter Hardware geprüft.
 Wie man es installiert, steht in der [Installationsanleitung](docs/install.md).
 
@@ -13,7 +13,8 @@ Wie man es installiert, steht in der [Installationsanleitung](docs/install.md).
 1. Aus den [Releases](https://github.com/Franselbaer/MineNewPeon/releases) das Image für das eigene Gerät laden:
    `armhf` für Raspberry Pi 2 und 3, `arm64` für Pi 3 (64 Bit), 4, 5 und Zero 2.
 2. Mit dem [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (Eintrag "Eigenes Image verwenden") auf eine SD-Karte oder einen USB-Stick schreiben.
-3. Pi mit Netzwerkkabel und Miner-Sticks starten, im Browser `https://minenewpeon.local` öffnen
+3. Optional, aber empfohlen: auf der Boot-Partition die Datei `minenewpeon-password` mit dem gewünschten Passwort anlegen (siehe Anleitung).
+4. Pi mit Netzwerkkabel und Miner-Sticks starten, im Browser `https://minenewpeon.local` öffnen
    (die Zertifikatswarnung bestätigen, siehe Anleitung), Pool eintragen, fertig.
 
 Raspberry Pi 1 und Zero (ARMv6) werden noch nicht unterstützt.

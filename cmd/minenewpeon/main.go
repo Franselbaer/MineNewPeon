@@ -81,7 +81,11 @@ func main() {
 		log.Fatal(err)
 	}
 	if cfg.PasswordHash == "" {
-		pw := randomPassword()
+		// Ein vor dem ersten Start auf die Boot-Partition gelegtes Passwort hat Vorrang vor einem zufälligen.
+		pw, fromFile := readStartPassword(cfg.PasswordFile)
+		if !fromFile {
+			pw = randomPassword()
+		}
 		h, err := web.HashPassword(pw)
 		if err != nil {
 			log.Fatal(err)
@@ -89,12 +93,17 @@ func main() {
 		if err := store.Update(func(c *config.Config) { c.PasswordHash = h }); err != nil {
 			log.Fatal(err)
 		}
-		// Erststart: Passwort nur in eine Datei, nicht ins Log. Der Benutzer ändert es unter Settings.
-		pwFile := filepath.Join(cfg.StateDir, "initial-password")
-		if err := os.WriteFile(pwFile, []byte(pw+"\n"), 0o600); err != nil {
-			log.Fatal(err)
+		if fromFile {
+			removeStartPassword(cfg.PasswordFile)
+			log.Printf("Erststart: Passwort aus %s übernommen", cfg.PasswordFile)
+		} else {
+			// Passwort nur in eine Datei, nicht ins Log. Der Benutzer ändert es unter Settings.
+			pwFile := filepath.Join(cfg.StateDir, "initial-password")
+			if err := os.WriteFile(pwFile, []byte(pw+"\n"), 0o600); err != nil {
+				log.Fatal(err)
+			}
+			log.Printf("Erststart: Anfangspasswort steht in %s", pwFile)
 		}
-		log.Printf("Erststart: Anfangspasswort steht in %s", pwFile)
 	}
 	rt := &runtime{cfg: store, dir: filepath.Join(cfg.StateDir, "run")}
 	if err := rt.Apply(); err != nil {

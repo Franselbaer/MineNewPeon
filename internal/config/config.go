@@ -39,6 +39,8 @@ type Config struct {
 	ExpectedMHs     float64 `json:"expected_mhs"`
 	// PowerActions erlaubt Reboot und Shutdown über die Oberfläche.
 	PowerActions bool `json:"power_actions"`
+	// PasswordFile: Datei mit einem Anfangspasswort, die beim ersten Start gelesen und gelöscht wird.
+	PasswordFile string `json:"password_file"`
 	// ListenTLS ist die Adresse des HTTPS-Listeners (Standard ":443").
 	ListenTLS string `json:"listen_tls"`
 	// HTTPRedirect leitet HTTP auf "listen" per 308 auf HTTPS um (Standard true).
@@ -64,6 +66,7 @@ func Defaults() Config {
 		Language:     "en",
 	}
 	c.ListenTLS, c.HTTPRedirect, c.TLSEnabled = ":443", true, true
+	c.PasswordFile = "/boot/firmware/minenewpeon-password"
 	return c
 }
 
