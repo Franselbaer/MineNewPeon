@@ -61,6 +61,22 @@ Daemon den Translator-Proxy der Stratum Reference Implementation (Katalogeintrag
 vor den Miner: Miner -> `127.0.0.1` (V1) -> Proxy -> Pool (V2). Neue Protokolle kommen so als Katalogeintrag
 oder Adapter dazu, ohne den Rest zu ändern.
 
+### Aktuell bleiben (Bitcoin-Protokolländerungen, Post-Quantum u. a.)
+
+Bitcoin wird sich in den nächsten Jahren mehrfach ändern. Deshalb gilt:
+
+- Jeder Miner wird in der Pipeline aus dem Quellcode gebaut, nie als fremdes Binärpaket übernommen.
+  Pro Miner gibt es `miners/<id>/source.env` (Upstream-URL, Tag oder Commit) und `miners/<id>/patches/*.patch`.
+  BFGMiner 5.5.0 ist der Startpunkt; nötige Änderungen (Protokoll, Compiler, Bibliotheken) kommen als Patch
+  oder als Fork-Commit in dieses Repo und laufen durch dieselben Tests.
+- Eine geplante Pipeline (wöchentlich) prüft Upstream auf neue Tags und Commits der Miner und der
+  Stratum-V2-Komponenten und öffnet dafür einen Pull Request mit angehobenem Stand. Test grün, merge, Release.
+- Jedes Release veröffentlicht Pakete je Architektur und `catalog.json` mit Prüfsummen.
+- Der Daemon prüft den Katalog, zeigt "Update verfügbar" und installiert Miner-Updates auf Knopfdruck (mit
+  Rückfall auf die vorherige Version, wenn der Funktionstest nach dem Update fehlschlägt).
+- Der Funktionstest läuft gegen einen Mock-Pool. Neue Protokollfeatures bekommen dort einen Testfall,
+  bevor der Miner angepasst wird.
+
 ## Image
 
 Basis: Raspberry Pi OS Lite (Debian, arm64 und armhf) mit guter USB-Treiber-Unterstützung.
