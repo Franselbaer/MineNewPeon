@@ -46,6 +46,20 @@ Anpassungen des Imagers (WLAN, Benutzer, SSH) sind für dieses Image nicht vorge
 
 ## Erster Start
 
+**Voraussetzung: Netzwerkkabel mit DHCP.** Beim ersten Hochfahren muss der Pi über den Ethernet-Anschluss per DHCP eine
+IP-Adresse bekommen (normaler Router, kein festes Netz nötig). Das Zertifikat für HTTPS wird aus dem Gerätenamen, dem
+per DHCP erhaltenen Namen und den IP-Adressen des Geräts erzeugt. Ohne Adresse fehlen diese Namen im Zertifikat, und die
+Oberfläche ist nicht sauber erreichbar. Bekommt der Pi später eine neue Adresse oder einen neuen Namen, erneuert er das
+Zertifikat selbst.
+
+Die Reihenfolge ist fest vorgesehen:
+
+1. Hochfahren mit Kabel und DHCP, Zertifikat entsteht.
+2. Per Weboberfläche anmelden und das Passwort ändern. Solange das Standardpasswort gilt, ist alles andere gesperrt.
+3. Erst nach der Passwortänderung gehen die übrigen Teile auf. Dazu zählen die Oberfläche selbst und der Miner-Betrieb;
+   SSH und WLAN sind so eingeplant, dass sie sich erst danach einschalten (noch nicht gebaut). Vor der Passwortänderung läuft
+   kein SSH.
+
 1. SD-Karte einlegen, Netzwerkkabel und Miner-Sticks anschließen, Strom anschließen.
 2. Der erste Start dauert einige Minuten. Der Dienst `minenewpeon` startet automatisch und startet danach den Miner.
 3. Im Browser `https://minenewpeon.local` öffnen. Geht das nicht (manche Netze lösen `.local` nicht auf), die IP-Adresse
@@ -113,6 +127,7 @@ startet dort nicht, weil es die Pi-Firmware zum Booten braucht.
 - Die Wurzel ist noch nicht schreibgeschützt und es gibt noch keine eigene Datenpartition; die Schonung der SD-Karte
   ist geplant.
 - Stratum-V2-Pools werden noch nicht unterstützt (BFGMiner spricht nur V1).
-- Kein WLAN, kein SSH im Image.
+- Kein WLAN, kein SSH im Image. Geplant: SSH schaltet sich erst nach der Passwortänderung in der Weboberfläche ein und
+  nutzt dieses Passwort, danach ist WLAN-Einrichtung vorgesehen.
 - Pi 1 und Zero (ARMv6) fehlen.
 - Releases sind noch nicht signiert.
