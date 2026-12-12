@@ -79,6 +79,9 @@ eine Starthilfe:
   Hinweis, alle anderen Seiten leiten dorthin um und die Schnittstellen antworten mit 403.
 - Erst nach dem Setzen eines neuen Passworts (mindestens 8 Zeichen, nicht wieder `minenewpeon`) wird die Oberfläche
   freigegeben. Danach mit dem neuen Passwort neu anmelden.
+- Auch die Konfiguration (Pools, Pfade) wird bis dahin nicht ausgeliefert.
+- Wer im Netz zuerst ein Passwort setzt, übernimmt das Gerät. Deshalb den ersten Start nur im eigenen, vertrauten Netz
+  machen und das Passwort sofort ändern.
 - Das Gerät sollte bis dahin nur im eigenen Netz hängen. Ein Pi mit Standardpasswort darf nicht aus dem Internet erreichbar sein.
 
 Besser ist es, die Passwortdatei zu nutzen, dann gilt das Standardpasswort nie.

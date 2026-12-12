@@ -174,6 +174,11 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 // publicConfig lässt den Passwort-Hash und Pool-Passwörter nicht hinaus.
 func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 	c := s.Cfg.Get()
+	if c.PasswordDefault {
+		// Bei Standardpasswort keine Pools, Benutzernamen oder Pfade herausgeben, nur was die Settings-Seite braucht.
+		writeJSON(w, map[string]any{"password_default": true})
+		return
+	}
 	c.PasswordHash = ""
 	for i := range c.Pools {
 		c.Pools[i].Pass = ""

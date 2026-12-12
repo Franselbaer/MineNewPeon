@@ -102,6 +102,7 @@ wait_for "Standardpasswort meldet sich an" "curl -s --max-time 10 -o /dev/null -
 test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeon http://127.0.0.1:8084/api/status)" = 403 || fail "API muss bei Standardpasswort gesperrt sein"
 test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeon http://127.0.0.1:8084/)" = 303 || fail "Startseite muss auf Settings umleiten"
 test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeon -X POST -d '{"password":"minenewpeon","repeat":"minenewpeon"}' http://127.0.0.1:8084/api/password)" = 400 || fail "Standardpasswort darf nicht erneut gesetzt werden"
+curl -sS --max-time 10 -u admin:minenewpeon http://127.0.0.1:8084/api/config | grep -q state_dir && fail "api/config gibt bei Standardpasswort Konfiguration heraus"
 curl -sS --max-time 10 --fail-with-body -u admin:minenewpeon -X POST -d '{"password":"ein-neues-passwort","repeat":"ein-neues-passwort"}' http://127.0.0.1:8084/api/password >/dev/null || fail "Passwort ändern"
 wait_for "Oberfläche nach Passwortwechsel frei" "curl -sS --max-time 10 --fail-with-body -u admin:ein-neues-passwort http://127.0.0.1:8084/api/status" 20
 test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeon http://127.0.0.1:8084/api/status)" = 401 || fail "altes Passwort muss abgelehnt werden"
