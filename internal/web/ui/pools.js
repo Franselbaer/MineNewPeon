@@ -14,3 +14,17 @@ $('#f').onsubmit = async e => {
   const r = await fetch('/api/pools', { method: 'POST', body: JSON.stringify(body) });
   $('#msg').textContent = r.ok ? 'Saved, miner restarting' : await r.text();
 };
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+(async () => {
+  const l = await (await fetch('/api/poollist')).json();
+  $('#listinfo').innerHTML = `List last reviewed ${esc(l.geprueft_am)}` + (l.veraltet ? ' <b>(older than a year, may be outdated)</b>' : '') + '. Use at your own risk, check the pool website first.';
+  $('#suggest').innerHTML = (l.pools || []).map((p, i) => `<div class="warn"><b>${esc(p.name)}</b> (<a href="${esc(p.website)}" rel="noopener">site</a>)<br>
+    ${esc(p.auszahlung)}, fee ${esc(p.gebuehr)}, min. difficulty ${esc(p.min_difficulty)}. ${esc(p.diff_anfrage)}<br>Username: ${esc(p.benutzername)}<br>
+    ${(p.stratum_v1 || []).map((e, j) => `<button type="button" data-p="${i}" data-e="${j}" title="${esc(e.hinweis)}">Use ${esc(e.url)}</button>`).join(' ')}</div>`).join('');
+  document.querySelectorAll('#suggest button').forEach(b => b.onclick = () => {
+    const url = l.pools[b.dataset.p].stratum_v1[b.dataset.e].url;
+    for (let i = 0; i < n; i++) { const f = $('#f').elements['url' + i]; if (!f.value.trim()) { f.value = url; $('#f').elements['user' + i].focus(); return; } }
+    $('#msg').textContent = 'All four pool slots are in use, clear one first.';
+  });
+})();

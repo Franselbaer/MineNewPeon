@@ -12,6 +12,7 @@ import (
 
 	"github.com/Franselbaer/MineNewPeon/internal/config"
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
+	"github.com/Franselbaer/MineNewPeon/internal/poollist"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
 	"github.com/Franselbaer/MineNewPeon/internal/system"
 )
@@ -51,6 +52,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/status", s.status)
 	mux.HandleFunc("GET /api/config", s.getConfig)
+	mux.HandleFunc("GET /api/poollist", s.poolList)
 	mux.HandleFunc("POST /api/pools", s.setPools)
 	mux.HandleFunc("POST /api/settings", s.setSettings)
 	mux.HandleFunc("POST /api/password", s.setPassword)
@@ -263,4 +265,13 @@ func (s *Server) graph(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/svg+xml")
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write([]byte(stats.SVG(title, s.Stats.Series(tier))))
+}
+
+func (s *Server) poolList(w http.ResponseWriter, r *http.Request) {
+	l, err := poollist.Load(time.Now())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, l)
 }
