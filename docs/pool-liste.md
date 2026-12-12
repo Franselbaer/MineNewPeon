@@ -17,3 +17,13 @@ Pool-Platz ein, Benutzername (eigene Bitcoin-Adresse) und Speichern bleiben bewu
 
 Am 1. Dezember legt `pool-review.yml` ein Issue mit Checkliste an. Die Prüfung ist Handarbeit oder wird einer Recherche-Sitzung
 übergeben. Änderungen laufen als PR nach `dev`. Der Test `poollist_test.go` prüft das Format (URLs, Quellen, Pflichtfelder).
+
+## Stand der ersten Fassung (12.12.2026)
+
+- Recherche per Subagent aus öffentlichen Quellen. Viele Angaben stammen von Drittseiten (Händler-/Vergleichsseiten), nicht vom
+  Betreiber. Die Oberfläche weist darauf hin. Bei der Jahresprüfung sind sie gegen die Betreiberseiten zu bestätigen.
+- Stratum-V2-Endpunkte sind bewusst nicht eingetragen: Die Schlüssel kamen aus Drittquellen.
+- Wichtig für langsame Miner: Erwartete Zeit pro Share = Schwierigkeit × 4,29 Mrd. / Hashrate (H/s). Bei 1 GH/s und Schwierigkeit
+  10000 ist das rund ein Share alle 12 Stunden, bei Schwierigkeit 512 rund alle 37 Minuten. Pools mit sehr niedriger
+  Mindestschwierigkeit sind für kleine Miner deshalb entscheidend.
+- Ausgeschlossen wurden unter anderem große Pools mit Start-Schwierigkeit ab 16384, Parkseiten und Pools ohne öffentlichen Endpunkt.

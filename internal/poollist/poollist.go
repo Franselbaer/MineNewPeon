@@ -26,6 +26,7 @@ type Pool struct {
 	StratumV1         []Endpoint `json:"stratum_v1"`
 	StratumV2         *Endpoint  `json:"stratum_v2"`
 	MinDifficulty     string     `json:"min_difficulty"`
+	MinDiffWert       float64    `json:"min_diff_wert,omitempty"` // Zahl für die Rechnung, 0 = unbekannt
 	DiffAnfrage       string     `json:"diff_anfrage"`
 	Auszahlung        string     `json:"auszahlung"`
 	Gebuehr           string     `json:"gebuehr"`
