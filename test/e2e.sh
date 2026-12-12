@@ -7,7 +7,8 @@ trap cleanup EXIT
 fail() { echo "FEHLER: $*" >&2; echo "--- daemon.log"; cat "$T/daemon.log" || true; echo "--- pool.log"; cat "$T/pool.log" || true; exit 1; }
 wait_for() { # Beschreibung, Befehl, Versuche
   local what=$1 cmd=$2 n=${3:-60}
-  for _ in $(seq "$n"); do eval "$cmd" >/dev/null 2>&1 && { echo "ok: $what"; return 0; }; sleep 1; done
+  for _ in $(seq "$n"); do eval "$cmd" >"$T/last.out" 2>&1 && { echo "ok: $what"; return 0; }; sleep 1; done
+  echo "--- letzte Ausgabe von: $cmd"; head -c 1500 "$T/last.out"; echo
   fail "Zeitüberschreitung: $what"
 }
 
@@ -25,7 +26,7 @@ JSON
 minenewpeon -config "$T/config.json" >"$T/daemon.log" 2>&1 &
 wait_for "Anfangspasswort angelegt" "test -s $T/state/initial-password" 15
 PW=$(cat "$T/state/initial-password")
-api() { curl -fsS -u "admin:$PW" "$@"; }
+api() { curl -sS --fail-with-body -u "admin:$PW" "$@"; }
 
 wait_for "Weboberfläche antwortet" "api http://127.0.0.1:8080/" 20
 wait_for "Miner-API erreichbar (Version)" "api http://127.0.0.1:8080/api/status | grep -q '\"miner_version\":\"bfgminer 5.5.0'" 60
