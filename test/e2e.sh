@@ -51,7 +51,7 @@ mockpool -listen 127.0.0.1:3335 -diff 0.002 -reject-every 4 >"$T/pool3.log" 2>&1
 cat >"$T/config-cpu.json" <<JSON
 {"listen":"127.0.0.1:8081","tls_enabled":false,"default_password":false,"state_dir":"$T/state-cpu",
  "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4029",
-          "args":["-S","cpu:auto","--cpu-threads","1","--algo","c"]},
+          "args":["-S","cpu:auto","--cpu-threads","1","--algo","c"],"allow_cpu_mining":true},
  "pools":[{"url":"stratum+tcp://127.0.0.1:3335","user":"cpu","pass":"x","enabled":true}]}
 JSON
 minenewpeon -config "$T/config-cpu.json" >"$T/daemon-cpu.log" 2>&1 &
@@ -98,7 +98,7 @@ echo "ok: Passwortdatei"
 pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
 cat >"$T/config-def.json" <<JSON
 {"listen":"127.0.0.1:8084","tls_enabled":false,"state_dir":"$T/state-def","password_file":"$T/gibt-es-nicht",
- "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4032","args":["-S","noauto"]},
+ "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4032","args":[]},
  "pools":[{"url":"stratum+tcp://127.0.0.1:3335","user":"def","pass":"x","enabled":true}]}
 JSON
 minenewpeon -config "$T/config-def.json" >"$T/daemon-def.log" 2>&1 &
@@ -110,5 +110,8 @@ curl -sS --max-time 10 -u admin:minenewpeon http://127.0.0.1:8084/api/config | g
 curl -sS --max-time 10 --fail-with-body -u admin:minenewpeon -X POST -d '{"password":"ein-neues-passwort","repeat":"ein-neues-passwort"}' http://127.0.0.1:8084/api/password >/dev/null || fail "Passwort ändern"
 wait_for "Oberfläche nach Passwortwechsel frei" "curl -sS --max-time 10 --fail-with-body -u admin:ein-neues-passwort http://127.0.0.1:8084/api/status" 20
 test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeon http://127.0.0.1:8084/api/status)" = 401 || fail "altes Passwort muss abgelehnt werden"
-echo "ok: Standardpasswort"
+wait_for "Miner läuft mit Standardsuche" "curl -sS --max-time 10 -u admin:ein-neues-passwort http://127.0.0.1:8084/api/status | grep -q '\"miner_version\":\"bfgminer'" 60
+sleep 8
+curl -sS --max-time 10 -u admin:ein-neues-passwort http://127.0.0.1:8084/api/status | grep -q '"Name":"CPU' && fail "CPU-Mining wurde ohne Auftrag aktiv (Standardsuche)"
+echo "ok: Standardpasswort, kein CPU-Mining bei Standardsuche"
 echo "ALLE FUNKTIONSTESTS BESTANDEN"

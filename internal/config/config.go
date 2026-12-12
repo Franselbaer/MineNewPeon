@@ -23,6 +23,8 @@ type Miner struct {
 	APIAddr string `json:"api_addr"`
 	// Args werden unverändert an den Miner übergeben (z. B. Geräteauswahl).
 	Args []string `json:"args"`
+	// AllowCPU erlaubt CPU-Mining-Argumente. Nur für Tests: Geräte wie der Raspberry Pi halten die Dauerlast nicht aus.
+	AllowCPU bool `json:"allow_cpu_mining"`
 }
 
 type Config struct {

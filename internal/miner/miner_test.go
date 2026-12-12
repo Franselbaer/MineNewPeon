@@ -52,3 +52,16 @@ func TestUnknownBackend(t *testing.T) {
 		t.Fatal("Fehler erwartet")
 	}
 }
+
+func TestCPUArgsRefused(t *testing.T) {
+	for _, args := range [][]string{{"-S", "cpu:auto"}, {"--cpu-threads", "1"}, {"-S", "CPU:auto"}, {"--enable-cpumining"}} {
+		if _, ok := cpuArg(args); !ok {
+			t.Errorf("%v nicht erkannt", args)
+		}
+	}
+	for _, args := range [][]string{nil, {"-S", "noauto"}, {"-S", "antminer:/dev/ttyUSB0"}} {
+		if a, ok := cpuArg(args); ok {
+			t.Errorf("%v fälschlich als CPU erkannt (%s)", args, a)
+		}
+	}
+}
