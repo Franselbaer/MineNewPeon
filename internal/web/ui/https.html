@@ -2,6 +2,7 @@
 <title>MineNewPeon HTTPS</title><link rel="stylesheet" href="style.css"></head><body>
 <nav><b>MineNewPeon</b><a href="/">Status</a><a href="pools.html">Pools</a><a href="settings.html">Settings</a><a href="https.html">HTTPS</a></nav>
 <main><h1>HTTPS</h1>
+<div id="notice" class="alert" hidden>Some names or addresses of this device are outside the range this CA may certify, so they are missing from the certificate (for example after the router assigned a new network name). The device keeps working. To include them, regenerate the CA below.</div>
 <p>This device encrypts the web interface with its own local certificate authority (CA). Browsers do not know this CA yet, so they show a warning. Import the CA certificate once on each computer and the warning goes away. The CA stays the same when the device renews its own certificate.</p>
 <p><a href="/ca.pem" download="minenewpeon-ca.pem"><b>Download CA certificate (minenewpeon-ca.pem)</b></a></p>
 <p>The file contains only the public certificate, never a private key. Without the import you can also confirm the browser warning once and continue.</p>
@@ -21,4 +22,8 @@
 <p>On macOS and Windows Chrome uses the system store from the steps above. On Linux open <code>chrome://settings/certificates</code>, choose <i>Authorities</i>, <i>Import</i>, select the file and tick <i>Trust this certificate for identifying websites</i>.</p>
 <h3>Firefox</h3>
 <p>Open <i>Settings</i>, <i>Privacy &amp; Security</i>, <i>Certificates</i>, <i>View Certificates</i>, <i>Authorities</i>, <i>Import</i>. Select the file and tick <i>Trust this CA to identify websites</i>.</p>
-</main></body></html>
+<h3>Regenerate CA</h3>
+<p>Creates a new CA and a new certificate. Afterwards you must import the new CA certificate again on every computer, and the old one can be removed.</p>
+<p><button id="regen" hidden>Regenerate CA</button> <span id="msg"></span></p>
+</main>
+<script src="https.js"></script></body></html>

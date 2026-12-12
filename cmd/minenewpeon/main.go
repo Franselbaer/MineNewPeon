@@ -117,6 +117,7 @@ func main() {
 			log.Fatalf("TLS: %v", err)
 		}
 		ws.CAFile = mgr.CAPath()
+		ws.TLS = mgr
 		tick := time.NewTicker(24 * time.Hour)
 		defer tick.Stop()
 		go mgr.Run(ctx, tick.C)

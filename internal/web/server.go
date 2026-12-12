@@ -30,6 +30,13 @@ type Runtime interface {
 	MinerUptime() time.Duration
 }
 
+// TLSControl ist die Verbindung zur lokalen CA (nil, wenn HTTPS aus ist).
+type TLSControl interface {
+	// Dropped zählt Namen und Adressen, die wegen der CA-Beschränkung nicht im Zertifikat stehen.
+	Dropped() int
+	RegenerateCA() error
+}
+
 type Server struct {
 	Cfg     *config.Store
 	RT      Runtime
@@ -37,6 +44,7 @@ type Server struct {
 	Version string
 	// CAFile ist die öffentliche CA-Datei (nur das Zertifikat), die /ca.pem ausliefert.
 	CAFile string
+	TLS    TLSControl
 }
 
 type Status struct {
@@ -62,6 +70,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/action/{name}", s.action)
 	mux.HandleFunc("GET /graph/{tier}", s.graph)
 	mux.HandleFunc("GET /ca.pem", s.caPEM)
+	mux.HandleFunc("GET /api/tls", s.tlsStatus)
+	mux.HandleFunc("POST /api/tls/regenerate-ca", s.tlsRegenerate)
 	mux.Handle("GET /", http.FileServerFS(mustSub()))
 	return s.guard(mux)
 }
@@ -114,6 +124,26 @@ func (s *Server) caPEM(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-pem-file")
 	w.Header().Set("Content-Disposition", `attachment; filename="minenewpeon-ca.pem"`)
 	_, _ = w.Write(b)
+}
+
+func (s *Server) tlsStatus(w http.ResponseWriter, r *http.Request) {
+	if s.TLS == nil {
+		writeJSON(w, map[string]any{"enabled": false, "dropped": 0})
+		return
+	}
+	writeJSON(w, map[string]any{"enabled": true, "dropped": s.TLS.Dropped()})
+}
+
+func (s *Server) tlsRegenerate(w http.ResponseWriter, r *http.Request) {
+	if s.TLS == nil {
+		http.Error(w, "HTTPS ist nicht aktiv", http.StatusConflict)
+		return
+	}
+	if err := s.TLS.RegenerateCA(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

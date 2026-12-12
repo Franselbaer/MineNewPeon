@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -52,5 +53,31 @@ func TestCAPEM(t *testing.T) {
 	}
 	if w := do(h, "GET", "/ca.pem", "", "", nil); w.Code != http.StatusInternalServerError {
 		t.Fatalf("Schlüssel darf nie ausgeliefert werden: %d", w.Code)
+	}
+}
+
+type fakeTLS struct{ regenerated int }
+
+func (f *fakeTLS) Dropped() int        { return 2 }
+func (f *fakeTLS) RegenerateCA() error { f.regenerated++; return nil }
+
+func TestTLSAPI(t *testing.T) {
+	s, _, h := setup(t)
+	if w := do(h, "GET", "/api/tls", "", "geheimgeheim", nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"enabled":false`) {
+		t.Fatalf("ohne TLS: %d %s", w.Code, w.Body.String())
+	}
+	if w := do(h, "POST", "/api/tls/regenerate-ca", "", "geheimgeheim", nil); w.Code != http.StatusConflict {
+		t.Fatalf("ohne TLS: %d", w.Code)
+	}
+	f := &fakeTLS{}
+	s.TLS = f
+	if w := do(h, "GET", "/api/tls", "", "geheimgeheim", nil); !strings.Contains(w.Body.String(), `"dropped":2`) {
+		t.Fatalf("Status: %s", w.Body.String())
+	}
+	if w := do(h, "POST", "/api/tls/regenerate-ca", "", "", nil); w.Code != http.StatusUnauthorized || f.regenerated != 0 {
+		t.Fatalf("ohne Anmeldung: %d", w.Code)
+	}
+	if w := do(h, "POST", "/api/tls/regenerate-ca", "", "geheimgeheim", nil); w.Code != http.StatusOK || f.regenerated != 1 {
+		t.Fatalf("mit Anmeldung: %d", w.Code)
 	}
 }

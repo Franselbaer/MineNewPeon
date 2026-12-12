@@ -31,7 +31,47 @@ const sniInterval = 5 * time.Minute
 
 const serverValidity = 90 * 24 * time.Hour
 
-const caValidity = 10 * 365 * 24 * time.Hour
+const caValidity = 5 * 365 * 24 * time.Hour
+
+// baseDomains und baseRanges begrenzen, wofür die CA Zertifikate ausstellen darf (kritische Name Constraints).
+// Ein gestohlener CA-Schlüssel taugt damit nicht für beliebige Webseiten.
+var baseDomains = []string{"local", "localhost", "lan", "home.arpa", "fritz.box", "internal", "home", "localdomain"}
+
+var baseRanges = []string{"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10"}
+
+func permittedRanges() []*net.IPNet {
+	var out []*net.IPNet
+	for _, c := range baseRanges {
+		if _, n, err := net.ParseCIDR(c); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func permittedDNS(name string, domains []string) bool {
+	if len(domains) == 0 {
+		return true
+	}
+	for _, d := range domains {
+		if name == d || strings.HasSuffix(name, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
+func permittedIP(ip net.IP, ranges []*net.IPNet) bool {
+	if len(ranges) == 0 {
+		return true
+	}
+	for _, r := range ranges {
+		if r.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
 
 // Manager hält die CA und das aktuelle Serverzertifikat.
 type Manager struct {
@@ -48,6 +88,7 @@ type Manager struct {
 	cert    *tls.Certificate
 	leaf    *x509.Certificate
 	lastSNI time.Time
+	dropped int
 }
 
 // New legt einen Manager für das Verzeichnis dir an.
@@ -65,16 +106,66 @@ func (m *Manager) now() time.Time {
 	return m.Now()
 }
 
-func (m *Manager) sans() ([]string, []net.IP) {
+func (m *Manager) rawSans() ([]string, []net.IP) {
 	f := m.SANs
 	if f == nil {
 		f = SystemNames
 	}
-	dns, ips := normalize(f())
+	return normalize(f())
+}
+
+// sans liefert die gewünschten Namen und Adressen ohne die, die außerhalb der CA-Beschränkung liegen.
+func (m *Manager) sans() ([]string, []net.IP) {
+	rawDNS, rawIPs := m.rawSans()
+	var dns []string
+	var ips []net.IP
+	drop := 0
+	for _, n := range rawDNS {
+		if permittedDNS(n, m.ca.PermittedDNSDomains) {
+			dns = append(dns, n)
+		} else {
+			drop++
+		}
+	}
+	for _, ip := range rawIPs {
+		if permittedIP(ip, m.ca.PermittedIPRanges) {
+			ips = append(ips, ip)
+		} else {
+			drop++
+		}
+	}
+	if drop != m.dropped && drop > 0 {
+		log.Printf("TLS: %d Name(n) oder Adresse(n) liegen außerhalb der CA-Beschränkung und fehlen im Zertifikat; CA auf der Seite HTTPS neu erzeugen", drop)
+	}
+	m.dropped = drop
 	if len(dns) == 0 && len(ips) == 0 {
 		dns = []string{"minenewpeon.local"}
 	}
 	return dns, ips
+}
+
+// Dropped liefert die Zahl der Namen und Adressen, die wegen der CA-Beschränkung nicht im Zertifikat stehen.
+func (m *Manager) Dropped() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.dropped
+}
+
+// RegenerateCA erzeugt eine neue CA (mit den aktuellen Namen in der Beschränkung) und stellt das Zertifikat neu aus.
+// Die CA muss danach in den Browsern neu importiert werden.
+func (m *Manager) RegenerateCA() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := os.MkdirAll(m.Dir, 0o750); err != nil {
+		return err
+	}
+	if err := m.createCA(); err != nil {
+		return err
+	}
+	m.cert, m.leaf = nil, nil
+	_ = os.Remove(filepath.Join(m.Dir, "server.pem"))
+	_, err := m.refreshLocked()
+	return err
 }
 
 // Init lädt oder erzeugt die CA und prüft das Serverzertifikat (Prüfung beim Start).
@@ -200,8 +291,7 @@ func ipStrings(ips []net.IP) []string {
 }
 
 func (m *Manager) loadOrCreateCA() error {
-	certPath, keyPath := m.CAPath(), filepath.Join(m.Dir, "ca.key")
-	cert, key, err := loadCA(certPath, keyPath)
+	cert, key, err := loadCA(m.CAPath(), filepath.Join(m.Dir, "ca.key"))
 	if err == nil {
 		m.ca, m.caKey = cert, key
 		return nil
@@ -209,7 +299,12 @@ func (m *Manager) loadOrCreateCA() error {
 	if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("CA laden: %w", err)
 	}
-	key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	return m.createCA()
+}
+
+func (m *Manager) createCA() error {
+	certPath, keyPath := m.CAPath(), filepath.Join(m.Dir, "ca.key")
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return err
 	}
@@ -218,12 +313,19 @@ func (m *Manager) loadOrCreateCA() error {
 		return err
 	}
 	now := m.now()
-	tmpl := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "MineNewPeon Local CA"}, NotBefore: now.Add(-time.Hour), NotAfter: now.Add(caValidity), KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign, BasicConstraintsValid: true, IsCA: true}
+	domains := slices.Clone(baseDomains)
+	names, _ := m.rawSans()
+	for _, n := range names {
+		if !slices.Contains(domains, n) {
+			domains = append(domains, n)
+		}
+	}
+	tmpl := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "MineNewPeon Local CA"}, NotBefore: now.Add(-time.Hour), NotAfter: now.Add(caValidity), KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign, BasicConstraintsValid: true, IsCA: true, MaxPathLen: 0, MaxPathLenZero: true, PermittedDNSDomainsCritical: true, PermittedDNSDomains: domains, PermittedIPRanges: permittedRanges()}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
 		return err
 	}
-	cert, err = x509.ParseCertificate(der)
+	cert, err := x509.ParseCertificate(der)
 	if err != nil {
 		return err
 	}

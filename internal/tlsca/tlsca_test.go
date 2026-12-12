@@ -2,9 +2,12 @@ package tlsca
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"math/big"
 	"net"
 	"os"
 	"path/filepath"
@@ -83,7 +86,7 @@ func TestIssueAndVerify(t *testing.T) {
 	if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "fremd.local", CurrentTime: clk.t}); err == nil {
 		t.Fatal("fremder Name darf nicht passen")
 	}
-	if !m.ca.IsCA || m.ca.NotAfter.Sub(clk.t) < 9*365*24*time.Hour {
+	if !m.ca.IsCA || m.ca.NotAfter.Sub(clk.t) > 6*365*24*time.Hour || !m.ca.MaxPathLenZero || m.ca.MaxPathLen != 0 || !m.ca.PermittedDNSDomainsCritical || len(m.ca.PermittedIPRanges) == 0 {
 		t.Fatal("CA unpassend")
 	}
 	if strings.Contains(string(b), "PRIVATE KEY") {
@@ -245,5 +248,78 @@ func TestNames(t *testing.T) {
 	dns, _ = Names("bad_name!", nil, nil)
 	if !slices.Equal(dns, []string{"minenewpeon.local", "localhost"}) {
 		t.Fatalf("ungültiger Hostname nicht verworfen: %v", dns)
+	}
+}
+
+func TestConstraintsDropForeignNames(t *testing.T) {
+	m, src, clk := newTest(t)
+	src.dns = append(src.dns, "example.com", "host.fritz.box")
+	src.ips = append(src.ips, net.ParseIP("8.8.8.8"), net.ParseIP("10.1.2.3"))
+	renewed, err := m.Refresh()
+	if err != nil || !renewed {
+		t.Fatalf("renewed=%v err=%v", renewed, err)
+	}
+	leaf := current(t, m, "pi.local")
+	if slices.Contains(leaf.DNSNames, "example.com") || !slices.Contains(leaf.DNSNames, "host.fritz.box") {
+		t.Fatalf("DNSNames: %v", leaf.DNSNames)
+	}
+	for _, ip := range leaf.IPAddresses {
+		if ip.Equal(net.ParseIP("8.8.8.8")) {
+			t.Fatal("8.8.8.8 darf nicht im Zertifikat stehen")
+		}
+	}
+	if len(leaf.IPAddresses) != 2 || m.Dropped() != 2 {
+		t.Fatalf("IPs %v, verworfen %d", leaf.IPAddresses, m.Dropped())
+	}
+	if renewed, _ := m.Refresh(); renewed {
+		t.Fatal("verworfene Namen dürfen keine Dauererneuerung auslösen")
+	}
+	// Die CA-Beschränkung greift auch bei einem Zertifikat, das wir absichtlich falsch ausstellen.
+	key := m.cert.PrivateKey
+	bad := &x509.Certificate{SerialNumber: big.NewInt(5), NotBefore: clk.t.Add(-time.Hour), NotAfter: clk.t.Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, DNSNames: []string{"example.com"}}
+	der, err := x509.CreateCertificate(rand.Reader, bad, m.ca, key.(*ecdsa.PrivateKey).Public(), m.caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	badLeaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(m.ca)
+	if _, err := badLeaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "example.com", CurrentTime: clk.t}); err == nil {
+		t.Fatal("example.com muss an der Beschränkung scheitern")
+	}
+	if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "minenewpeon.local", CurrentTime: clk.t}); err != nil {
+		t.Fatalf("minenewpeon.local: %v", err)
+	}
+}
+
+func TestRegenerateCA(t *testing.T) {
+	m, src, clk := newTest(t)
+	oldCA := m.ca.SerialNumber
+	oldLeaf := current(t, m, "pi.local").SerialNumber
+	src.dns = append(src.dns, "neu.example.com")
+	if _, err := m.Refresh(); err != nil || m.Dropped() != 1 {
+		t.Fatalf("err=%v verworfen=%d", err, m.Dropped())
+	}
+	if err := m.RegenerateCA(); err != nil {
+		t.Fatal(err)
+	}
+	if m.ca.SerialNumber.Cmp(oldCA) == 0 || current(t, m, "pi.local").SerialNumber.Cmp(oldLeaf) == 0 {
+		t.Fatal("CA und Zertifikat müssen neu sein")
+	}
+	if m.Dropped() != 0 {
+		t.Fatalf("nach Neuerzeugung nichts verworfen, ist %d", m.Dropped())
+	}
+	leaf := current(t, m, "neu.example.com")
+	pool := x509.NewCertPool()
+	pool.AddCert(m.ca)
+	if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "neu.example.com", CurrentTime: clk.t}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(filepath.Join(m.Dir, "ca.key"))
+	if err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("ca.key Rechte: %v %v", err, st)
 	}
 }
