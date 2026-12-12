@@ -12,7 +12,7 @@ permissions:
 env:
   # BFGMiner-Release im Fork, das ins Image kommt (Tag im Fork, Paketname bfgminer-<tag>-linux-<arch>.tar.gz)
   BFGMINER_REPO: Franselbaer/bfgminer
-  BFGMINER_TAG: v5.5.1
+  BFGMINER_TAG: v5.5.4
 
 jobs:
   image:
