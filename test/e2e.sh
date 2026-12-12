@@ -107,11 +107,14 @@ test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeo
 test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeon http://127.0.0.1:8084/)" = 303 || fail "Startseite muss auf Settings umleiten"
 test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeon -X POST -d '{"password":"minenewpeon","repeat":"minenewpeon"}' http://127.0.0.1:8084/api/password)" = 400 || fail "Standardpasswort darf nicht erneut gesetzt werden"
 curl -sS --max-time 10 -u admin:minenewpeon http://127.0.0.1:8084/api/config | grep -q state_dir && fail "api/config gibt bei Standardpasswort Konfiguration heraus"
-curl -sS --max-time 10 --fail-with-body -u admin:minenewpeon -X POST -d '{"password":"ein-neues-passwort","repeat":"ein-neues-passwort"}' http://127.0.0.1:8084/api/password >/dev/null || fail "Passwort ändern"
+curl -sS --max-time 10 -u admin:minenewpeon http://127.0.0.1:8084/api/config | grep -q '"timezone":"Europe/Berlin"' || fail "Ersteinrichtung muss Europe/Berlin vorschlagen"
+curl -sS --max-time 10 --fail-with-body -u admin:minenewpeon -X POST -d '{"password":"ein-neues-passwort","repeat":"ein-neues-passwort","timezone":"Europe/Berlin"}' http://127.0.0.1:8084/api/password >/dev/null || fail "Passwort ändern"
 wait_for "Oberfläche nach Passwortwechsel frei" "curl -sS --max-time 10 --fail-with-body -u admin:ein-neues-passwort http://127.0.0.1:8084/api/status" 20
 test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeon http://127.0.0.1:8084/api/status)" = 401 || fail "altes Passwort muss abgelehnt werden"
 wait_for "Miner läuft mit Standardsuche" "curl -sS --max-time 10 -u admin:ein-neues-passwort http://127.0.0.1:8084/api/status | grep -q '\"miner_version\":\"bfgminer'" 60
 sleep 8
 curl -sS --max-time 10 -u admin:ein-neues-passwort http://127.0.0.1:8084/api/status | grep -q '"Name":"CPU' && fail "CPU-Mining wurde ohne Auftrag aktiv (Standardsuche)"
-echo "ok: Standardpasswort, kein CPU-Mining bei Standardsuche"
+curl -sS --max-time 10 -u admin:ein-neues-passwort http://127.0.0.1:8084/api/diag | grep -q 'Kernel messages' || fail "Diagnoseseite liefert nichts"
+curl -sS --max-time 10 -u admin:ein-neues-passwort http://127.0.0.1:8084/api/status | grep -q '"miner_state"' && fail "miner_state darf mit Pool nicht gesetzt sein"
+echo "ok: Standardpasswort, kein CPU-Mining bei Standardsuche, Diagnose"
 echo "ALLE FUNKTIONSTESTS BESTANDEN"

@@ -69,7 +69,7 @@ func Defaults() Config {
 		StateDir:     "/var/lib/minenewpeon",
 		ReleasesRepo: "Franselbaer/bfgminer",
 		Miner:        Miner{Backend: "bfgminer", Binary: "bfgminer", APIAddr: "127.0.0.1:4028"},
-		Timezone:     "UTC",
+		Timezone:     "Europe/Berlin",
 		Language:     "en",
 	}
 	c.ListenTLS, c.HTTPRedirect, c.TLSEnabled = ":443", true, true

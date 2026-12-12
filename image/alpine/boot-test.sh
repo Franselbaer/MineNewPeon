@@ -53,4 +53,6 @@ for i in $(seq 30); do curl -sk --max-time 10 -u admin:ein-neues-passwort https:
 curl -sk --max-time 10 -u admin:ein-neues-passwort https://127.0.0.1:18443/api/status | grep -q '"miner_version":"bfgminer ' || { echo "--- Status"; curl -sk --max-time 10 -u admin:ein-neues-passwort https://127.0.0.1:18443/api/status | head -c 1500; echo; fail "BFGMiner antwortet nicht (ARMv6-Binary)"; }
 echo "ok: BFGMiner läuft und antwortet"
 grep -q 'MNPDATA nicht' "$W/serial.log" && fail "Datenpartition nicht eingehängt"
+grep -aE 'Starting udev.*\[ ok \]' "$W/serial.log" >/dev/null || fail "udev ist nicht gestartet"
+echo "ok: udev gestartet"
 echo "ALPINE-STARTTEST BESTANDEN"

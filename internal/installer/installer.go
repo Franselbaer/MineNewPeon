@@ -90,6 +90,46 @@ func ArchName(goarch string) string {
 	return goarch
 }
 
+// PackageArch bestimmt, welche BFGMiner-Pakete zum laufenden System passen: auf Alpine (musl) die Pakete
+// "alpine-<arch>", sonst "linux-<arch>" (Debian/Pi OS, glibc). Pakete der falschen Sorte starten nicht.
+func PackageArch(goarch string) string {
+	if _, err := os.Stat("/etc/alpine-release"); err != nil {
+		return ArchName(goarch)
+	}
+	cpu := ""
+	if b, err := os.ReadFile("/proc/cpuinfo"); err == nil {
+		cpu = string(b)
+	}
+	return alpineArch(goarch, cpu)
+}
+
+// alpineArch wählt den Alpine-Paketnamen; cpuinfo ist der Inhalt von /proc/cpuinfo (zur Unterscheidung ARMv6/ARMv7).
+func alpineArch(goarch, cpuinfo string) string {
+	switch goarch {
+	case "arm64":
+		return "alpine-aarch64"
+	case "arm":
+		for _, l := range strings.Split(cpuinfo, "\n") {
+			if strings.HasPrefix(l, "CPU architecture") {
+				if f := strings.Fields(strings.SplitN(l, ":", 2)[len(strings.SplitN(l, ":", 2))-1]); len(f) > 0 && f[0] == "6" {
+					return "alpine-armv6"
+				}
+				return "alpine-armv7"
+			}
+		}
+		return "alpine-armv6" // unbekannt: das ältere Paket läuft auch auf neueren Geräten
+	}
+	return "alpine-" + goarch
+}
+
+// pkgSuffix ist das Ende des Paketnamens für diese Architektur.
+func (m *Manager) pkgSuffix() string {
+	if strings.HasPrefix(m.Arch, "alpine-") {
+		return "-" + m.Arch + ".tar.gz"
+	}
+	return "-linux-" + m.Arch + ".tar.gz"
+}
+
 func (m *Manager) Status() Status {
 	m.smu.Lock()
 	defer m.smu.Unlock()
@@ -211,7 +251,7 @@ func (m *Manager) Releases(ctx context.Context) ([]Release, error) {
 }
 
 func (m *Manager) pkgAsset(r Release) *Asset {
-	suffix := "-linux-" + m.Arch + ".tar.gz"
+	suffix := m.pkgSuffix()
 	for i, a := range r.Assets {
 		if strings.HasPrefix(a.Name, "bfgminer-") && strings.HasSuffix(a.Name, suffix) {
 			return &r.Assets[i]

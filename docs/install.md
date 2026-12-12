@@ -110,8 +110,11 @@ Besser ist es, die Passwortdatei zu nutzen, dann gilt das Standardpasswort nie.
    Als Benutzername meist die eigene Bitcoin-Adresse, oft mit Zusatz `.name` für den Miner; das Passwort ist meist `x`.
 2. **Miner:** Seite "Miner". Das Image bringt BFGMiner 5.5.4 mit. Neuere Versionen lassen sich dort nachladen
    und umschalten; schlägt der Start fehl, schaltet der Daemon nach 60 Sekunden zur vorherigen Version zurück.
-3. **Settings:** Zeitzone, Sprache, erwartete Geräte und Hashrate für Warnungen, **Passwort ändern**.
-4. **Status:** Graphen (Stunde bis Jahr), Temperatur, Last, erkannte Geräte, Pools, Neustart von Miner oder Gerät.
+3. **Settings:** Bei der Ersteinrichtung eine einzige Seite: Passwort (Pflicht) und Zeitzone (Standard `Europe/Berlin`), ein Klick auf
+   "Save and sign in". Später getrennt: Zeitzone, erwartete Geräte und Hashrate für Warnungen, und **Passwort ändern**.
+4. **Diagnostics:** Kernelmeldungen, erkannte USB-Geräte und serielle Anschlüsse, Treiber, udev, Speicher und Log, zum Kopieren.
+   Hilft bei Problemen mit USB-Minern, ohne dass man an die Konsole muss.
+5. **Status:** Graphen (Stunde bis Jahr), Temperatur, Last, erkannte Geräte, Pools, Neustart von Miner oder Gerät.
 
 ## Ohne Image ausprobieren
 
