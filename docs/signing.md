@@ -1,18 +1,19 @@
-# Signierte Releases
+# Signed releases
 
-Eine Prüfsumme im selben Release schützt nur vor beschädigten Downloads. Damit auch ein manipuliertes Release auffällt, signiert die
-Pipeline die Datei `SHA256SUMS` jedes Releases mit Ed25519 und legt `SHA256SUMS.sig` dazu. Der Daemon prüft die Signatur mit
-festen, eingebauten öffentlichen Schlüsseln (`internal/verify/keys.txt`) und danach die Prüfsumme des Pakets.
+A checksum in the same release only protects against damaged downloads. To make a manipulated release noticeable as well, the
+pipeline signs the file `SHA256SUMS` of every release with Ed25519 and adds `SHA256SUMS.sig`. The daemon checks the signature
+with fixed, built-in public keys (`internal/verify/keys.txt`) and then the checksum of the package. The update package has its
+own list `SHA256SUMS-alpine-<arch>` with a signature next to it.
 
-Stand: vorbereitet, noch nicht scharf. Solange `keys.txt` leer ist, signiert die Pipeline nicht (Hinweis im Lauf) und
-`verify.Enforced()` ist `false`. Die Signaturprüfung im Installer wird erst mit eingetragenen Schlüsseln verlangt.
+State: prepared, not enforced yet. As long as `keys.txt` is empty the pipeline does not sign (a note appears in the run) and
+`verify.Enforced()` is `false`. The signature check in the installer and the updater is only required once keys are entered.
 
-## Einrichtung (einmalig, durch Martin)
+## Setup (once, by the maintainer)
 
-Zwei getrennte Schlüssel, damit ein Verlust nur ein Repo trifft: einer für `MineNewPeon`, einer für `bfgminer`.
-Die privaten Schlüssel erscheinen nirgends im Chat, in Logs oder im Repo.
+Two separate keys, so that a loss only affects one repository: one for `MineNewPeon`, one for `bfgminer`.
+The private keys never appear in chat, logs or the repository.
 
-1. Schlüssel erzeugen (OpenSSL 3, auf dem Mac vorhanden), im Beispiel für MineNewPeon:
+1. Generate the key (OpenSSL 3, available on macOS), here for MineNewPeon:
 
    ```
    cd "$(mktemp -d)"
@@ -20,28 +21,28 @@ Die privaten Schlüssel erscheinen nirgends im Chat, in Logs oder im Repo.
    openssl pkey -in mnp-release.pem -pubout -outform DER | tail -c 32 | base64
    ```
 
-   Die letzte Zeile ist der öffentliche Schlüssel (44 Zeichen, base64). Für den Fork dasselbe mit `bfgminer-release.pem`.
+   The last line is the public key (44 characters, base64). Do the same for the fork with `bfgminer-release.pem`.
 
-2. Den privaten Schlüssel in den Passwortmanager legen (Dateiinhalt von `*.pem`). Ohne Sicherung ist er bei Verlust weg, und alle
-   Geräte bräuchten ein neues Image.
+2. Store the private key in the password manager (content of `*.pem`). Without a backup it is gone when lost, and all devices
+   would need a new image.
 
-3. Den privaten Schlüssel als Secret ins jeweilige Repo legen (liest aus der Datei, nichts erscheint im Terminal):
+3. Store the private key as a secret in the respective repository (it reads from the file, nothing appears in the terminal):
 
    ```
    gh secret set RELEASE_SIGNING_KEY -R Franselbaer/MineNewPeon < mnp-release.pem
    gh secret set RELEASE_SIGNING_KEY -R Franselbaer/bfgminer < bfgminer-release.pem
    ```
 
-4. Die lokalen `.pem`-Dateien löschen: `rm mnp-release.pem bfgminer-release.pem`.
+4. Delete the local `.pem` files: `rm mnp-release.pem bfgminer-release.pem`.
 
-5. Die beiden öffentlichen Schlüssel (je eine Zeile) in `internal/verify/keys.txt` eintragen, mit Kommentar davor, per Pull Request.
-   Ab dann ist `Enforced()` wahr. Rotation: neuen öffentlichen Schlüssel zusätzlich eintragen, Image und Release mit dem neuen
-   signieren, den alten erst nach einer Übergangszeit entfernen.
+5. Add the two public keys (one line each) to `internal/verify/keys.txt` with a comment before them, through a pull request.
+   From then on `Enforced()` is true. Rotation: add the new public key as well, sign image and release with the new one, remove
+   the old one only after a transition period.
 
-6. Empfohlen, in GitHub unter Settings, Environments: Umgebung `release` anlegen mit "Required reviewers" (du), das Secret dorthin
-   verschieben und in den Release-Workflows `environment: release` ergänzen. Dann kann nur ein freigegebener Tag-Lauf signieren.
+6. Recommended, in GitHub under Settings, Environments: create an environment `release` with "Required reviewers" (you), move
+   the secret there and add `environment: release` to the release workflows. Then only an approved tag run can sign.
 
-## Signatur prüfen von Hand
+## Check a signature by hand
 
 ```
 openssl pkey -pubin -inform DER -in <(printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; echo '<PUBLIC-KEY-BASE64>' | base64 -d) -out pub.pem
@@ -51,12 +52,12 @@ sha256sum -c SHA256SUMS --ignore-missing
 
 ## Format
 
-- `SHA256SUMS`: Ausgabe von `sha256sum`, eine Zeile je Datei.
-- `SHA256SUMS.sig`: rohe 64-Byte-Ed25519-Signatur über den Dateiinhalt (`openssl pkeyutl -sign -rawin`). Als base64-Text wird sie ebenfalls akzeptiert.
-- `keys.txt`: ein öffentlicher Schlüssel (32 Byte, base64) pro Zeile.
+- `SHA256SUMS`: output of `sha256sum`, one line per file.
+- `SHA256SUMS.sig`: raw 64-byte Ed25519 signature over the file content (`openssl pkeyutl -sign -rawin`). It is also accepted as base64 text.
+- `keys.txt`: one public key (32 bytes, base64) per line.
 
-## Noch offen
+## Still open
 
-- Der Katalog-Installer in der Weboberfläche ruft `verify.VerifySums` und `verify.CheckFile` auf, bevor er etwas entpackt.
-- Image-Bau: `SHA256SUMS` der Images signieren, öffentlichen Schlüssel ins Image einbauen.
-- Zusätzlich GitHub Artifact Attestations für Herkunftsnachweise (`gh attestation verify`), nur als Bonus für Menschen.
+- The catalogue installer in the web interface calls `verify.VerifySums` and `verify.CheckFile` before it unpacks anything.
+- Image build: sign the `SHA256SUMS` of the images and build the public key into the image.
+- Additionally GitHub artifact attestations as proof of origin (`gh attestation verify`), only as a bonus for humans.

@@ -1,41 +1,42 @@
-# BFGMiner entstauben (eigene Runde)
+# Dusting off BFGMiner (a round of its own)
 
-Der Fork `Franselbaer/bfgminer` startet bei Upstream 5.5.0 (2018). Der Stand ist alt. In einer eigenen Runde,
-getrennt vom Aufbau von MineNewPeon, wird er aktualisiert. Erste Version des Forks: `v5.5.1`, danach SemVer.
+The fork `Franselbaer/bfgminer` starts at upstream 5.5.0 (2018). That state is old. It is brought up to date in a round of its
+own, separate from building MineNewPeon. The fork's first version was `v5.5.1`, then SemVer. From 5.5.5 on, documents, code
+comments and commit messages in the fork are written in English.
 
-## Sammelliste
+## Collected list
 
-- Bau mit aktuellen Compilern: heute nur mit `-fcommon -Wno-error -Wno-deprecated-declarations`. Warnungen und
-  `-fcommon` sauber beheben, damit die Flags weg können.
-- Untermodule laden über `git://`-URLs (GitHub bedient sie nicht mehr): auf `https://` umstellen (`.gitmodules`),
-  nicht nur per Build-Workaround.
-- Abhängigkeiten prüfen: libusb, hidapi, libevent, libmicrohttpd, jansson, curl (Versionen, Deprecations).
-- Schwierigkeit und Zahlenbereiche: Verarbeitung sehr großer Schwierigkeiten und Best-Share-Werte prüfen und testen
-  (Mock-Pool mit kleinen und großen `mining.set_difficulty`-Werten).
-- Pool-Schwierigkeit anfragen (Vorschlag/`--request-diff`): Option und Verhalten prüfen, in der Weboberfläche pro Pool anbieten.
-- Zeit- und Warteschlangen-Parameter (scan-time, queue, expiry, Treiber-Timing z. B. Icarus): auf heutige
-  Schwierigkeit und kleine Hashraten abstimmen, mit echtem Gerät testen.
-- Stratum: V1 bleibt, V2 über den Translator-Proxy. Protokoll-Änderungen von Bitcoin (u. a. Post-Quantum) beobachten.
-- Treiber für ältere Geräte behalten, Totes (z. B. OpenCL/GPU) nicht bauen, aber im Quelltext lassen.
-- Tests: Funktionstest mit Mock-Pool läuft in MineNewPeon; für den Fork eigene Tests ergänzen.
-- Pipeline im Fork gibt `bfgminer --help` und die Treiberliste als Artefakt aus, um Optionen zu belegen.
+- Build with current compilers: today only with `-fcommon -Wno-error -Wno-deprecated-declarations`. Fix the warnings and
+  `-fcommon` properly so the flags can go.
+- Submodules are fetched over `git://` URLs (GitHub no longer serves them): switch to `https://` (`.gitmodules`), not only
+  with a build workaround.
+- Check dependencies: libusb, hidapi, libevent, libmicrohttpd, jansson, curl (versions, deprecations).
+- Difficulty and number ranges: check and test the handling of very large difficulties and best-share values (mock pool with
+  small and large `mining.set_difficulty` values).
+- Request pool difficulty (suggestion/`--request-diff`): check the option and its behaviour, offer it per pool in the web interface.
+- Time and queue parameters (scan-time, queue, expiry, driver timing, e.g. Icarus): tune for today's difficulty and small
+  hashrates, test with a real device.
+- Stratum: V1 stays, V2 through the translator proxy. Watch protocol changes of Bitcoin (including post-quantum).
+- Keep drivers for older devices; do not build dead ones (e.g. OpenCL/GPU) but leave them in the source.
+- Tests: the functional test with a mock pool runs in MineNewPeon; add tests of its own for the fork.
+- The fork's pipeline outputs `bfgminer --help` and the driver list as an artefact, to document the options.
 
-## Veraltete und verworfene Arbeit bei schnellen Pool-Wechseln
+## Stale and discarded work on fast pool changes
 
-Beobachtung (Martin, 12.12.2026, rund 8 GH/s, gute Erfahrungen mit public-pool.io): Bei geteilten Pools kann neue Arbeit
-so schnell kommen, dass langsame Geräte ihren Nonce-Bereich nicht fertig scannen, vor allem wenn die Schwierigkeit hoch ist.
-Folge: viele verworfene (Discarded) und veraltete (Stale) Shares.
+Observation (maintainer, 2026-12-12, about 8 GH/s, good experience with public-pool.io): on shared pools new work can arrive
+so fast that slow devices do not finish scanning their nonce range, especially at high difficulty. Result: many discarded
+and stale shares.
 
-- Kennzahlen aus der API (`summary`: Discarded, Stale, Getworks) in der Oberfläche anzeigen und bei hoher Quote (z. B. über 5 %) warnen.
-- Stellschrauben prüfen und anbieten: Scan-Zeit je Gerät, Verfallszeit (`--expiry`), Warteschlange (`--queue`), Treiber-Timing.
-- Test: Mock-Pool mit häufigem `mining.notify` (clean_jobs) und hoher Schwierigkeit gegen den CPU-Miner, Stale-Quote messen.
+- Show the figures from the API (`summary`: Discarded, Stale, Getworks) in the interface and warn at a high rate (e.g. above 5 %).
+- Check and offer the tuning options: scan time per device, expiry (`--expiry`), queue (`--queue`), driver timing.
+- Test: mock pool with frequent `mining.notify` (clean_jobs) and high difficulty against the CPU miner, measure the stale rate.
 
-## Branches im Fork, die sich anzusehen lohnen
+## Branches in the fork worth a look
 
-Der Fork enthält viele Upstream-Branches. Für diese Runde interessant: `cksuggest` (vermutlich Schwierigkeitsvorschlag an den Pool),
-`retrodiff`, `opt_sha256d`, `segwit`, `zeusminer-support`. Vor einer Übernahme prüfen, was sie ändern und ob sie bauen.
+The fork contains many upstream branches. Interesting for this round: `cksuggest` (probably a difficulty suggestion to the pool),
+`retrodiff`, `opt_sha256d`, `segwit`, `zeusminer-support`. Before taking one over, check what it changes and whether it builds.
 
-## Vorgehen
+## Approach
 
-Je Punkt ein `feature/*`- oder `bug/*`-Branch im Fork, PR nach `dev`, Funktionstest grün, dann Release-Tag.
-Ein USB-Gerät am Pi wäre für die Treiber-Timings nötig (offen, Martin fragen).
+One `feature/*` or `bug/*` branch in the fork per item, PR into `dev`, functional test green, then a release tag.
+A USB device on the Pi would be needed for the driver timings (open, ask the maintainer).
