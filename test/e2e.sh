@@ -12,7 +12,7 @@ wait_for() { # Beschreibung, Befehl, Versuche
   fail "Zeitüberschreitung: $what"
 }
 
-bfgminer --version | head -1 | tee "$T/ver"
+timeout 20 bfgminer --version | head -1 | tee "$T/ver"
 grep -q 5.5.0 "$T/ver" || fail "BFGMiner nicht 5.5.0"
 
 mockpool -listen 127.0.0.1:3333 >"$T/pool.log" 2>&1 &
@@ -26,13 +26,13 @@ JSON
 minenewpeon -config "$T/config.json" >"$T/daemon.log" 2>&1 &
 wait_for "Anfangspasswort angelegt" "test -s $T/state/initial-password" 15
 PW=$(cat "$T/state/initial-password")
-api() { curl -sS --fail-with-body -u "admin:$PW" "$@"; }
+api() { curl -sS --max-time 10 --fail-with-body -u "admin:$PW" "$@"; }
 
 wait_for "Weboberfläche antwortet" "api http://127.0.0.1:8080/" 20
 wait_for "Miner-API erreichbar (Version)" "api http://127.0.0.1:8080/api/status | grep -q '\"miner_version\":\"bfgminer 5.5.0'" 60
 wait_for "Pool 1 ist Alive" "api http://127.0.0.1:8080/api/status | grep -q '\"Status\":\"Alive\"'" 60
 grep -q mining.authorize "$T/pool.log" || fail "Mock-Pool sah kein authorize"
-curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/status | grep -q 401 && echo "ok: ohne Login 401"
+curl -s --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/status | grep -q 401 && echo "ok: ohne Login 401"
 api http://127.0.0.1:8080/graph/hour.svg | grep -q '<svg' && echo "ok: Graph liefert SVG"
 
 # Pool wechseln -> Miner startet neu und verbindet sich mit Pool 2
