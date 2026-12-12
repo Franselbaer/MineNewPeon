@@ -55,8 +55,24 @@ func (r *runtime) Apply() error {
 		return err
 	}
 	r.b = b
+	// BFGMiner beendet sich ohne Pool sofort (Status 1). Ohne aktiven Pool wird er daher nicht gestartet,
+	// sonst läuft eine nutzlose Neustartschleife (auf kleinen Geräten spürbare Last).
+	if !hasEnabledPool(c) {
+		r.sup.Stop()
+		log.Printf("miner: kein aktiver Pool eingetragen, Miner wird nicht gestartet")
+		return nil
+	}
 	r.sup.Start(argv, installer.LibEnv(argv[0])...)
 	return nil
+}
+
+func hasEnabledPool(c config.Config) bool {
+	for _, p := range c.Pools {
+		if p.Enabled {
+			return true
+		}
+	}
+	return false
 }
 
 // bundledMinersDir enthält die mit dem Image gelieferte BFGMiner-Version (schreibgeschützt).
