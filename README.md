@@ -4,11 +4,13 @@ Neuaufbau von [MinePeon](https://mineforeman.com/minepeon/) (Neil Fincham, GPLv3
 ein schlankes Linux-Image für Raspberry Pi mit automatisch gestartetem Miner und einer einfachen
 Weboberfläche zum Steuern und Auswerten. Gedacht für Hobby-Hardware (USB-ASIC und FPGA-Sticks), nicht als Gewinnprojekt.
 
-Status: Vorabversion (v0.1.4). Der Daemon läuft und wird in der Pipeline gegen einen echten BFGMiner getestet.
+Status: Vorabversion (v0.1.5). Der Daemon läuft und wird in der Pipeline gegen einen echten BFGMiner getestet.
 Das Raspberry-Pi-Image (Alpine Linux, zuerst für den Pi 1) wird beim Release gebaut und im Emulator getestet, ist aber noch nicht auf echter Hardware geprüft.
 Wie man es installiert, steht in der [Installationsanleitung](docs/install.md).
 
 ## Schnellstart
+
+Hinweis: Der Raspberry Pi 1 wird unterstützt, ist aber langsam. Der Start dauert mehrere Minuten und die Oberfläche braucht Geduld (Einzelheiten in der Installationsanleitung).
 
 1. Aus den [Releases](https://github.com/Franselbaer/MineNewPeon/releases) das Image laden:
    `alpine-armv6` für den Raspberry Pi 1. Images für Pi 2 bis 5 folgen.

@@ -1,8 +1,13 @@
 # Installation
 
-Stand: v0.1.4, Vorabversion. Das Image (Alpine Linux) startet in der Pipeline im Emulator (QEMU) und besteht dort die Funktionstests,
+Stand: v0.1.5, Vorabversion. Das Image (Alpine Linux) startet in der Pipeline im Emulator (QEMU) und besteht dort die Funktionstests,
 ist aber noch nicht auf echter Hardware geprüft. Erstes Ziel ist der Raspberry Pi 1.
 Rückmeldungen und Fehler bitte als Issue im Repository melden.
+
+> **Der Raspberry Pi 1 wird unterstützt, braucht aber Geduld.** Er hat nur einen Prozessor mit 700 MHz und 256 bis 512 MB
+> Arbeitsspeicher. Der Start dauert mehrere Minuten (vor allem das Laden der Treiber), die erste Anmeldung nach dem Start
+> einige Sekunden, und die Oberfläche reagiert langsamer als auf einem PC. Das ist normal: kurz warten, nicht mehrfach
+> klicken, nicht den Strom ziehen. Für das reine Mining ist er ausreichend, die Hashrate kommt aus den USB-Minern.
 
 ## Was man braucht
 
@@ -128,7 +133,7 @@ Die Beispielkonfiguration steht in `image/stage-mnp/00-install/files/config.json
 Geräte, die Oberfläche läuft trotzdem. Auf einem Mac mit Parallels geht das in einer Debian-arm64-VM; das Pi-Image selbst
 startet dort nicht, weil es die Pi-Firmware zum Booten braucht.
 
-## Bekannte Einschränkungen in v0.1.4
+## Bekannte Einschränkungen in v0.1.5
 
 - Das System läuft im Arbeitsspeicher (Alpine, "diskless"); auf die Karte geschrieben wird nur die Datenpartition `MNPDATA`
   (Konfiguration, Passwort, Zertifikat, Verlauf). Updates des Systems kommen als neues Image, nicht per `apk upgrade`.
