@@ -74,4 +74,19 @@ test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:80
 curl -sSk --max-time 10 -u "admin:$PW" https://localhost:8443/api/tls/info | grep -q fingerprint || fail "api/tls/info ohne Fingerabdruck"
 test -s "$T/state-tls/tls/server.fingerprint" || fail "server.fingerprint fehlt"
 echo "ok: HTTPS und Redirect"
+
+# --- Passwortdatei: vorgegebenes Anfangspasswort wird übernommen und gelöscht ---
+pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
+printf 'vorgegebenes-passwort\n' >"$T/start-password"
+cat >"$T/config-pwfile.json" <<JSON
+{"listen":"127.0.0.1:8083","tls_enabled":false,"state_dir":"$T/state-pw","password_file":"$T/start-password",
+ "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4031","args":["-S","noauto"]},
+ "pools":[{"url":"stratum+tcp://127.0.0.1:3335","user":"pw","pass":"x","enabled":true}]}
+JSON
+minenewpeon -config "$T/config-pwfile.json" >"$T/daemon-pw.log" 2>&1 &
+wait_for "Anmeldung mit vorgegebenem Passwort" "curl -sS --max-time 10 --fail-with-body -u admin:vorgegebenes-passwort http://127.0.0.1:8083/api/status" 20
+test ! -e "$T/start-password" || fail "Passwortdatei wurde nicht gelöscht"
+test ! -e "$T/state-pw/initial-password" || fail "initial-password darf bei vorgegebenem Passwort nicht entstehen"
+grep -q 'vorgegebenes-passwort' "$T/daemon-pw.log" && fail "Passwort steht im Log"
+echo "ok: Passwortdatei"
 echo "ALLE FUNKTIONSTESTS BESTANDEN"

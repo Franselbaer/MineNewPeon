@@ -1,6 +1,6 @@
 # Installation
 
-Stand: v0.1.0, erste Vorabversion. Das Image ist in der Pipeline gebaut, aber noch nicht auf echter Hardware geprüft.
+Stand: v0.1.1, erste Vorabversion. Das Image ist in der Pipeline gebaut, aber noch nicht auf echter Hardware geprüft.
 Rückmeldungen und Fehler bitte als Issue im Repository melden.
 
 ## Was man braucht
@@ -53,15 +53,25 @@ Anpassungen des Imagers (WLAN, Benutzer, SSH) sind für dieses Image nicht vorge
 4. Der Browser warnt vor dem Zertifikat. Das Gerät erzeugt ein eigenes, selbst signiertes Zertifikat, deshalb ist die Warnung
    normal. Unter "Erweitert" bestätigen ("Trotzdem fortfahren"). Auf der Seite **HTTPS** steht der Fingerabdruck des
    Zertifikats; wer sichergehen will, vergleicht ihn mit dem in der Browserwarnung angezeigten.
-5. Anmeldung: Benutzername beliebig, Passwort siehe unten.
+5. Anmeldung: Benutzername beliebig, Passwort wie unter "Anfangspasswort festlegen".
 
-### Anfangspasswort (bekannte Lücke in v0.1.0)
+### Anfangspasswort festlegen
 
-Beim ersten Start erzeugt der Daemon ein zufälliges Passwort und schreibt es nach `/var/lib/minenewpeon/initial-password`.
-Es steht absichtlich nicht im Log. Im Image ist SSH noch abgeschaltet und es gibt keinen Weg, die Datei ohne Zugriff auf das
-Dateisystem der Karte zu lesen. Das ist für v0.1.0 eine bekannte Lücke; die Lösung (Passwort beim Schreiben der Karte
-festlegen) ist die nächste Aufgabe. Ohne diese Lösung lässt sich die Anmeldung nur durch Lesen der Karte an einem
-Linux-Rechner (zweite Partition, Pfad oben) umgehen.
+Das Passwort legt man vor dem ersten Start auf der Karte fest:
+
+1. Nach dem Schreiben mit dem Imager die Karte (oder den Stick) kurz herausziehen und wieder einstecken. Der Computer zeigt
+   dann ein Laufwerk namens `bootfs`.
+2. Dort eine Textdatei `minenewpeon-password` anlegen (ohne Endung). Sie enthält nur das Passwort in einer Zeile,
+   8 bis 200 Zeichen, ohne Steuerzeichen.
+3. Laufwerk auswerfen, Karte in den Pi stecken und starten.
+
+Beim ersten Start übernimmt der Daemon das Passwort und löscht die Datei. Das Passwort steht nirgends im Log.
+Die Anmeldung nutzt nur das Passwort; als Benutzername geht ein beliebiger Name, zum Beispiel `admin`.
+Ändern kann man es später unter Settings.
+
+Fehlt die Datei oder ist das Passwort unbrauchbar (zu kurz, zu lang, Steuerzeichen), erzeugt der Daemon ein zufälliges Passwort
+und schreibt es nach `/var/lib/minenewpeon/initial-password` auf der Karte. Das ist nur über das Dateisystem der Karte
+lesbar, deshalb ist die Passwortdatei der normale Weg.
 
 ## Einrichten
 
@@ -85,9 +95,8 @@ Die Beispielkonfiguration steht in `image/stage-mnp/00-install/files/config.json
 Geräte, die Oberfläche läuft trotzdem. Auf einem Mac mit Parallels geht das in einer Debian-arm64-VM; das Pi-Image selbst
 startet dort nicht, weil es die Pi-Firmware zum Booten braucht.
 
-## Bekannte Einschränkungen in v0.1.0
+## Bekannte Einschränkungen in v0.1.1
 
-- Anfangspasswort nicht ohne Kartenzugriff lesbar (siehe oben).
 - Die Wurzel ist noch nicht schreibgeschützt und es gibt noch keine eigene Datenpartition; die Schonung der SD-Karte
   ist geplant.
 - Stratum-V2-Pools werden noch nicht unterstützt (BFGMiner spricht nur V1).
