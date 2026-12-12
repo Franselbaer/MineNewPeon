@@ -59,6 +59,8 @@ jobs:
           enable-ssh: 0
           compression: xz
           enable-pigen-cache: true
+          # Nur ein manueller Lauf auf main füllt den Cache; Tags und Feature-Branches lesen ihn nur (Caches sind pro Ref getrennt).
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
           increase-runner-disk-size: true
       - uses: actions/upload-artifact@v4
         with:
