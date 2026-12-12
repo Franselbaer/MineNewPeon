@@ -34,6 +34,10 @@ func (b *lineBuf) Write(p []byte) (int, error) {
 		if len(l) > maxLineLen {
 			l = l[:maxLineLen] + "..."
 		}
+		// The miner prints some messages on stdout and on stderr: show two identical lines in a row once.
+		if n := len(b.lines); n > 0 && b.lines[n-1] == l {
+			continue
+		}
 		b.lines = append(b.lines, l)
 	}
 	if over := len(b.lines) - keepLines; over > 0 {

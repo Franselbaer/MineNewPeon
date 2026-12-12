@@ -7,6 +7,11 @@ import (
 )
 
 func TestLineBuf(t *testing.T) {
+	var d lineBuf
+	d.Write([]byte("same\nsame\nother\nsame\n"))
+	if got := d.Last(10); got != "same\nother\nsame" {
+		t.Fatalf("identical neighbours must collapse: %q", got)
+	}
 	var b lineBuf
 	b.Write([]byte("first\nsec"))
 	b.Write([]byte("ond\r\n\nthird\n"))
