@@ -3,9 +3,11 @@ package miner
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Franselbaer/MineNewPeon/internal/cgminerapi"
 	"github.com/Franselbaer/MineNewPeon/internal/config"
@@ -65,8 +67,24 @@ func (c *cgminerLike) Prepare(cfg config.Config) ([]string, error) {
 	if err := os.WriteFile(path, b, 0o600); err != nil {
 		return nil, err
 	}
+	if !cfg.Miner.AllowCPU {
+		if a, ok := cpuArg(cfg.Miner.Args); ok {
+			return nil, fmt.Errorf("CPU-Mining ist nicht erlaubt (Argument %q): zu hohe Dauerlast für die Zielgeräte", a)
+		}
+	}
 	argv := []string{cfg.Miner.Binary, "--text-only", "--config", path}
 	return append(argv, cfg.Miner.Args...), nil
+}
+
+// cpuArg meldet ein Argument, das CPU-Mining einschaltet oder einstellt (-S cpu:auto, --cpu-threads, ...).
+// Der Miner-Build enthält CPU-Mining immer; der Daemon sorgt dafür, dass es nie aktiviert wird.
+func cpuArg(args []string) (string, bool) {
+	for _, a := range args {
+		if strings.Contains(strings.ToLower(a), "cpu") {
+			return a, true
+		}
+	}
+	return "", false
 }
 
 func (c *cgminerLike) Version(ctx context.Context) (string, error) {
