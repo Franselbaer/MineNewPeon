@@ -18,7 +18,7 @@ das Image gibt es noch nicht.
 | BFGMiner-Fork mit Paketen für amd64, arm64 und armhf | gebaut |
 | Miner-Versionen per Weboberfläche aus dem Fork nachladen | geplant |
 | Stratum-V2-Pools über Translator-Proxy | geplant |
-| HTTPS mit lokaler CA, Zertifikat folgt DHCP-Name und IP | geplant |
+| HTTPS mit selbstsigniertem Zertifikat, Namen folgen DHCP-Name und IP | geplant |
 | Raspberry-Pi-Image mit schreibgeschützter Wurzel und Datenpartition (SD-Karte schonen) | geplant |
 | XMRig als optionaler zweiter Miner | geplant |
 
