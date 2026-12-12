@@ -27,18 +27,20 @@ qemu-system-arm -M virt -cpu cortex-a15 -m 512 -nographic -no-reboot \
   -kernel "$W/srv/vmlinuz-lts" -initrd "$W/srv/initramfs-lts" \
   -append "console=ttyAMA0 ip=dhcp alpine_repo=http://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER%.*}/main modloop=http://10.0.2.2:8000/modloop-lts apkovl=http://10.0.2.2:8000/minenewpeon.apkovl.tar.gz" \
   -drive file="$W/data.img",if=none,format=raw,id=d0 -device virtio-blk-device,drive=d0 \
-  -netdev user,id=n0,hostfwd=tcp::18080-:80 -device virtio-net-device,netdev=n0 \
+  -netdev user,id=n0,hostfwd=tcp::18080-:80,hostfwd=tcp::18443-:443 -device virtio-net-device,netdev=n0 \
   >"$W/serial.log" 2>&1 & QPID=$!
 
-code() { curl -s --max-time 10 -o /dev/null -w '%{http_code}' "$@" || true; }
-for i in $(seq 90); do [ "$(code -u admin:minenewpeon http://127.0.0.1:18080/settings.html)" = 200 ] && break; sleep 5; done
-[ "$(code -u admin:minenewpeon http://127.0.0.1:18080/settings.html)" = 200 ] || fail "Weboberfläche kommt nicht hoch"
-echo "ok: Weboberfläche mit Standardpasswort erreichbar"
-[ "$(code -u admin:minenewpeon http://127.0.0.1:18080/api/status)" = 403 ] || fail "API muss bei Standardpasswort gesperrt sein"
+code() { curl -sk --max-time 10 -o /dev/null -w '%{http_code}' "$@" || true; }
+for i in $(seq 90); do [ "$(code -u admin:minenewpeon https://127.0.0.1:18443/settings.html)" = 200 ] && break; sleep 5; done
+[ "$(code -u admin:minenewpeon https://127.0.0.1:18443/settings.html)" = 200 ] || fail "Weboberfläche kommt nicht hoch"
+echo "ok: Weboberfläche (HTTPS) mit Standardpasswort erreichbar"
+[ "$(code http://127.0.0.1:18080/)" = 308 ] || fail "HTTP muss auf HTTPS umleiten"
+echo "ok: HTTP leitet auf HTTPS um"
+[ "$(code -u admin:minenewpeon https://127.0.0.1:18443/api/status)" = 403 ] || fail "API muss bei Standardpasswort gesperrt sein"
 echo "ok: API gesperrt bis zur Passwortänderung"
-curl -fsS --max-time 10 -u admin:minenewpeon -X POST -d '{"password":"ein-neues-passwort","repeat":"ein-neues-passwort"}' http://127.0.0.1:18080/api/password >/dev/null || fail "Passwort ändern"
-for i in $(seq 30); do curl -s --max-time 10 -u admin:ein-neues-passwort http://127.0.0.1:18080/api/status | grep -q '"miner_version":"bfgminer ' && break; sleep 3; done
-curl -s --max-time 10 -u admin:ein-neues-passwort http://127.0.0.1:18080/api/status | grep -q '"miner_version":"bfgminer ' || fail "BFGMiner antwortet nicht (ARMv6-Binary)"
+curl -fsSk --max-time 10 -u admin:minenewpeon -X POST -d '{"password":"ein-neues-passwort","repeat":"ein-neues-passwort"}' https://127.0.0.1:18443/api/password >/dev/null || fail "Passwort ändern"
+for i in $(seq 30); do curl -sk --max-time 10 -u admin:ein-neues-passwort https://127.0.0.1:18443/api/status | grep -q '"miner_version":"bfgminer ' && break; sleep 3; done
+curl -sk --max-time 10 -u admin:ein-neues-passwort https://127.0.0.1:18443/api/status | grep -q '"miner_version":"bfgminer ' || fail "BFGMiner antwortet nicht (ARMv6-Binary)"
 echo "ok: BFGMiner läuft und antwortet"
 grep -q 'MNPDATA nicht' "$W/serial.log" && fail "Datenpartition nicht eingehängt"
 echo "ALPINE-STARTTEST BESTANDEN"
