@@ -4,8 +4,19 @@ Neuaufbau von [MinePeon](https://mineforeman.com/minepeon/) (Neil Fincham, GPLv3
 ein schlankes Linux-Image für Raspberry Pi mit automatisch gestartetem Miner und einer einfachen
 Weboberfläche zum Steuern und Auswerten. Gedacht für Hobby-Hardware (USB-ASIC und FPGA-Sticks), nicht als Gewinnprojekt.
 
-Status: im Aufbau, noch kein Release. Der Daemon läuft und wird in der Pipeline gegen einen echten BFGMiner getestet,
-das Image gibt es noch nicht.
+Status: erste Vorabversion (v0.1.0). Der Daemon läuft und wird in der Pipeline gegen einen echten BFGMiner getestet.
+Das Raspberry-Pi-Image wird beim Release gebaut, ist aber noch nicht auf echter Hardware geprüft.
+Wie man es installiert, steht in der [Installationsanleitung](docs/install.md).
+
+## Schnellstart
+
+1. Aus den [Releases](https://github.com/Franselbaer/MineNewPeon/releases) das Image für das eigene Gerät laden:
+   `armhf` für Raspberry Pi 2 und 3, `arm64` für Pi 3 (64 Bit), 4, 5 und Zero 2.
+2. Mit dem [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (Eintrag "Eigenes Image verwenden") auf eine SD-Karte oder einen USB-Stick schreiben.
+3. Pi mit Netzwerkkabel und Miner-Sticks starten, im Browser `https://minenewpeon.local` öffnen
+   (die Zertifikatswarnung bestätigen, siehe Anleitung), Pool eintragen, fertig.
+
+Raspberry Pi 1 und Zero (ARMv6) werden noch nicht unterstützt.
 
 ## Was es kann (und was noch fehlt)
 
@@ -13,16 +24,19 @@ das Image gibt es noch nicht.
 |---|---|
 | Daemon mit Weboberfläche: Status, Graphen (Stunde bis Jahr), Pools, Settings, Passwort | gebaut |
 | BFGMiner als Standard-Miner, überwacht und neu gestartet | gebaut |
-| Pool-Vorschläge für kleine Miner (solo und shared), Erklärungen per Mouseover | in Arbeit |
-| Funktionstest in der Pipeline: echter BFGMiner 5.5.0, Mock-Pool, CPU-Mining mit Zeitlimit | in Arbeit |
+| Pool-Vorschläge für kleine Miner (solo und shared), Erklärungen per Mouseover | gebaut |
+| Funktionstest in der Pipeline: echter BFGMiner 5.5.0, Mock-Pool, CPU-Mining mit Zeitlimit | gebaut |
 | BFGMiner-Fork mit Paketen für amd64, arm64 und armhf | gebaut |
-| Miner-Versionen per Weboberfläche aus dem Fork nachladen | geplant |
+| Miner-Versionen per Weboberfläche aus dem Fork nachladen, Prüfsumme, Rückfall bei Fehlstart | gebaut |
 | Stratum-V2-Pools über Translator-Proxy | geplant |
-| HTTPS mit selbstsigniertem Zertifikat, Namen folgen DHCP-Name und IP | geplant |
-| Raspberry-Pi-Image mit schreibgeschützter Wurzel und Datenpartition (SD-Karte schonen) | geplant |
+| HTTPS mit selbstsigniertem Zertifikat, Namen folgen DHCP-Name und IP | gebaut |
+| Signierte Releases (Ed25519 über SHA256SUMS) | vorbereitet, noch ohne Schlüssel |
+| Raspberry-Pi-Image (armhf und arm64), Bau beim Release | gebaut, nicht auf Hardware geprüft |
+| Image mit schreibgeschützter Wurzel und Datenpartition (SD-Karte schonen) | geplant |
+| Raspberry Pi 1 und Zero (ARMv6) | geplant |
 | XMRig als optionaler zweiter Miner | geplant |
 
-Der Entwurf steht in [docs/design.md](docs/design.md), die Aufräum-Liste für BFGMiner in
+Der Entwurf steht in [docs/design.md](docs/design.md), die Installation in [docs/install.md](docs/install.md), die Aufräum-Liste für BFGMiner in
 [docs/bfgminer-entstauben.md](docs/bfgminer-entstauben.md), die Pflege der Pool-Liste in [docs/pool-liste.md](docs/pool-liste.md).
 
 ## Dienste und Datenfluss
