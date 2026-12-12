@@ -20,6 +20,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      - name: BFGMiner-Release vorhanden? (früh prüfen, vor dem Bauen)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=$(gh release view "$BFGMINER_TAG" -R "$BFGMINER_REPO" --json assets --jq '.assets[].name') \
+            || { echo "::error::Release $BFGMINER_TAG fehlt in $BFGMINER_REPO (noch nicht gebaut oder Tag falsch)"; exit 1; }
+          echo "$assets" | grep -Eq '^bfgminer-.*-alpine-armv6\.tar\.gz$' \
+            || { echo "::error::Release $BFGMINER_TAG hat kein Paket '^bfgminer-.*-alpine-armv6\.tar\.gz$'"; echo "$assets"; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: { go-version: '1.24', cache: false }
