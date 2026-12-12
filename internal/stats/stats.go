@@ -29,8 +29,8 @@ var Tiers = []Tier{
 type ring struct {
 	Vals []float64 `json:"vals"` // NaN als -1 gespeichert
 	Last int64     `json:"last"` // Index (Unix/Step) des letzten Slots
-	Sum  float64 `json:"sum"` // laufender, noch nicht abgeschlossener Slot
-	N    int     `json:"n"`
+	Sum  float64   `json:"sum"`  // laufender, noch nicht abgeschlossener Slot
+	N    int       `json:"n"`
 }
 
 type Store struct {
