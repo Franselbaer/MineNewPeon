@@ -26,6 +26,7 @@ type Supervisor struct {
 	done    chan struct{}
 	started time.Time
 	running bool
+	out     lineBuf
 }
 
 // Start startet den Miner. env ergänzt die Umgebung (z. B. LD_LIBRARY_PATH).
@@ -50,6 +51,8 @@ func (s *Supervisor) loop(ctx context.Context, argv, env []string, done chan str
 		cmd := exec.Command(argv[0], argv[1:]...)
 		cmd.Env = append(os.Environ(), env...)
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		// keep the miner's own messages (pool connection, device scan, errors) for the diagnostics page
+		cmd.Stdout, cmd.Stderr = &s.out, &s.out
 		if err := cmd.Start(); err != nil {
 			log.Printf("miner: Start fehlgeschlagen: %v", err)
 		} else {
@@ -115,3 +118,6 @@ func (s *Supervisor) Uptime() time.Duration {
 	}
 	return time.Since(s.started)
 }
+
+// Output returns the last n lines the miner printed (stdout and stderr), oldest first.
+func (s *Supervisor) Output(n int) string { return s.out.Last(n) }
