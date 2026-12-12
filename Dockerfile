@@ -1,0 +1,34 @@
+# Test- und Laufzeit-Image: Daemon, BFGMiner 5.5.0 aus dem Quellcode und der Mock-Pool.
+FROM golang:1.24-bookworm AS go
+WORKDIR /src
+COPY go.mod ./
+COPY cmd ./cmd
+COPY internal ./internal
+COPY tools ./tools
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/minenewpeon ./cmd/minenewpeon \
+ && CGO_ENABLED=0 go build -trimpath -o /out/mockpool ./tools/mockpool
+
+FROM debian:bookworm-slim AS bfg
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential autoconf automake libtool pkg-config git ca-certificates yasm \
+    libcurl4-gnutls-dev libjansson-dev libudev-dev libusb-1.0-0-dev uthash-dev \
+    libncurses-dev libevent-dev libmicrohttpd-dev libhidapi-dev libsensors-dev \
+ && rm -rf /var/lib/apt/lists/*
+ARG BFGMINER_TAG=bfgminer-5.5.0
+RUN git clone --depth 1 --branch "${BFGMINER_TAG}" --recurse-submodules --shallow-submodules https://github.com/luke-jr/bfgminer.git /bfgminer
+WORKDIR /bfgminer
+# Quellcode von 2018: neuere Compiler brauchen -fcommon und dürfen Warnungen nicht als Fehler werten.
+RUN ./autogen.sh \
+ && CFLAGS="-O2 -fcommon -Wno-error -Wno-deprecated-declarations" ./configure --prefix=/opt/bfgminer --disable-opencl --without-sensors \
+ && make -j"$(nproc)" && make install
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libcurl3-gnutls libjansson4 libudev1 libusb-1.0-0 libncurses6 libevent-2.1-7 libmicrohttpd12 libhidapi-libusb0 ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=bfg /opt/bfgminer /opt/bfgminer
+COPY --from=go /out/ /usr/local/bin/
+COPY test/e2e.sh /usr/local/bin/e2e.sh
+ENV PATH=/opt/bfgminer/bin:$PATH
+CMD ["/usr/local/bin/e2e.sh"]

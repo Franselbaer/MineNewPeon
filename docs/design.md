@@ -45,6 +45,22 @@ type Backend interface {
 - Andere Miner (z. B. cpuminer-opt, xmrig) bekommen je einen eigenen Adapter hinter derselben Schnittstelle.
 - Wahl des Backends in `/etc/minenewpeon/config.json` (`"miner": "bfgminer"`).
 
+### Miner per Weboberfläche wählen und nachinstallieren
+
+Das Image enthält nur den Daemon. Unter "Miner" wählt man einen Eintrag aus dem Katalog
+(`internal/miner/catalog.go`); der Daemon lädt das Paket für die eigene Architektur, prüft die
+SHA-256-Summe, entpackt es nach `/opt/minenewpeon/miners/<id>/` und stellt das Backend um.
+Die Pakete baut die Pipeline aus dem Quellcode (BFGMiner 5.5.0, cgminer, bei Bedarf XMRig) und
+veröffentlicht sie samt `catalog.json` mit Prüfsummen als Release-Dateien.
+XMRig (GPL-3.0, CPU-Miner, eingebaute Spendengebühr) ist optional.
+
+### Protokolle: Stratum V1 und V2
+
+BFGMiner und cgminer sprechen nur Stratum V1. Für Pools mit Stratum V2 (`stratum2+tcp://`) schaltet der
+Daemon den Translator-Proxy der Stratum Reference Implementation (Katalogeintrag `sv2-translator`)
+vor den Miner: Miner -> `127.0.0.1` (V1) -> Proxy -> Pool (V2). Neue Protokolle kommen so als Katalogeintrag
+oder Adapter dazu, ohne den Rest zu ändern.
+
 ## Image
 
 Basis: Raspberry Pi OS Lite (Debian, arm64 und armhf) mit guter USB-Treiber-Unterstützung.

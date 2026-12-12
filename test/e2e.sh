@@ -1,0 +1,45 @@
+#!/bin/bash
+# Funktionstest: echter BFGMiner, Mock-Pool und der Daemon. Läuft im Container (siehe Dockerfile).
+set -euo pipefail
+T=$(mktemp -d)
+cleanup() { kill $(jobs -p) 2>/dev/null || true; }
+trap cleanup EXIT
+fail() { echo "FEHLER: $*" >&2; echo "--- daemon.log"; cat "$T/daemon.log" || true; echo "--- pool.log"; cat "$T/pool.log" || true; exit 1; }
+wait_for() { # Beschreibung, Befehl, Versuche
+  local what=$1 cmd=$2 n=${3:-60}
+  for _ in $(seq "$n"); do eval "$cmd" >/dev/null 2>&1 && { echo "ok: $what"; return 0; }; sleep 1; done
+  fail "Zeitüberschreitung: $what"
+}
+
+bfgminer --version | head -1 | tee "$T/ver"
+grep -q 5.5.0 "$T/ver" || fail "BFGMiner nicht 5.5.0"
+
+mockpool -listen 127.0.0.1:3333 >"$T/pool.log" 2>&1 &
+mockpool -listen 127.0.0.1:3334 >"$T/pool2.log" 2>&1 &
+cat >"$T/config.json" <<JSON
+{"listen":"127.0.0.1:8080","state_dir":"$T/state",
+ "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4028","args":["-S","noauto"]},
+ "pools":[{"url":"stratum+tcp://127.0.0.1:3333","user":"test","pass":"x","enabled":true}],
+ "power_actions":false}
+JSON
+minenewpeon -config "$T/config.json" >"$T/daemon.log" 2>&1 &
+wait_for "Anfangspasswort angelegt" "test -s $T/state/initial-password" 15
+PW=$(cat "$T/state/initial-password")
+api() { curl -fsS -u "admin:$PW" "$@"; }
+
+wait_for "Weboberfläche antwortet" "api http://127.0.0.1:8080/" 20
+wait_for "Miner-API erreichbar (Version)" "api http://127.0.0.1:8080/api/status | grep -q '\"miner_version\":\"bfgminer 5.5.0'" 60
+wait_for "Pool 1 ist Alive" "api http://127.0.0.1:8080/api/status | grep -q '\"Status\":\"Alive\"'" 60
+grep -q mining.authorize "$T/pool.log" || fail "Mock-Pool sah kein authorize"
+curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/status | grep -q 401 && echo "ok: ohne Login 401"
+api http://127.0.0.1:8080/graph/hour.svg | grep -q '<svg' && echo "ok: Graph liefert SVG"
+
+# Pool wechseln -> Miner startet neu und verbindet sich mit Pool 2
+api -X POST -d '[{"url":"stratum+tcp://127.0.0.1:3334","user":"test2","pass":"x","enabled":true}]' http://127.0.0.1:8080/api/pools >/dev/null
+wait_for "Pool 2 sieht authorize" "grep -q mining.authorize $T/pool2.log" 60
+wait_for "Status zeigt Pool 2" "api http://127.0.0.1:8080/api/status | grep -q 127.0.0.1:3334" 30
+
+# Miner-Neustart per Oberfläche
+api -X POST http://127.0.0.1:8080/api/action/restart-miner >/dev/null
+wait_for "Miner nach Neustart wieder erreichbar" "api http://127.0.0.1:8080/api/status | grep -q '\"miner_version\":\"bfgminer 5.5.0'" 60
+echo "ALLE FUNKTIONSTESTS BESTANDEN"
