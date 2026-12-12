@@ -1,0 +1,8 @@
+# Basis-Images, die die Pipelines nutzen. Quelle (mit Digest) -> Spiegel in ghcr.io/franselbaer/mirror/<name>:<tag>
+# Der Spiegel behält den Digest; Pipelines ziehen ghcr.io/franselbaer/mirror/<name>@sha256:<digest> (keine Docker-Hub-Rate-Limits).
+# Neue Version: Zeile hier ändern, Spiegel-Workflow laufen lassen, dann Digest in Dockerfile/Workflows nachziehen.
+# name tag quelle
+golang 1.24-bookworm docker.io/library/golang@sha256:1a6d4452c65dea36aac2e2d606b01b4a029ec90cc1ae53890540ce6173ea77ac
+debian bookworm-slim docker.io/library/debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+debian bookworm docker.io/library/debian@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75
+alpine 3.20 docker.io/library/alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
