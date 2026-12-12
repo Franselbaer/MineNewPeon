@@ -85,6 +85,17 @@ systemd-Dienste, Erststart-Setup (Hostname, Passwort). Kein lokaler Build.
 
 ## Pipeline (GitHub Actions)
 
+Gestufte Kette, damit nicht dauernd alles läuft:
+
+| Anlass | Läuft |
+|---|---|
+| Push auf `feature/*`, `bug/*` | Go prüfen |
+| PR nach `dev`, Push auf `dev` | Go prüfen, Funktionstest mit echtem BFGMiner |
+| PR nach `main`, Push auf `main` | wie `dev` |
+| Tag `vX.Y.Z` (Release von `main`) | wie `dev`, dazu Binärdateien, Release und Raspberry-Pi-Images |
+
+Die Pi-Images werden nur beim Release gebaut (Workflow `image.yml`, Basis Raspberry Pi OS Lite).
+
 1. `go vet`, `go test` mit Race-Detektor, Lint.
 2. Cross-Build `linux/arm`, `linux/arm64`, `linux/amd64`.
 3. BFGMiner 5.5.0 aus dem Quellcode bauen (Docker, gecacht), Prüfung `bfgminer --version`.

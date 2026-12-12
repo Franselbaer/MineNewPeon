@@ -32,6 +32,8 @@ jobs:
 
   e2e:
     name: Funktionstest mit echtem BFGMiner
+    # Nicht bei jedem Push auf feature-/bug-Branches: dort läuft nur "Go prüfen".
+    if: github.event_name != 'push' || !(startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/bug/'))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
