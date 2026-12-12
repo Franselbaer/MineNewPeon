@@ -161,7 +161,7 @@ func main() {
 	upd := &update.Manager{
 		APIBase: "https://api.github.com", Repo: "Franselbaer/MineNewPeon", Current: version,
 		Arch: strings.TrimPrefix(installer.PackageArch(goruntime.GOARCH), "alpine-"),
-		Keys: keys, RequireSig: verify.Enforced(),
+		Keys: keys, RequireSig: verify.Enforced(), CacheTTL: 10 * time.Minute,
 		BootDir: bootDir, WorkDir: filepath.Join(cfg.StateDir, "update"),
 		Remount: func(rw bool) error { return system.RemountBoot(bootDir, rw) },
 		Restart: func() error { return system.Power("reboot") },

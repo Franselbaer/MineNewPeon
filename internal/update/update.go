@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Franselbaer/MineNewPeon/internal/fetch"
 	"github.com/Franselbaer/MineNewPeon/internal/verify"
@@ -100,6 +101,14 @@ type Manager struct {
 	Remount func(rw bool) error
 	// Restart reboots the device.
 	Restart func() error
+
+	// CacheTTL keeps the list of releases for this long, so that opening the page repeatedly does not use up the
+	// unauthenticated GitHub limit (60 requests per hour and address). Zero: no cache.
+	CacheTTL time.Duration
+
+	cmu      sync.Mutex
+	cached   []Release
+	cachedAt time.Time
 
 	mu  sync.Mutex // serialises Install
 	smu sync.Mutex
@@ -201,6 +210,19 @@ func (m *Manager) bootReady() (bool, string) {
 // releases returns the installable releases for this architecture, newest first. A release is installable if it has
 // the package and the checksum list. Drafts and pre-releases are skipped.
 func (m *Manager) releases(ctx context.Context) ([]Release, error) {
+	m.cmu.Lock()
+	defer m.cmu.Unlock()
+	if m.CacheTTL > 0 && m.cached != nil && time.Since(m.cachedAt) < m.CacheTTL {
+		return m.cached, nil
+	}
+	out, err := m.fetchReleases(ctx)
+	if err == nil && m.CacheTTL > 0 {
+		m.cached, m.cachedAt = out, time.Now()
+	}
+	return out, err
+}
+
+func (m *Manager) fetchReleases(ctx context.Context) ([]Release, error) {
 	b, err := m.fetcher().ReadAll(ctx, fmt.Sprintf("%s/repos/%s/releases?per_page=10", strings.TrimRight(m.APIBase, "/"), m.Repo), 4<<20)
 	if err != nil {
 		return nil, err

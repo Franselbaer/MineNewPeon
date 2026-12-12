@@ -75,6 +75,10 @@ func (f *Fetcher) Get(ctx context.Context, raw string, limit int64) (io.ReadClos
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
+		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
+			// GitHub answers 403 when the unauthenticated limit (60 requests per hour and public address) is used up.
+			return nil, fmt.Errorf("HTTP %d from %s (probably the request limit for this network address, try again in a while)", resp.StatusCode, req.URL.Host)
+		}
 		return nil, fmt.Errorf("HTTP %d from %s", resp.StatusCode, req.URL.Host)
 	}
 	return struct {
