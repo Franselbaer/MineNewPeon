@@ -1,4 +1,4 @@
-# Test- und Laufzeit-Image: Daemon, BFGMiner 5.5.0 aus dem Quellcode und der Mock-Pool.
+# Test and runtime image: daemon, BFGMiner 5.5.x from source and the mock pool.
 FROM ghcr.io/franselbaer/mirror/golang@sha256:1a6d4452c65dea36aac2e2d606b01b4a029ec90cc1ae53890540ce6173ea77ac AS go
 WORKDIR /src
 COPY go.mod ./
@@ -15,16 +15,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libcurl4-gnutls-dev libjansson-dev libudev-dev libusb-1.0-0-dev uthash-dev \
     libncurses-dev libevent-dev libmicrohttpd-dev libhidapi-dev libsensors-dev \
  && rm -rf /var/lib/apt/lists/*
-# Der Test nutzt denselben Fork-Stand wie die Images (Tag muss zu BFGMINER_TAG in den Image-Workflows passen).
+# The test uses the same fork state as the images (the tag must match BFGMINER_TAG in the image workflows).
 ARG BFGMINER_REPO=https://github.com/Franselbaer/bfgminer.git
 ARG BFGMINER_TAG=v5.5.4
-# Die Untermodule nutzen git://-URLs, die GitHub nicht mehr bedient.
+# The submodules use git:// URLs, which GitHub no longer serves.
 RUN git config --global url."https://github.com/".insteadOf git://github.com/ \
  && git clone --depth 1 --branch "${BFGMINER_TAG}" --recurse-submodules --shallow-submodules "${BFGMINER_REPO}" /bfgminer
 WORKDIR /bfgminer
-# CPU-Mining nur in diesem Test-Image: ohne USB-Gerät ist es der einzige Weg, echte Hashrate zu testen.
-# Quellcode von 2018: neuere Compiler brauchen -fcommon und dürfen Warnungen nicht als Fehler werten.
-# Version aus dem Tag, damit "bfgminer --version" die Fork-Version zeigt
+# CPU mining only in this test image: without a USB device it is the only way to test a real hashrate.
+# Source code from 2018: newer compilers need -fcommon and must not treat warnings as errors.
+# Version from the tag, so that "bfgminer --version" shows the fork version
 RUN export BFG_VERSION="${BFGMINER_TAG#v}" \
  && ./autogen.sh \
  && CFLAGS="-O2 -fcommon -Wno-error -Wno-deprecated-declarations" ./configure --prefix=/opt/bfgminer --disable-opencl --without-sensors --enable-cpumining \
@@ -40,6 +40,6 @@ COPY --from=bfg /opt/bfgminer /opt/bfgminer
 COPY --from=go /out/ /usr/local/bin/
 COPY test/e2e.sh /usr/local/bin/e2e.sh
 ENV PATH=/opt/bfgminer/bin:$PATH LD_LIBRARY_PATH=/opt/bfgminer/lib
-# Fehlende Laufzeitbibliotheken sofort vollständig anzeigen statt eine nach der anderen.
+# Show missing runtime libraries completely at once instead of one after the other.
 RUN if ldd /opt/bfgminer/bin/bfgminer | grep "not found"; then exit 1; fi
 CMD ["timeout", "-k", "5", "280", "/usr/local/bin/e2e.sh"]

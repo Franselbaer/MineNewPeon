@@ -1,4 +1,4 @@
-// Package stats hält Hashraten-Verläufe in Ringpuffern und zeichnet SVG-Graphen.
+// Package stats keeps hashrate histories in ring buffers and draws SVG graphs.
 package stats
 
 import (
@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Tier ist ein Zeitraum mit fester Schrittweite.
+// Tier is a period with a fixed step.
 type Tier struct {
 	Name  string
 	Step  time.Duration
@@ -28,8 +28,8 @@ var Tiers = []Tier{
 
 type ring struct {
 	Vals []float64 `json:"vals"` // NaN als -1 gespeichert
-	Last int64     `json:"last"` // Index (Unix/Step) des letzten Slots
-	Sum  float64   `json:"sum"`  // laufender, noch nicht abgeschlossener Slot
+	Last int64     `json:"last"` // index (Unix/step) of the last slot
+	Sum  float64   `json:"sum"`  // running slot that is not complete yet
 	N    int       `json:"n"`
 }
 
@@ -49,7 +49,7 @@ func New() *Store {
 	return s
 }
 
-// Add trägt einen Messwert (MH/s) in alle Zeiträume ein.
+// Add enters a measurement (MH/s) into all periods.
 func (s *Store) Add(now time.Time, mhs float64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -87,7 +87,7 @@ func (r *ring) flush(slots int) {
 	r.Last++
 }
 
-// Series liefert die Werte eines Zeitraums, -1 steht für "keine Messung".
+// Series returns the values of a period, -1 stands for "no measurement".
 func (s *Store) Series(tier string) []float64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -96,7 +96,7 @@ func (s *Store) Series(tier string) []float64 {
 		return nil
 	}
 	out := append([]float64(nil), r.Vals...)
-	if r.N > 0 { // laufenden Slot ersetzt den letzten Wert
+	if r.N > 0 { // replaces the last value with the running slot
 		out[len(out)-1] = r.Sum / float64(r.N)
 	}
 	return out
@@ -135,7 +135,7 @@ func (s *Store) Load(path string) error {
 	return nil
 }
 
-// SVG zeichnet einen Liniengraphen. Einheit wird nach Größe gewählt (MH/s bis TH/s).
+// SVG draws a line graph. The unit is chosen by magnitude (MH/s to TH/s).
 func SVG(title string, vals []float64) string {
 	const w, h, l, b, t, r = 460, 220, 56, 24, 28, 12
 	max := 0.0

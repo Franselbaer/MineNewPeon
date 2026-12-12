@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   go:
-    name: Go prüfen
+    name: Go checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -24,30 +24,30 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.24'
-          cache: false  # keine Abhängigkeiten, kein go.sum
+          cache: false  # no dependencies, no go.sum
       - name: Basic checks (secrets, private addresses, syntax)
         run: tools/precommit.sh --all
-      - name: Formatierung
+      - name: Formatting
         run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
       - run: go vet ./...
       - run: go test -race -count=1 ./...
-      - name: Cross-Build
+      - name: Cross build
         run: |
           for t in linux/amd64 linux/arm64 linux/arm; do
             GOOS=${t%/*} GOARCH=${t#*/} CGO_ENABLED=0 go build -trimpath -o /dev/null ./cmd/minenewpeon
-            echo "gebaut: $t"
+            echo "built: $t"
           done
 
   e2e:
-    name: Funktionstest mit echtem BFGMiner
-    # The slow test only for pull requests into main (releases) and by hand; pull requests into dev run "Go prüfen".
+    name: Functional test with real BFGMiner
+    # The slow test only for pull requests into main (releases) and by hand; pull requests into dev run "Go checks".
     if: github.event_name == 'workflow_dispatch' || github.base_ref == 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      - name: Image bauen (BFGMiner 5.5.0 aus Quellcode)
+      - name: Build image (BFGMiner 5.5.x from source)
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -55,7 +55,7 @@ jobs:
           tags: minenewpeon-test:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Funktionstest
+      - name: Functional test
         timeout-minutes: 5
-        # Höchstens 1 CPU-Kern und 170 s (Zeitlimit im Image), damit der CPU-Miner den Runner nicht auslastet.
+        # At most 1 CPU core and 170 s (time limit in the image), so the CPU miner does not exhaust the runner.
         run: docker run --rm --cpus=1 minenewpeon-test:ci

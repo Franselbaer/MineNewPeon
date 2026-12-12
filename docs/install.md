@@ -1,168 +1,167 @@
 # Installation
 
-Stand: v0.1.5, Vorabversion. Das Image (Alpine Linux) startet in der Pipeline im Emulator (QEMU) und besteht dort die Funktionstests,
-ist aber noch nicht auf echter Hardware geprüft. Erstes Ziel ist der Raspberry Pi 1.
-Rückmeldungen und Fehler bitte als Issue im Repository melden.
+State: v0.1.x, pre-release. The image (Alpine Linux) runs on a Raspberry Pi 1 with nine USB miners and passes the boot test
+in the pipeline emulator (QEMU). First target is the Raspberry Pi 1. Please report feedback and bugs as an issue in the repository.
 
-> **Der Raspberry Pi 1 wird unterstützt, braucht aber Geduld.** Er hat nur einen Prozessor mit 700 MHz und 256 bis 512 MB
-> Arbeitsspeicher. Der Start dauert mehrere Minuten (vor allem das Laden der Treiber), die erste Anmeldung nach dem Start
-> einige Sekunden, und die Oberfläche reagiert langsamer als auf einem PC. Das ist normal: kurz warten, nicht mehrfach
-> klicken, nicht den Strom ziehen. Für das reine Mining ist er ausreichend, die Hashrate kommt aus den USB-Minern.
+> **The Raspberry Pi 1 is supported but needs patience.** It has a single 700 MHz processor and 256 to 512 MB of RAM.
+> Booting takes several minutes (mostly loading the drivers), the first sign-in after boot takes a few seconds, and the web
+> interface reacts more slowly than on a PC. That is normal: wait a moment, do not click repeatedly, do not pull the power.
+> It is sufficient for mining, because the hashrate comes from the USB miners.
 
-## Was man braucht
+## What you need
 
-- Raspberry Pi 1 (Model B/B+). Pi 2 bis 5 folgen mit eigenen Images; der Pi Zero fehlt vorerst (kein Ethernet-Anschluss, siehe unten)
-- SD-Karte mit mindestens 8 GB, Netzteil, Netzwerkkabel (WLAN ist im Image nicht eingerichtet)
-- USB-Miner (ASIC- oder FPGA-Sticks), am besten an einem Hub mit eigener Stromversorgung
-- Einen Pool-Zugang (Bitcoin-Adresse oder Pool-Konto)
+- Raspberry Pi 1 (model B/B+). Pi 2 to 5 will follow with their own images; the Pi Zero is missing for now (no Ethernet port, see below)
+- SD card with at least 8 GB, power supply, network cable (Wi-Fi is not set up in the image)
+- USB miners (ASIC or FPGA sticks), preferably on a hub with its own power supply
+- A pool account (Bitcoin address or pool login)
 
-## Das richtige Image
+## The right image
 
-Auf der Seite [Releases](https://github.com/Franselbaer/MineNewPeon/releases) gibt es das Image:
+The [releases](https://github.com/Franselbaer/MineNewPeon/releases) page has the image:
 
-| Image | Geräte |
+| Image | Devices |
 |---|---|
-| `minenewpeon-<version>-alpine-armv6.img.xz` | Raspberry Pi 1 (ARMv6). Rund 70 MB. Die Pakete für Pi 2 bis 5 (armv7, aarch64) sind gebaut, die zugehörigen Images folgen. |
+| `minenewpeon-<version>-alpine-armv6.img.xz` | Raspberry Pi 1 (ARMv6). About 70 MB. The packages for the Pi 2 to 5 (armv7, aarch64) are built, the images will follow. |
 
-Die früheren Images auf Basis von Raspberry Pi OS werden nicht mehr gebaut; Alpine ist die künftige Basis aller Images.
+The earlier images based on Raspberry Pi OS are no longer built; Alpine is the base of all future images.
 
-Zu jedem Image gibt es eine Datei `<Image>.sha256`. Vor dem Schreiben die Prüfsumme der heruntergeladenen Datei vergleichen:
+Every image comes with a file `<image>.sha256`. Compare the checksum of the downloaded file before writing:
 
 ```
-shasum -a 256 <Image>.img.xz     # macOS und Linux, Ergebnis mit dem Inhalt der .sha256-Datei vergleichen
+shasum -a 256 <image>.img.xz     # macOS and Linux, compare the result with the content of the .sha256 file
 ```
 
-Ab dem Zeitpunkt, an dem Signaturschlüssel hinterlegt sind (siehe [signing.md](signing.md)), liegt auch eine Signatur dabei.
-Bis dahin ist die Prüfsumme nur ein Schutz gegen Übertragungsfehler, nicht gegen einen manipulierten Download.
+Once signing keys are set up (see [signing.md](signing.md)) a signature is attached as well. Until then the checksum only
+protects against transfer errors, not against a manipulated download.
 
-## Auf SD-Karte oder USB-Stick schreiben
+## Write to an SD card or USB stick
 
-Die Images schreibt man mit dem [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (kostenlos, für macOS, Windows und Linux).
-Er schreibt auf SD-Karten und auf USB-Sticks oder -Festplatten.
+Write the image with the [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (free, for macOS, Windows and Linux).
+It writes to SD cards and to USB sticks or drives.
 
-1. Raspberry Pi Imager installieren und starten.
-2. Beim Gerät und beim Betriebssystem ganz unten "Eigenes Image verwenden" wählen und die heruntergeladene `.img.xz`-Datei auswählen
-   (nicht vorher entpacken, der Imager kann das).
-3. Das Ziellaufwerk wählen, schreiben, warten bis der Imager fertig meldet. Alle Daten auf dem Ziellaufwerk gehen verloren,
-   deshalb das richtige Laufwerk prüfen.
+1. Install and start the Raspberry Pi Imager.
+2. Under device and operating system choose "Use custom" at the very bottom and select the downloaded `.img.xz` file
+   (do not unpack it first, the Imager does that).
+3. Choose the target drive, write, and wait until the Imager reports that it is finished. All data on the target drive is lost,
+   so check that it is the right drive.
 
-Von einem USB-Stick starten nur neuere Modelle (Pi 4 und 5) ohne Weiteres; bei älteren Modellen ist die SD-Karte der
-normale Weg. Das Image ist für die Schonung von SD-Karten ausgelegt (siehe [design.md](design.md)).
+Only newer models (Pi 4 and 5) boot from a USB stick without further steps; on older models the SD card is the normal way.
+The image is built to spare SD cards (see [design.md](design.md)).
 
-Anpassungen des Imagers (WLAN, Benutzer, SSH) sind für dieses Image nicht vorgesehen.
+The Imager's customisations (Wi-Fi, user, SSH) are not meant for this image.
 
-## Erster Start
+## First start
 
-**Voraussetzung: Netzwerkkabel mit DHCP.** Beim ersten Hochfahren muss der Pi über den Ethernet-Anschluss per DHCP eine
-IP-Adresse bekommen (normaler Router, kein festes Netz nötig). Das Zertifikat für HTTPS wird aus dem Gerätenamen, dem
-per DHCP erhaltenen Namen und den IP-Adressen des Geräts erzeugt. Ohne Adresse fehlen diese Namen im Zertifikat, und die
-Oberfläche ist nicht sauber erreichbar. Bekommt der Pi später eine neue Adresse oder einen neuen Namen, erneuert er das
-Zertifikat selbst.
+**Requirement: network cable with DHCP.** On first boot the Pi must get an IP address by DHCP through the Ethernet port
+(a normal router, no fixed network needed). The HTTPS certificate is made from the device name, the name received by DHCP
+and the IP addresses of the device. Without an address these names are missing from the certificate and the interface is
+not cleanly reachable. If the Pi later gets a new address or name, it renews the certificate itself.
 
-Die Reihenfolge ist fest vorgesehen:
+The order is fixed:
 
-1. Hochfahren mit Kabel und DHCP, Zertifikat entsteht.
-2. Per Weboberfläche anmelden und das Passwort ändern. Solange das Standardpasswort gilt, ist alles andere gesperrt.
-3. Erst nach der Passwortänderung gehen die übrigen Teile auf. Dazu zählen die Oberfläche selbst und der Miner-Betrieb;
-   SSH und WLAN sind so eingeplant, dass sie sich erst danach einschalten (noch nicht gebaut). Vor der Passwortänderung läuft
-   kein SSH.
+1. Boot with cable and DHCP, the certificate is created.
+2. Sign in on the web interface and set the password. As long as the default password applies, everything else is locked.
+3. Only after the password change do the other parts open. That includes the interface itself and the miner operation;
+   SSH and Wi-Fi are planned to switch on only afterwards (not built yet). No SSH runs before the password change.
 
-1. SD-Karte einlegen, Netzwerkkabel und Miner-Sticks anschließen, Strom anschließen.
-2. Der erste Start dauert auf dem Pi 1 etwa eine bis zwei Minuten. Der Dienst `minenewpeon` startet automatisch und startet danach den Miner.
-3. Die IP-Adresse des Geräts im Router nachsehen (oder den vom DHCP vergebenen Namen `minenewpeon` nutzen, wenn der Router
-   ihn auflöst) und im Browser `https://<IP-Adresse>` öffnen. Der Name `minenewpeon.local` funktioniert im Alpine-Image noch
-   nicht (es fehlt der mDNS-Dienst, ist eingeplant).
-4. Der Browser warnt vor dem Zertifikat. Das Gerät erzeugt ein eigenes, selbst signiertes Zertifikat, deshalb ist die Warnung
-   normal. Unter "Erweitert" bestätigen ("Trotzdem fortfahren"). Auf der Seite **HTTPS** steht der Fingerabdruck des
-   Zertifikats; wer sichergehen will, vergleicht ihn mit dem in der Browserwarnung angezeigten.
-5. Anmeldung: Benutzername beliebig, Passwort wie unter "Anfangspasswort festlegen" oder das Standardpasswort.
+Steps:
 
-### Anfangspasswort festlegen
+1. Insert the SD card, connect the network cable and the miner sticks, connect the power.
+2. The first start takes one to two minutes on the Pi 1. The service `minenewpeon` starts automatically and then starts the miner.
+   The start waits up to 45 seconds for the clock, because the Pi has no battery-backed clock.
+3. Look up the IP address of the device in the router (or use the name `minenewpeon` handed out by DHCP if the router
+   resolves it) and open `https://<IP address>` in a browser. The name `minenewpeon.local` does not work in the Alpine image yet
+   (the mDNS service is missing, it is planned).
+4. The browser warns about the certificate. The device creates its own self-signed certificate, so the warning is normal.
+   Confirm under "Advanced" ("Proceed anyway"). The page **HTTPS** shows the fingerprint of the certificate; if you want to be
+   sure, compare it with the one shown in the browser warning.
+5. First setup: one page asks for the password and the time zone (default `Europe/Berlin`). Click "Save and sign in".
+   If you set a password file (below) the setup page is skipped.
 
-Das Passwort legt man vor dem ersten Start auf der Karte fest:
+### Set an initial password
 
-1. Nach dem Schreiben mit dem Imager die Karte (oder den Stick) kurz herausziehen und wieder einstecken. Der Computer zeigt
-   dann ein Laufwerk namens `ALPINE`.
-2. Dort eine Textdatei `minenewpeon-password` anlegen (ohne Endung). Sie enthält nur das Passwort in einer Zeile,
-   8 bis 200 Zeichen, ohne Steuerzeichen.
-3. Laufwerk auswerfen, Karte in den Pi stecken und starten.
+You can set the password on the card before the first start:
 
-Beim ersten Start übernimmt der Daemon das Passwort und löscht die Datei. Das Passwort steht nirgends im Log.
-Die Anmeldung nutzt nur das Passwort; als Benutzername geht ein beliebiger Name, zum Beispiel `admin`.
-Ändern kann man es später unter Settings.
+1. After writing with the Imager, remove the card (or stick) and insert it again. The computer shows a drive named `ALPINE`.
+2. Create a text file `minenewpeon-password` there (without extension). It contains only the password on one line,
+   8 to 200 characters, without control characters.
+3. Eject the drive, put the card in the Pi and start.
 
-### Ohne Passwortdatei: Standardpasswort
+On the first start the daemon takes over the password and deletes the file. The password is never written to the log.
+Sign-in only uses the password; any name works as user name, for example `admin`. You can change it later under Settings.
 
-Fehlt die Datei oder ist das Passwort unbrauchbar (zu kurz, zu lang, Steuerzeichen), gilt das Standardpasswort
-**`minenewpeon`** (Benutzername beliebig, zum Beispiel `admin`). Weil es öffentlich in dieser Anleitung steht, ist es nur
-eine Starthilfe:
+### Without a password file: default password
 
-- Solange es gilt, ist die Oberfläche gesperrt. Nach der Anmeldung landet man auf der Seite **Settings** mit einem roten
-  Hinweis, alle anderen Seiten leiten dorthin um und die Schnittstellen antworten mit 403.
-- Erst nach dem Setzen eines neuen Passworts (mindestens 8 Zeichen, nicht wieder `minenewpeon`) wird die Oberfläche
-  freigegeben. Danach mit dem neuen Passwort neu anmelden.
-- Auch die Konfiguration (Pools, Pfade) wird bis dahin nicht ausgeliefert.
-- Wer im Netz zuerst ein Passwort setzt, übernimmt das Gerät. Deshalb den ersten Start nur im eigenen, vertrauten Netz
-  machen und das Passwort sofort ändern.
-- Das Gerät sollte bis dahin nur im eigenen Netz hängen. Ein Pi mit Standardpasswort darf nicht aus dem Internet erreichbar sein.
+If the file is missing or the password is unusable (too short, too long, control characters), the default password
+**`minenewpeon`** applies (any user name, for example `admin`). Because it is public in this guide, it is only a starting aid:
 
-Besser ist es, die Passwortdatei zu nutzen, dann gilt das Standardpasswort nie.
+- As long as it applies, the interface is locked. After signing in you land on the page **Settings** with a red notice,
+  all other pages redirect there and the interfaces answer with 403.
+- Only after a new password is set (at least 8 characters, not `minenewpeon` again) is the interface released.
+  Then sign in again with the new password.
+- The configuration (pools, paths) is not delivered until then either.
+- Whoever sets a password first on the network takes over the device. So do the first start only in your own, trusted
+  network and change the password at once.
+- Until then the device should only be on your own network. A Pi with the default password must not be reachable from the internet.
 
-## Einrichten
+It is better to use the password file, then the default password never applies.
 
-1. **Pools:** Seite "Pools". Vorschläge für kleine Miner sind markiert als *solo* (ein Block gewinnt alles, selten, aber
-   ganz) oder *shared* (viele kleine Anteile, regelmäßig). Die Erklärungen stehen als Mouseover an den (i)-Symbolen.
-   Als Benutzername meist die eigene Bitcoin-Adresse, oft mit Zusatz `.name` für den Miner; das Passwort ist meist `x`.
-2. **Miner:** Seite "Miner". Das Image bringt BFGMiner 5.5.4 mit. Neuere Versionen lassen sich dort nachladen
-   und umschalten; schlägt der Start fehl, schaltet der Daemon nach 60 Sekunden zur vorherigen Version zurück.
-3. **Settings:** Bei der Ersteinrichtung eine einzige Seite: Passwort (Pflicht) und Zeitzone (Standard `Europe/Berlin`), ein Klick auf
-   "Save and sign in". Später getrennt: Zeitzone, erwartete Geräte und Hashrate für Warnungen, und **Passwort ändern**.
-4. **Diagnostics:** Kernelmeldungen, erkannte USB-Geräte und serielle Anschlüsse, Treiber, udev, Speicher und Log, zum Kopieren.
-   Hilft bei Problemen mit USB-Minern, ohne dass man an die Konsole muss.
-5. **Status:** Graphen (Stunde bis Jahr), Temperatur, Last, erkannte Geräte, Pools, Neustart von Miner oder Gerät.
+## Set up
 
-## Ohne Image ausprobieren
+1. **Pools:** page "Pools". The order of the rows is the priority: the miner uses the first active pool that works and falls
+   back to the next ones. Use the arrows to change the order and the checkbox to switch a pool on or off. Suggestions for
+   small miners are marked *solo* (one block wins everything, rare, but all of it) or *shared* (many small shares, regular).
+   The explanations are in the tooltips of the (i) symbols. The user name is usually your own Bitcoin address, often with a
+   suffix `.name` for the miner; the password is usually `x`.
+2. **Miner:** page "Miner". The image ships BFGMiner 5.5.4. Newer versions can be installed and switched there; if the start
+   fails, the daemon switches back to the previous version after 60 seconds.
+3. **Settings:** time zone, expected devices and hashrate for warnings, **change password**, and **Software update** (see below).
+4. **Diagnostics:** kernel messages, detected USB devices and serial ports, drivers, udev, memory, the daemon log and the
+   miner's own output, with a button to copy everything. A button tests the connection from the device to every configured
+   pool (name lookup and TCP connection per address). This helps with problems with USB miners or pools without console access.
+5. **Status:** graphs (hour to year), temperature, load, detected devices, pools, restart of miner or device.
 
-Das Binary `minenewpeon` gibt es für Linux auf amd64, arm64 und arm. Es braucht einen installierten BFGMiner:
+## Try without the image
+
+The binary `minenewpeon` exists for Linux on amd64, arm64 and arm. It needs an installed BFGMiner:
 
 ```
 ./minenewpeon -config config.json
 ```
 
-Die Beispielkonfiguration steht in `image/stage-mnp/00-install/files/config.json`. Ohne USB-Geräte meldet BFGMiner keine
-Geräte, die Oberfläche läuft trotzdem. Auf einem Mac mit Parallels geht das in einer Debian-arm64-VM; das Pi-Image selbst
-startet dort nicht, weil es die Pi-Firmware zum Booten braucht.
+The example configuration is in `image/stage-mnp/00-install/files/config.json`. Without USB devices BFGMiner reports no
+devices, the interface still runs. On a Mac with Parallels this works in a Debian arm64 VM; the Pi image itself does not
+start there because it needs the Pi firmware to boot.
 
-## Bekannte Einschränkungen in v0.1.5
+## Known limits
 
-- Das System läuft im Arbeitsspeicher (Alpine, "diskless"); auf die Karte geschrieben wird nur die Datenpartition `MNPDATA`
-  (Konfiguration, Passwort, Zertifikat, Verlauf). Updates des Systems kommen als neues Image, nicht per `apk upgrade`.
-  Der Weg, dabei die Daten zu behalten (nur die Systempartition ersetzen), ist noch nicht gebaut.
-- Der Miner startet erst, wenn mindestens ein Pool aktiv eingetragen ist. Nach einem Absturz wartet der Daemon mindestens
-  10 Sekunden bis zum Neustart.
-- Die Oberfläche lädt auf dem Pi 1 spürbar langsamer als auf einem PC (700-MHz-Prozessor, HTTPS). Die Passwortprüfung wird
-  zwischengespeichert, Graphen laden einmal pro Minute und nur bei sichtbarem Tab.
-- CPU-Mining ist im BFGMiner enthalten, wird vom Daemon aber nie eingeschaltet (zu hohe Dauerlast für die Geräte).
-- Stratum-V2-Pools werden noch nicht unterstützt (BFGMiner spricht nur V1).
-- Kein WLAN, kein SSH im Image. Geplant: SSH schaltet sich erst nach der Passwortänderung in der Weboberfläche ein und
-  nutzt dieses Passwort, danach ist WLAN-Einrichtung vorgesehen.
-- Der Pi Zero fehlt vorerst: er ist durch den Ablauf beim ersten Start (Ethernet mit DHCP) vorerst
-  nicht nutzbar, weil er keinen Ethernet-Anschluss hat. Das wird später gesondert angeschaut.
-- Releases sind noch nicht signiert.
+- The system runs in RAM (Alpine, "diskless"); only the data partition `MNPDATA` is written (configuration, password,
+  certificate, history). Updates of the daemon and BFGMiner come through the web interface (below), not through `apk upgrade`.
+  Kernel, firmware and the Alpine base are only replaced by a new image.
+- The miner only starts when at least one pool is active. After a crash the daemon waits at least 10 seconds before restarting.
+- The interface loads noticeably slower on the Pi 1 than on a PC (700 MHz processor, HTTPS). The password check is cached,
+  graphs load once a minute and only while the tab is visible.
+- CPU mining is part of BFGMiner but the daemon never switches it on (constant load too high for the devices).
+- Stratum V2 pools are not supported yet (BFGMiner only speaks V1).
+- No Wi-Fi and no SSH in the image. Planned: SSH switches on after the password change in the web interface and uses that
+  password; Wi-Fi setup follows.
+- The Pi Zero is missing for now: the first-start flow (Ethernet with DHCP) does not fit it, as it has no Ethernet port.
+  This will be looked at separately.
+- Releases are not signed yet.
 
-## Update ohne Datenverlust
+## Update without losing data
 
-Ab der Version, die diese Funktion enthält, aktualisiert sich das Gerät über die Weboberfläche (**Settings**, Abschnitt
-**Software update**). Passwort, Pools und Einstellungen bleiben erhalten, weil nur die Konfigurationsdatei auf der
-Boot-Partition (`minenewpeon.apkovl.tar.gz`: Daemon, BFGMiner, Systemeinstellungen) ausgetauscht wird, nie die
-Datenpartition.
+The device updates itself from the web interface (**Settings**, section **Software update**). Password, pools and settings
+are kept, because only the file `minenewpeon.apkovl.tar.gz` on the boot partition (daemon, BFGMiner, system settings) is
+replaced, never the data partition. The page checks for new versions only when you open it (one request to GitHub); there is
+no background polling. It offers the newest version and the last three releases, so you can also go back. Alternatively,
+install from a file you uploaded (the update package and, optionally, its checksum file and signature).
 
-Ablauf: neueste Version abfragen, Datei laden, SHA-256 prüfen, Inhalt prüfen, Boot-Partition kurz beschreibbar
-einhängen, neue Datei unter einem Hilfsnamen schreiben, die alte als `minenewpeon.apkovl.tar.gz.bak` sichern,
-umbenennen, wieder schreibgeschützt einhängen, neu starten. Bei Stromausfall vor dem Umbenennen bleibt die alte Datei
-unverändert. Bootet das Gerät nach einem Update nicht richtig, SD-Karte an einen PC stecken und die `.bak`-Datei
-wieder in `minenewpeon.apkovl.tar.gz` umbenennen.
+Steps: ask for the newest version, download the file, check SHA-256, check the content, mount the boot partition writable
+for a moment, write the new file under a temporary name, save the old one as `minenewpeon.apkovl.tar.gz.bak`, rename,
+mount read-only again, reboot. If the power fails before the rename, the old file stays unchanged. If the device does not
+boot properly after an update, put the SD card into a PC and rename the `.bak` file back to `minenewpeon.apkovl.tar.gz`.
 
-Grenzen: Kernel, Firmware und das Alpine-Grundsystem ändert dieser Weg nicht, dafür braucht es weiterhin ein neues
-Image (dabei geht die Datenpartition verloren). Die Prüfsumme stammt aus demselben Release wie die Datei, sie schützt
-vor Übertragungsfehlern, noch nicht vor einem manipulierten Release. Die Signatur kommt später.
+Limits: this way does not change the kernel, firmware or the Alpine base system; that still needs a new image (which loses
+the data partition). The checksum list comes from the same release as the file, so it protects against transfer errors, not
+yet against a manipulated release. The signature comes later.

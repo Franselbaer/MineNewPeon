@@ -1,4 +1,4 @@
-// Package cgminerapi spricht die JSON-API von cgminer, bfgminer und sgminer (Port 4028).
+// Package cgminerapi speaks the JSON API of cgminer, bfgminer and sgminer (port 4028).
 package cgminerapi
 
 import (
@@ -15,8 +15,8 @@ type Client struct {
 	Timeout time.Duration
 }
 
-// Call sendet ein Kommando und liefert die Antwort als generische Struktur.
-// Die Antwort endet mit einem NUL-Byte, der Server schließt danach die Verbindung.
+// Call sends a command and returns the answer as a generic structure.
+// The answer ends with a NUL byte, after which the server closes the connection.
 func (c Client) Call(ctx context.Context, command string) (map[string]json.RawMessage, error) {
 	to := c.Timeout
 	if to == 0 {
@@ -44,16 +44,16 @@ func (c Client) Call(ctx context.Context, command string) (map[string]json.RawMe
 	}
 	raw := bytes.TrimRight(buf.Bytes(), "\x00\n ")
 	if len(raw) == 0 {
-		return nil, fmt.Errorf("leere Antwort auf %q", command)
+		return nil, fmt.Errorf("empty answer to %q", command)
 	}
 	var out map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, fmt.Errorf("Antwort auf %q: %w", command, err)
+		return nil, fmt.Errorf("answer to %q: %w", command, err)
 	}
 	return out, nil
 }
 
-// Rows liest eine Tabelle (z. B. "POOLS") als Liste von Objekten.
+// Rows reads a table (e.g. "POOLS") as a list of objects.
 func Rows(resp map[string]json.RawMessage, key string) ([]map[string]any, error) {
 	raw, ok := resp[key]
 	if !ok {

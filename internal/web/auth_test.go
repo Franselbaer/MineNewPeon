@@ -8,21 +8,21 @@ func TestAuthCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	var c authCache
-	if c.check(h, "falsch") {
-		t.Fatal("falsches Passwort akzeptiert")
+	if c.check(h, "wrong") {
+		t.Fatal("wrong password accepted")
 	}
 	if !c.check(h, "geheim-123") || !c.check(h, "geheim-123") {
-		t.Fatal("richtiges Passwort abgelehnt")
+		t.Fatal("right password rejected")
 	}
-	// anderer gespeicherter Hash (Passwort geändert): alter Eintrag gilt nicht mehr
-	h2, _ := HashPassword("neu-456-xyz")
+	// other stored hash (password changed): the old entry no longer applies
+	h2, _ := HashPassword("new-456-xyz")
 	if c.check(h2, "geheim-123") {
-		t.Fatal("Eintrag überlebt Passwortwechsel")
+		t.Fatal("entry survives a password change")
 	}
 	for i := 0; i < 40; i++ {
-		c.check(h2, "neu-456-xyz")
+		c.check(h2, "new-456-xyz")
 	}
 	if len(c.ok) > 16 {
-		t.Fatalf("Zwischenspeicher wächst: %d", len(c.ok))
+		t.Fatalf("cache grows: %d", len(c.ok))
 	}
 }

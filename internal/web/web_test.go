@@ -61,13 +61,13 @@ func do(h http.Handler, method, path, body, pw string, hdr map[string]string) *h
 func TestAuthRequired(t *testing.T) {
 	_, _, h := setup(t)
 	if c := do(h, "GET", "/api/status", "", "", nil).Code; c != 401 {
-		t.Fatalf("ohne Login: %d", c)
+		t.Fatalf("without login: %d", c)
 	}
-	if c := do(h, "GET", "/api/status", "", "falsch", nil).Code; c != 401 {
-		t.Fatalf("falsches Passwort: %d", c)
+	if c := do(h, "GET", "/api/status", "", "wrong", nil).Code; c != 401 {
+		t.Fatalf("wrong password: %d", c)
 	}
 	if c := do(h, "GET", "/api/status", "", "geheimgeheim", nil).Code; c != 200 {
-		t.Fatalf("richtiges Passwort: %d", c)
+		t.Fatalf("right password: %d", c)
 	}
 }
 
@@ -82,7 +82,7 @@ func TestSetPools(t *testing.T) {
 	}
 	bad := `[{"url":"ftp://x","user":"u","enabled":true}]`
 	if w := do(h, "POST", "/api/pools", bad, "geheimgeheim", nil); w.Code != 400 {
-		t.Fatalf("ungültige URL: %d", w.Code)
+		t.Fatalf("invalid URL: %d", w.Code)
 	}
 }
 
@@ -110,7 +110,7 @@ func TestConfigHidesSecrets(t *testing.T) {
 	_ = s.Cfg.Update(func(c *config.Config) { c.Pools = []config.Pool{{URL: "stratum+tcp://a:1", Pass: "topsecret"}} })
 	w := do(h, "GET", "/api/config", "", "geheimgeheim", nil)
 	if strings.Contains(w.Body.String(), "topsecret") || strings.Contains(w.Body.String(), "pbkdf2") {
-		t.Fatalf("Geheimnis in Antwort: %s", w.Body)
+		t.Fatalf("secret in the response: %s", w.Body)
 	}
 }
 
@@ -118,14 +118,14 @@ func TestCSRFOrigin(t *testing.T) {
 	_, _, h := setup(t)
 	w := do(h, "POST", "/api/action/restart-miner", "", "geheimgeheim", map[string]string{"Origin": "http://evil.example"})
 	if w.Code != 403 {
-		t.Fatalf("fremder Origin: %d", w.Code)
+		t.Fatalf("foreign origin: %d", w.Code)
 	}
 }
 
 func TestPowerActionsOffByDefault(t *testing.T) {
 	_, _, h := setup(t)
 	if c := do(h, "POST", "/api/action/reboot", "", "geheimgeheim", nil).Code; c != 403 {
-		t.Fatalf("reboot ohne Freigabe: %d", c)
+		t.Fatalf("reboot without enabling: %d", c)
 	}
 }
 
@@ -142,8 +142,8 @@ func TestGraph(t *testing.T) {
 
 func TestPasswordHash(t *testing.T) {
 	h, _ := HashPassword("abc12345")
-	if !checkPassword(h, "abc12345") || checkPassword(h, "abc12346") || checkPassword("müll", "x") {
-		t.Fatal("Passwortprüfung falsch")
+	if !checkPassword(h, "abc12345") || checkPassword(h, "abc12346") || checkPassword("junk", "x") {
+		t.Fatal("password check wrong")
 	}
 }
 
@@ -169,7 +169,7 @@ func TestDefaultGate(t *testing.T) {
 	for _, c := range cases {
 		r := httptest.NewRequest(c.method, c.path, nil)
 		if got := defaultGate(r); got != c.want {
-			t.Errorf("%s %s: %d, erwartet %d", c.method, c.path, got, c.want)
+			t.Errorf("%s %s: %d, expected %d", c.method, c.path, got, c.want)
 		}
 	}
 }

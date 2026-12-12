@@ -75,7 +75,7 @@ type fixture struct {
 	pub  ed25519.PublicKey
 }
 
-// newFixture baut einen Release-Server mit einem Paket je Tag.
+// newFixture builds a release server with one package per tag.
 func newFixture(t *testing.T, pkgs map[string][]byte, sign bool, badSum bool) *fixture {
 	f := &fixture{}
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
@@ -128,7 +128,7 @@ func TestInstallAndSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	if l, _ := os.Readlink(filepath.Join(f.m.Dir, "v5.5.1", "lib", "libx.so")); l != "libx.so.0" {
-		t.Fatalf("Symlink fehlt: %q", l)
+		t.Fatalf("symlink missing: %q", l)
 	}
 	if err := f.m.Install(ctx, "v5.6.0"); err != nil {
 		t.Fatal(err)
@@ -150,46 +150,46 @@ func TestInstallAndSwitch(t *testing.T) {
 func TestChecksumMismatchRejected(t *testing.T) {
 	f := newFixture(t, map[string][]byte{"v1": goodPkg(t)}, false, true)
 	if err := f.m.Install(context.Background(), "v1"); err == nil {
-		t.Fatal("falsche Prüfsumme muss abgelehnt werden")
+		t.Fatal("a wrong checksum must be rejected")
 	}
 	if tags, cur := f.m.Installed(); len(tags) != 0 || cur != "" {
-		t.Fatalf("nichts darf installiert sein: %v %q", tags, cur)
+		t.Fatalf("nothing may be installed: %v %q", tags, cur)
 	}
 	if f.m.Status().State != "error" {
-		t.Fatal("Status muss error sein")
+		t.Fatal("status must be error")
 	}
 }
 
 func TestUnsafeArchivesRejected(t *testing.T) {
 	cases := map[string][]entry{
-		"Pfad nach oben":  {{name: "opt/bfgminer/../../evil", body: "x", mode: 0o644}},
-		"fremder Pfad":    {{name: "etc/passwd", body: "x", mode: 0o644}},
-		"absoluter Link":  {{name: "opt/bfgminer/bin/x", typ: tar.TypeSymlink, link: "/etc/passwd"}},
-		"Link nach außen": {{name: "opt/bfgminer/bin/x", typ: tar.TypeSymlink, link: "../../../etc/passwd"}},
-		"Linkkette nach außen": {
+		"path upwards":        {{name: "opt/bfgminer/../../evil", body: "x", mode: 0o644}},
+		"foreign path":        {{name: "etc/passwd", body: "x", mode: 0o644}},
+		"absolute link":       {{name: "opt/bfgminer/bin/x", typ: tar.TypeSymlink, link: "/etc/passwd"}},
+		"link to the outside": {{name: "opt/bfgminer/bin/x", typ: tar.TypeSymlink, link: "../../../etc/passwd"}},
+		"link chain to the outside": {
 			{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o755},
 			{name: "opt/bfgminer/sub/a", typ: tar.TypeSymlink, link: ".."},
 			{name: "opt/bfgminer/b", typ: tar.TypeSymlink, link: "sub/a/.."},
 		},
-		"Link durch früheren Außenlink": {
+		"link through an earlier outside link": {
 			{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o755},
 			{name: "opt/bfgminer/a", typ: tar.TypeSymlink, link: ".."},
 			{name: "opt/bfgminer/a/x", typ: tar.TypeSymlink, link: "foo"},
 		},
-		"Link ins Leere": {
+		"link to nowhere": {
 			{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o755},
-			{name: "opt/bfgminer/lib/x", typ: tar.TypeSymlink, link: "gibtsnicht"},
+			{name: "opt/bfgminer/lib/x", typ: tar.TypeSymlink, link: "doesnotexist"},
 		},
-		"ohne bfgminer":    {{name: "opt/bfgminer/bin/other", body: "x", mode: 0o755}},
-		"nicht ausführbar": {{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o644}},
+		"without bfgminer": {{name: "opt/bfgminer/bin/other", body: "x", mode: 0o755}},
+		"not executable":   {{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o644}},
 	}
 	for name, es := range cases {
 		f := newFixture(t, map[string][]byte{"v1": tarball(t, es)}, false, false)
 		if err := f.m.Install(context.Background(), "v1"); err == nil {
-			t.Errorf("%s: Fehler erwartet", name)
+			t.Errorf("%s: error expected", name)
 		}
 		if tags, _ := f.m.Installed(); len(tags) != 0 {
-			t.Errorf("%s: nichts darf installiert bleiben, ist %v", name, tags)
+			t.Errorf("%s: nothing may stay installed, got %v", name, tags)
 		}
 	}
 }
@@ -201,22 +201,22 @@ func TestSignature(t *testing.T) {
 		t.Fatal(err)
 	}
 	if f.m.Status().Unsigned {
-		t.Fatal("signiertes Paket darf nicht als unsigniert gelten")
+		t.Fatal("a signed package must not count as unsigned")
 	}
-	// anderer Schlüssel: Signatur passt nicht
+	// other key: signature does not match
 	other, _, _ := ed25519.GenerateKey(rand.Reader)
 	g := newFixture(t, map[string][]byte{"v1": goodPkg(t)}, true, false)
 	g.m.Keys, g.m.RequireSig = []ed25519.PublicKey{other}, true
 	if g.m.Install(context.Background(), "v1") == nil {
-		t.Fatal("falscher Schlüssel muss abgelehnt werden")
+		t.Fatal("a wrong key must be rejected")
 	}
-	// unsigniertes Release bei vorgeschriebener Signatur
+	// unsigned release with a required signature
 	h := newFixture(t, map[string][]byte{"v1": goodPkg(t)}, false, false)
 	h.m.Keys, h.m.RequireSig = []ed25519.PublicKey{h.pub}, true
 	if h.m.Install(context.Background(), "v1") == nil {
-		t.Fatal("unsigniert muss bei RequireSig scheitern")
+		t.Fatal("unsigned must fail with RequireSig")
 	}
-	// ohne Pflicht: installiert und als unsigniert markiert
+	// without the requirement: installed and marked as unsigned
 	u := newFixture(t, map[string][]byte{"v1": goodPkg(t)}, false, false)
 	if err := u.m.Install(context.Background(), "v1"); err != nil || !u.m.Status().Unsigned {
 		t.Fatalf("err=%v unsigned=%v", err, u.m.Status().Unsigned)
@@ -232,17 +232,17 @@ func TestRollbackWhenUnhealthy(t *testing.T) {
 	}
 	f.m.Healthy = func(ctx context.Context) error {
 		if f.m.link("current") == "v2" {
-			return errors.New("antwortet nicht")
+			return errors.New("does not answer")
 		}
 		return nil
 	}
 	f.m.HealthyWait = 3 * time.Second
 	err := f.m.Install(context.Background(), "v2")
 	if err == nil {
-		t.Fatal("Fehlstart muss gemeldet werden")
+		t.Fatal("a failed start must be reported")
 	}
 	if _, cur := f.m.Installed(); cur != "v1" {
-		t.Fatalf("es muss auf v1 zurückgeschaltet sein, ist %q", cur)
+		t.Fatalf("must have switched back to v1, got %q", cur)
 	}
 }
 
@@ -250,18 +250,18 @@ func TestValidationAndHelpers(t *testing.T) {
 	m := &Manager{}
 	for _, bad := range []string{"", "../x", "a/b", "-x", strings.Repeat("a", 41), "a b"} {
 		if m.Install(context.Background(), bad) == nil || m.Activate(context.Background(), bad) == nil {
-			t.Errorf("Tag %q muss abgelehnt werden", bad)
+			t.Errorf("tag %q must be rejected", bad)
 		}
 	}
 	if ArchName("arm") != "armhf" || ArchName("arm64") != "arm64" || ArchName("amd64") != "amd64" {
-		t.Fatal("Architekturnamen")
+		t.Fatal("architecture names")
 	}
 	if fetch.DefaultAllow(mustURL("http://github.com/x")) || fetch.DefaultAllow(mustURL("https://evil.example/x")) || !fetch.DefaultAllow(mustURL("https://objects.githubusercontent.com/x")) {
 		t.Fatal("URL-Liste")
 	}
 	d := t.TempDir()
 	if ResolveBinary(d, "", "bfgminer") != "bfgminer" {
-		t.Fatal("Rückfall auf PATH")
+		t.Fatal("fallback to PATH")
 	}
 	bin := filepath.Join(d, "v1", "bin")
 	os.MkdirAll(bin, 0o755)
@@ -275,7 +275,7 @@ func TestValidationAndHelpers(t *testing.T) {
 		t.Fatalf("%v", env)
 	}
 	if LibEnv("bfgminer") != nil {
-		t.Fatal("relativer Name hat kein lib")
+		t.Fatal("a relative name has no lib")
 	}
 }
 
@@ -284,7 +284,7 @@ func mustURL(s string) *url.URL { u, _ := url.Parse(s); return u }
 var _ = fmt.Sprintf
 
 func TestAlpineArch(t *testing.T) {
-	// echte Ausgabe eines Pi 1 (BCM2835): "CPU architecture: 7" trotz ARMv6
+	// real output of a Pi 1 (BCM2835): "CPU architecture: 7" despite ARMv6
 	pi1 := "processor\t: 0\nmodel name\t: ARMv6-compatible processor rev 7 (v6l)\nBogoMIPS\t: 697.95\nCPU implementer\t: 0x41\nCPU architecture: 7\nHardware\t: BCM2835\n"
 	if got := alpineArch("arm", pi1); got != "alpine-armv6" {
 		t.Errorf("Pi 1: %s", got)
@@ -297,15 +297,15 @@ func TestAlpineArch(t *testing.T) {
 		t.Errorf("arm64: %s", got)
 	}
 	if got := alpineArch("arm", ""); got != "alpine-armv6" {
-		t.Errorf("unbekannt: %s", got)
+		t.Errorf("unknown: %s", got)
 	}
 	m := &Manager{Arch: "alpine-armv6"}
 	r := Release{Tag: "v5.5.4", Assets: []Asset{{Name: "bfgminer-v5.5.4-linux-armhf.tar.gz"}, {Name: "bfgminer-v5.5.4-alpine-armv6.tar.gz"}}}
 	if a := m.pkgAsset(r); a == nil || a.Name != "bfgminer-v5.5.4-alpine-armv6.tar.gz" {
-		t.Errorf("falsches Paket: %v", a)
+		t.Errorf("wrong package: %v", a)
 	}
 	m = &Manager{Arch: "armhf"}
 	if a := m.pkgAsset(r); a == nil || a.Name != "bfgminer-v5.5.4-linux-armhf.tar.gz" {
-		t.Errorf("falsches Paket: %v", a)
+		t.Errorf("wrong package: %v", a)
 	}
 }

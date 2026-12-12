@@ -1,205 +1,226 @@
-# Entwurf MineNewPeon
+# MineNewPeon design
 
-## Funktionsumfang (nach Vorlage MinePeon 0.2.4.6)
+## Scope (modelled on MinePeon 0.2.4.6)
 
-Menü: Status, Pools, Settings, Plugins (später), About.
+Menu: Status, Pools, Miner, Settings, HTTPS, Diagnostics.
 
-- **Status**: Graphen Stunde / Tag / Woche / Monat / Jahr (Hashrate), Temperatur, CPU-Last (1/5/15 min),
-  Miner-Version, Miner-Laufzeit, Systemlaufzeit, Best Share; Tasten Miner neu starten, Reboot, Shutdown;
-  Tabelle Pools (URL, User, Status, Accepted, Rejected, Discarded, Diff, Best) und Geräte
-  (Name, ID, Temp, Hashrate, Accept, Reject, Error, Utility, Last Share).
-- **Pools**: bis zu vier Pools (URL, User, Passwort), Speichern startet den Miner mit neuer Konfiguration neu.
-- **Settings**: Zeitzone, Sprache, Passwort der Oberfläche, erwartete Geräteanzahl und erwartete Hashrate
-  (Alarm bei Unterschreitung), E-Mail-Alarm mit SMTP (optional Auth).
-- Auf die Spendenfunktion des Originals wird verzichtet.
+- **Status**: graphs hour / day / week / month / year (hashrate), temperature, CPU load (1/5/15 min), miner version, miner
+  uptime, system uptime, best share; buttons to restart the miner, reboot, shut down; tables of pools (URL, user, status,
+  priority, getworks, accepted, rejected, discarded, best) and devices (name, ID, temperature, hashrate, accepted, rejected,
+  errors, utility, last share).
+- **Pools**: up to four pools (URL, user, password). The order of the rows is the priority, every pool can be switched on or
+  off. Saving restarts the miner with the new configuration.
+- **Miner**: installed and available BFGMiner versions, install and switch (see below).
+- **Settings**: first setup (password and time zone on one page), time zone, expected device count and hashrate (warning
+  when below), change password, software update. A `language` field exists in the configuration; the translated interface
+  (German, English, Spanish, French, English default) is planned.
+- **HTTPS**: certificate fingerprint, expiry and names.
+- **Diagnostics**: kernel messages, USB devices, serial ports, drivers, udev state, memory, mounts, daemon log, the miner's own
+  output (last 60 lines, secrets redacted) and a test of the connection to every configured pool.
+- The original's donation feature is not included.
 
-## Architektur
+Planned: monitoring (versioned REST API with token, `/metrics`, SNMP v2c read-only, MQTT with Home Assistant discovery, ntfy).
+All monitoring interfaces share one server-side state cached for about five minutes, so many queries cannot overload a Pi.
 
-Ein Go-Daemon `minenewpeon` (statische Binärdatei, eingebettete Oberfläche, keine Laufzeit-Abhängigkeiten):
+## Architecture
+
+One Go daemon `minenewpeon` (static binary, embedded web interface, tzdata embedded, standard library only, no runtime
+dependencies, precompiled in the pipeline; the device has no Go toolchain):
 
 ```
-Browser -> web (HTTP, Login) -> Dienst-Logik
-                                 |-- miner.Backend  (austauschbar)
-                                 |-- stats  (Ringpuffer je Zeitraum, eigene SVG-Graphen, JSON-Datei)
-                                 |-- system (Temperatur, Last, Uptime, Reboot, Shutdown, Zeitzone)
-                                 `-- alert  (SMTP)
+Browser -> web (HTTPS, login) -> service logic
+                                  |-- miner.Backend  (exchangeable)
+                                  |-- stats   (ring buffers per period, own SVG graphs, JSON file)
+                                  |-- system  (temperature, load, uptime, reboot, shutdown, time zone, diagnostics)
+                                  |-- update  (software update of the boot-partition package)
+                                  |-- tlsca   (self-signed certificate that follows names and IPs)
+                                  `-- alert   (SMTP)
 ```
 
-### Austauschbare Miner (`internal/miner`)
+### Exchangeable miners (`internal/miner`)
 
 ```go
 type Backend interface {
     Name() string
     Version(ctx) (string, error)
-    Summary(ctx) (Summary, error)    // Hashrate, Accepted, Rejected, Best Share, Uptime
+    Summary(ctx) (Summary, error)    // hashrate, accepted, rejected, best share, uptime
     Devices(ctx) ([]Device, error)
     Pools(ctx) ([]PoolStatus, error)
-    Command() ([]string, error)       // Aufruf mit der aktuellen Konfiguration
-    WriteConfig(Config) error         // Pools und Optionen in die Konfigdatei des Miners
+    Command() ([]string, error)       // command line with the current configuration
+    WriteConfig(Config) error         // pools and options into the miner's configuration file
 }
 ```
 
-- Der Daemon startet und überwacht den Miner als Kindprozess (Neustart bei Absturz, Neustart auf Wunsch).
-- `bfgminer` (Standard, Version 5.5.0 aus Quellen gebaut) und `cgminer`/`sgminer` sprechen denselben
-  JSON-API-Dialekt auf Port 4028 (nur lokal): ein Adapter `cgminerapi` deckt sie ab.
-- Andere Miner (z. B. cpuminer-opt, xmrig) bekommen je einen eigenen Adapter hinter derselben Schnittstelle.
-- Wahl des Backends in `/etc/minenewpeon/config.json` (`"miner": "bfgminer"`).
+- The daemon starts and supervises the miner as a child process (restart after a crash, restart on request). The last 300
+  lines of its output are kept in a ring buffer for the Diagnostics page.
+- `bfgminer` (default, built from source) and `cgminer`/`sgminer` speak the same JSON API dialect on port 4028 (local only):
+  one adapter `cgminerapi` covers them.
+- BFGMiner is started with `-S all` unless the configuration sets its own scan option. Without it the Icarus driver (Block
+  Erupter, AntMiner U1 to U3, CP210x bridges) is not probed and such sticks are not found. CPU mining is compiled in but the
+  daemon refuses CPU arguments unless `allow_cpu_mining` is set.
+- Other miners (e.g. cpuminer-opt, xmrig) get their own adapter behind the same interface.
+- The backend is chosen in the configuration (`"miner": "bfgminer"`).
 
-### Miner per Weboberfläche wählen und nachinstallieren
+### Choose and install miners from the web interface
 
-Das Image enthält nur den Daemon. Unter "Miner" wählt man einen Eintrag aus dem Katalog
-(`internal/miner/catalog.go`); der Daemon lädt das Paket für die eigene Architektur, prüft die
-SHA-256-Summe, entpackt es nach `/var/lib/minenewpeon/miners/<id>/<version>/` (Datenpartition) und stellt das Backend um.
-Die Pakete baut die Pipeline aus dem Quellcode (BFGMiner 5.5.0, bei Bedarf XMRig) und
-veröffentlicht sie samt `catalog.json` mit Prüfsummen als Release-Dateien.
-XMRig (GPL-3.0, CPU-Miner, eingebaute Spendengebühr) ist optional.
+The image ships one BFGMiner version. On the page "Miner" you pick an entry from the catalogue (`internal/miner/catalog.go`);
+the daemon downloads the package for its own architecture, checks the SHA-256 sum, unpacks it to
+`/var/lib/minenewpeon/miners/<id>/<version>/` (data partition) and switches the backend. The pipeline builds the packages
+from source and publishes them with checksums as release files. XMRig (GPL-3.0, CPU miner, built-in donation fee) is optional.
 
-### Protokolle: Stratum V1 und V2
+#### Load miner versions straight from the fork
 
-BFGMiner und cgminer sprechen nur Stratum V1. Für Pools mit Stratum V2 (`stratum2+tcp://`) schaltet der
-Daemon den Translator-Proxy der Stratum Reference Implementation (Katalogeintrag `sv2-translator`)
-vor den Miner: Miner -> `127.0.0.1` (V1) -> Proxy -> Pool (V2). Neue Protokolle kommen so als Katalogeintrag
-oder Adapter dazu, ohne den Rest zu ändern.
+- The page "Miner" asks the releases of `Franselbaer/bfgminer` (GitHub API), shows versions with date and change notes and
+  marks the installed one.
+- "Install" downloads `bfgminer-<version>-<platform>.tar.gz` for the device (Debian-based: amd64, arm64, armhf; Alpine:
+  `alpine-armv6`, `alpine-armv7`, `alpine-aarch64`) with `SHA256SUMS`, checks the sum, unpacks into a new version directory,
+  switches the `current` symlink on the data partition and restarts the miner. If the start fails (API not reachable after 60 s),
+  the daemon switches back to the previous version automatically.
+- Checksums from the same release protect against damaged downloads, not against a manipulated release. Signatures are
+  prepared (see [signing.md](signing.md)); until keys exist the owner of the fork is the basis of trust.
+- Downloads happen only on a click, never automatically. Without internet the shipped version keeps running.
 
-#### Miner-Versionen direkt aus dem Fork laden
+### Protocols: Stratum V1 and V2
 
-- Das Image enthält BFGMiner in der Version, die beim Image-Bau aktuell war (schreibgeschützt in der Wurzel unter `/opt/minenewpeon/miners/bfgminer/<version>/`).
-- Unter "Miner" fragt die Weboberfläche die Releases von `Franselbaer/bfgminer` ab (GitHub-API), zeigt Versionen mit
-  Datum und Änderungsnotizen und markiert die installierte.
-- "Installieren" lädt das Paket `bfgminer-<version>-linux-<arch>.tar.gz` für die eigene Architektur
-  (amd64, arm64, armhf) samt `SHA256SUMS`, prüft die Summe, entpackt in ein neues Versionsverzeichnis,
-  schaltet den Symlink `current` auf der Datenpartition um und startet den Miner neu. Schlägt der Start fehl (API nach 60 s nicht erreichbar),
-  schaltet der Daemon automatisch auf die vorherige Version zurück.
-- Prüfsummen aus demselben Release schützen vor beschädigten Downloads, nicht vor einem manipulierten Release.
-  Dafür kommt später eine Signatur (Schlüssel im Image fest hinterlegt), bis dahin ist der Fork-Besitzer die Vertrauensbasis.
-- Das Laden geschieht nur auf Knopfdruck, nie automatisch. Ohne Internet läuft die mitgelieferte Version weiter.
+BFGMiner and cgminer only speak Stratum V1. For pools with Stratum V2 (`stratum2+tcp://`) the daemon will put the translator
+proxy of the Stratum reference implementation (catalogue entry `sv2-translator`) in front of the miner:
+miner -> `127.0.0.1` (V1) -> proxy -> pool (V2). This is planned, not built. New protocols come in as a catalogue entry or an
+adapter without changing the rest.
 
-### Aktuell bleiben (Bitcoin-Protokolländerungen, Post-Quantum u. a.)
+### Staying current (Bitcoin protocol changes, post-quantum and more)
 
-Bitcoin wird sich in den nächsten Jahren mehrfach ändern. Deshalb gilt:
+Bitcoin will change several times in the coming years, so:
 
-- Jeder Miner wird in der Pipeline aus dem Quellcode gebaut, nie als fremdes Binärpaket übernommen.
-  Pro Miner gibt es `miners/<id>/source.env` (Upstream-URL, Tag oder Commit) und `miners/<id>/patches/*.patch`.
-  BFGMiner 5.5.0 ist der Startpunkt; nötige Änderungen (Protokoll, Compiler, Bibliotheken) kommen als Patch
-  oder als Fork-Commit in dieses Repo und laufen durch dieselben Tests.
-- Eine geplante Pipeline (wöchentlich) prüft Upstream auf neue Tags und Commits der Miner und der
-  Stratum-V2-Komponenten und öffnet dafür einen Pull Request mit angehobenem Stand. Test grün, merge, Release.
-- Jedes Release veröffentlicht Pakete je Architektur und `catalog.json` mit Prüfsummen.
-- Der Daemon prüft den Katalog, zeigt "Update verfügbar" und installiert Miner-Updates auf Knopfdruck (mit
-  Rückfall auf die vorherige Version, wenn der Funktionstest nach dem Update fehlschlägt).
-- Der Funktionstest läuft gegen einen Mock-Pool. Neue Protokollfeatures bekommen dort einen Testfall,
-  bevor der Miner angepasst wird.
+- Every miner is built from source in the pipeline, never taken as a foreign binary package. Each miner has
+  `miners/<id>/source.env` (upstream URL, tag or commit) and `miners/<id>/patches/*.patch`. BFGMiner 5.5.x is the starting
+  point; needed changes (protocol, compiler, libraries) come as a patch or a fork commit and go through the same tests.
+- A scheduled pipeline (weekly) checks upstream for new tags and commits of the miners and the Stratum V2 components and opens
+  a pull request with the raised state. Test green, merge, release.
+- Every release publishes packages per architecture and `catalog.json` with checksums.
+- The daemon checks the catalogue, shows "update available" and installs miner updates on a click (falling back to the
+  previous version if the functional test after the update fails).
+- The functional test runs against a mock pool. New protocol features get a test case there before the miner is changed.
 
 ## Image
 
-Basis: Raspberry Pi OS Lite (Debian, arm64 und armhf) mit guter USB-Treiber-Unterstützung.
-Erzeugt in der Pipeline (pi-gen oder Rootfs-Overlay), enthält: BFGMiner 5.5.0, `minenewpeon`,
-systemd-Dienste, Erststart-Setup (Hostname, Passwort). Kein lokaler Build.
+Base: Alpine Linux, diskless (the system lives in RAM), first for the Raspberry Pi 1 (ARMv6). Built in the pipeline
+(`image/alpine/build.sh`, no local build). Two partitions:
+
+- **Boot** (FAT, label `ALPINE`, mounted read-only at `/media/mmcblk0p1`): kernel, firmware, modloop and
+  `minenewpeon.apkovl.tar.gz`, the overlay with the daemon, BFGMiner and the system settings. This is the only file a
+  software update replaces.
+- **Data** (ext4, label `MNPDATA`, `noatime,commit=600`, mounted at `/var/lib/minenewpeon`): configuration, password hash,
+  statistics, certificates, installed miner versions. It survives updates. Rewriting the whole image erases it.
+
+Services (OpenRC): `sysinit` loads devfs, udev, cgroups and the modloop; `boot` loads kernel modules (cp210x, ftdi_sio,
+ch341, pl2303, cdc_acm for USB serial adapters), sets the clock and mounts; `default` starts networking, ntpd and
+`minenewpeon`. The Pi has no battery-backed clock, so the service waits up to 45 seconds for the time (compared with the
+image build time) before it starts. The init script refuses to start without the mounted data partition, so a missing partition
+never leads to a silent first setup.
+
+First setup runs only when the configuration has no password hash. An optional file `minenewpeon-password` on the boot
+partition sets the initial password.
+
+### Software update
+
+The page Settings checks GitHub for newer releases when it is opened (one API call, no background polling), lists the last three
+installable releases and installs the chosen one (going back is allowed). The release must carry the package
+`minenewpeon-<tag>-alpine-<arch>.apkovl.tar.gz` and `SHA256SUMS-alpine-<arch>`. Steps: download, verify the checksum (and the
+signature as soon as keys are set), check the package content (daemon, init script and fstab present, no path traversal, size
+limit), remount the boot partition read-write, write `.new`, fsync, verify, keep the old file as `.bak`, rename, remount
+read-only, reboot. A package can also be uploaded from the browser. When signatures are enforced, an uploaded package must be
+named for this device and must not go backwards.
 
 ## Pipeline (GitHub Actions)
 
-Gestufte Kette, damit nicht dauernd alles läuft:
+CI runs on pull requests only, so a change is not tested twice:
 
-| Anlass | Läuft |
+| Occasion | Runs |
 |---|---|
-| Push auf `feature/*`, `bug/*` | Go prüfen |
-| PR nach `dev`, Push auf `dev` | Go prüfen, Funktionstest mit echtem BFGMiner |
-| PR nach `main`, Push auf `main` | wie `dev` |
-| Tag `vX.Y.Z` (Release von `main`) | wie `dev`, dazu Binärdateien, Release und Raspberry-Pi-Images |
+| Pull request into `dev` | Go checks (vet, tests with race detector, pre-commit checks) |
+| Pull request into `main` | the same plus the functional test with the real BFGMiner |
+| Pull request touching `image/alpine` | build the image and boot-test it in QEMU |
+| Tag `vX.Y.Z` | binaries and release, Alpine image and update package |
 
-Die Pi-Images werden nur beim Release gebaut (Workflow `image.yml`, Basis Raspberry Pi OS Lite).
+1. `go vet`, `go test` with the race detector, `tools/precommit.sh --all`.
+2. Cross build `linux/arm`, `linux/arm64`, `linux/amd64`.
+3. Build BFGMiner from source (Docker, cached, base images pinned by digest) and check `bfgminer --version`.
+4. **Functional test**: container with a real BFGMiner and a mock Stratum pool; the daemon is started against it. It checks that
+   the miner runs, the API answers, the pool is "Alive", the web interface delivers status, changing the pool restarts the miner
+   with the new pool, login, graph endpoints.
+5. Adapter tests against a fake API server (covers other miners).
+6. Boot test of the Alpine image in QEMU: boots, services start without errors (no `[ !! ]`, no `not found`), web interface answers.
+7. On tags `v*`: publish binaries, image, `SHA256SUMS`, `SHA256SUMS-alpine-<arch>` and signatures (once keys exist).
 
-1. `go vet`, `go test` mit Race-Detektor, Lint.
-2. Cross-Build `linux/arm`, `linux/arm64`, `linux/amd64`.
-3. BFGMiner 5.5.0 aus dem Quellcode bauen (Docker, gecacht), Prüfung `bfgminer --version`.
-4. **Funktionstest**: Container mit echtem BFGMiner und einem Mock-Stratum-Pool; der Daemon wird dagegen
-   gestartet. Geprüft werden: Miner läuft, API erreichbar, Pool "Alive", Weboberfläche liefert Status,
-   Pool ändern -> Miner startet neu und nutzt den neuen Pool, Login, Graphen-Endpunkte.
-5. Adapter-Tests gegen einen Fake-API-Server (deckt andere Miner ab).
-6. Auf Tags `v*`: Image bauen und als Release-Artefakt veröffentlichen.
+Open: finding sticks and devices without hardware can only be tested with a mock; real USB devices are not part of CI.
 
-## Offene Punkte
+## Versioning and releases
 
-- Stick-/Geräte-Erkennung ohne Hardware nur über Mock/`--benchmark` testbar, echte USB-Geräte nicht in der CI.
-- Raspberry-Pi-1-Unterstützung (armv6) ist Ziel, kein Kann: Solche Miner entstehen meist aus alten Teilen zum Spaß, deshalb
-  soll möglichst viel alte Hardware laufen.
+SemVer. A tag `vX.Y.Z` triggers `release.yml` and the image workflow. Tags with a suffix (`v0.1.0-rc1`) become pre-releases.
+While the project is before 1.0, 0.y.z applies: new features raise y, fixes raise z. Branch flow: `feature/*` and `bug/*` ->
+pull request into `dev` -> pull request into `main` -> tag. `main` and `dev` are protected (pull request required, no force
+push). Language: documents, code comments, commit messages, release texts and daemon messages are in English; the web
+interface will be translated.
 
-## Versionierung und Releases
+## BFGMiner fork
 
-SemVer. Ein Tag `vX.Y.Z` löst `release.yml` aus: Tests, Binärdateien (amd64, arm64, arm) mit `SHA256SUMS`
-und ein GitHub-Release mit generierten Notizen. Tags mit Suffix (`v0.1.0-rc1`) werden Vorabversionen.
-Solange das Projekt vor 1.0 steht, gilt 0.y.z: neue Funktionen erhöhen y, Fehlerbehebungen z.
-Der Branch-Ablauf entspricht dem des OSERP-Forks: `feature/*` und `bug/*` -> PR nach `dev` -> PR nach `main` -> Tag.
+The Docker build reads `BFGMINER_REPO` and `BFGMINER_TAG`. The fork `Franselbaer/bfgminer` is the source; changes to the
+miner happen there on branches with their own tags and go through the same functional test. See
+[bfgminer-entstauben.md](bfgminer-entstauben.md).
 
-## BFGMiner-Fork
+## HTTPS for the local web interface
 
-Der Dockerfile-Build liest `BFGMINER_REPO` und `BFGMINER_TAG`. Ein Fork `Franselbaer/bfgminer` ändert nur diese
-beiden Werte. Änderungen am Miner passieren dort auf Branches mit eigenen Tags (`bfgminer-5.5.0-mnp.1`) und
-laufen durch denselben Funktionstest.
+Decision: a self-signed server certificate is enough for now. The browser shows a warning that you confirm once. A CA of
+its own or Let's Encrypt stays open as a later option.
 
-## Versionierung und Releases
+- On first start the daemon creates a self-signed certificate (ECDSA P-256, valid for one year, standard library) in
+  `<state_dir>/tls/`: `server.key` (0600), `server.pem`, `server.fingerprint`. HTTP redirects to HTTPS.
+- The SHA-256 fingerprint is in the log, in `server.fingerprint` and on the page `https.html` (after login, through
+  `GET /api/tls/info` with expiry date and names), so it can be compared with the browser warning.
+- Name list (SAN), determined before issuing:
+  - the system host name, `minenewpeon.local` and `localhost`
+  - the name the Pi got from DHCP (from the lease of the network service), also with the domain from the lease
+  - all local IP addresses (v4 and v6, without loopback)
+- The daemon checks the list at every service start (so after every reboot) and then once a day. A connection with a name or IP
+  that is not in the certificate triggers a re-check at once (at most every 5 minutes). So the check costs nothing while idle, and
+  a DHCP change of the IP is fixed at the next request. If the list differs or the certificate expires in less than 30 days,
+  it issues a new one (same key) and loads it without a restart (`tls.Config.GetCertificate`). The fingerprint changes
+  then and the browser warning can appear again.
+- Configuration: `listen_tls` (default `:443`), `http_redirect` (default `true`, HTTP on `listen` answers with 308 to
+  `https://<host>/`) and `tls_enabled` (default `true`).
+- HTTP only stays as a deliberate switch for test environments (`tls_enabled: false`).
+- The interface password (basic auth) needs HTTPS, otherwise it crosses the network in clear text.
 
-SemVer. Ein Tag `vX.Y.Z` löst `release.yml` aus: Tests, Binärdateien (amd64, arm64, arm) mit `SHA256SUMS`
-und ein GitHub-Release mit generierten Notizen. Tags mit Suffix (`v0.1.0-rc1`) werden Vorabversionen.
-Solange das Projekt vor 1.0 steht, gilt 0.y.z: neue Funktionen erhöhen y, Fehlerbehebungen z.
-Der Branch-Ablauf entspricht dem des OSERP-Forks: `feature/*` und `bug/*`, PR nach `dev`, PR nach `main`, Tag.
+## Sparing the SD card
 
-## BFGMiner-Fork
+Goal: no card may be broken by our system after a year. How long a given card lasts does not need to be known. Delayed writes
+in the range of minutes are fine.
 
-Der Dockerfile-Build liest `BFGMINER_REPO` und `BFGMINER_TAG`. Ein Fork `Franselbaer/bfgminer` ändert nur diese
-beiden Werte. Änderungen am Miner passieren dort auf Branches mit eigenen Tags (`bfgminer-5.5.0-mnp.1`) und
-laufen durch denselben Funktionstest.
+- **System in RAM**: Alpine runs diskless, the root file system is a tmpfs; the boot partition is mounted read-only and only
+  remounted writable for a moment during an update. A power failure cannot damage the system.
+- **Small data partition** (ext4, `noatime,commit=600`) for `/var/lib/minenewpeon`: configuration, statistics, certificates,
+  installed miner versions.
+- **Logs in RAM**: syslog and `/tmp` live in RAM, no swap.
+- **Daemon**: statistics in RAM, saved every 10 to 30 minutes (adjustable) and on a clean shutdown. The configuration is written
+  only on change, then at once with `fsync`. Certificates only when reissued.
+- **System updates** come as a new package on the boot partition (software update) or as a new image, not through `apk` on the
+  device. Miner updates go to the data partition.
+- **Guideline**: under 500 MB written per day. Measure with `/proc/diskstats` after an hour of runtime and record the result here.
 
-## HTTPS für die lokale Weboberfläche
+## Supported Raspberry Pi models
 
-Entscheidung (Martin, 12.12.2026): ein selbstsigniertes Serverzertifikat genügt vorerst. Der Browser zeigt eine
-Warnung, die man einmal bestätigt. Eine eigene CA oder Let's Encrypt bleibt als spätere Option offen.
+- **Pi 1 (ARMv6)**: Alpine image `alpine-armv6`, built and running (also the Pi Zero hardware class, but the Zero has no Ethernet
+  and the first-start flow needs DHCP over Ethernet, so it is not supported yet). Old hardware is explicitly meant to run, so keep
+  weak devices in mind with every decision: little RAM, slow CPU, slow cards. The Pi 1 needs patience (see the installation guide).
+- **Pi 2 and newer**: packages for armv7 and aarch64 are built; the images follow later (Alpine updates and multi-arch images
+  are postponed until the application bugs are fixed).
+- The older Debian-based images (Raspberry Pi OS Lite with pi-gen, `image.yml`) are no longer the target and are to be removed
+  once Alpine runs on all devices.
 
-- Beim ersten Start erzeugt der Daemon (Go-Standardbibliothek) ein selbstsigniertes Zertifikat (ECDSA P-256,
-  1 Jahr gültig) in `<state_dir>/tls/`: `server.key` (0600), `server.pem`, `server.fingerprint`. HTTP leitet auf HTTPS um.
-- Der SHA-256-Fingerabdruck steht im Log, in `server.fingerprint` und auf der Seite `https.html` (angemeldet, über
-  `GET /api/tls/info` mit Ablaufdatum und Namen), damit man ihn mit der Browserwarnung vergleichen kann.
-- Namensliste (SAN), vor dem Ausstellen ermittelt:
-  - Hostname des Systems, `minenewpeon.local` und `localhost`
-  - der Name, den der Pi per DHCP bekommen hat (aus dem Lease des Netzwerkdienstes, je nach Image systemd-networkd,
-    NetworkManager oder dhcpcd), auch mit der Domain aus dem Lease
-  - alle lokalen IP-Adressen (v4 und v6, ohne Loopback)
-- Der Daemon prüft die Liste bei jedem Start des Dienstes (also nach jedem Reboot) und danach einmal täglich. Zusätzlich löst ein Verbindungsaufbau mit einem Namen
-  oder einer IP, die nicht im Zertifikat steht, sofort eine Neuprüfung aus (höchstens alle 5 Minuten). So kostet die
-  Prüfung im Leerlauf nichts, und ein DHCP-Wechsel der IP wird beim nächsten Aufruf behoben. Weicht die Liste ab oder läuft
-  das Zertifikat in weniger als 30 Tagen ab, stellt er ein neues aus (derselbe Schlüssel) und lädt es ohne Neustart (`tls.Config.GetCertificate`).
-  Der Fingerabdruck ändert sich dabei, die Browserwarnung kann erneut erscheinen.
-- Konfiguration: `listen_tls` (Standard `:443`), `http_redirect` (Standard `true`, HTTP auf `listen` antwortet mit 308 auf
-  `https://<Host>/`) und `tls_enabled` (Standard `true`).
-- HTTP-only bleibt als bewusster Schalter für Testumgebungen (`tls_enabled: false`).
-- Das Passwort der Oberfläche (Basic Auth) setzt HTTPS voraus, sonst läuft es im Klartext durchs Netz.
+## Image build (`image-alpine.yml`)
 
-## SD-Karte schonen (Image)
-
-Ziel (Martin, 12.12.2026): keine Karte darf durch unser System nach einem Jahr kaputt sein. Wie lange eine bestimmte
-Karte hält, muss nicht bekannt sein. Verzögerte Schreibvorgänge im Minutenbereich sind in Ordnung.
-
-- **Wurzel schreibgeschützt** (`ro`), `/etc` und `/var` als tmpfs-Overlay. Ein Stromausfall kann das System nicht beschädigen.
-- **Kleine Datenpartition** (ext4, `noatime,commit=600`) für `/var/lib/minenewpeon`: Konfiguration, Statistik, Zertifikate,
-  nachinstallierte Miner-Versionen. Sie wird beim ersten Start auf die Kartengröße erweitert.
-- **Logs im RAM**: `journald` mit `Storage=volatile` und kleiner Obergrenze, `/tmp` und `/var/tmp` als tmpfs, kein Swap
-  (bei Bedarf `zram`). Schreibintensive Systemdienste (apt-Timer, Man-Indexer) aus.
-- **Daemon**: Statistik im RAM, Sicherung alle 10 bis 30 Minuten (einstellbar) und beim sauberen Beenden.
-  Konfiguration nur bei Änderung, dann sofort mit `fsync`. Zertifikate nur bei Neuausstellung.
-- **Systemupdates** kommen über neue Images, nicht über `apt` auf dem Gerät. Miner-Updates gehen auf die Datenpartition.
-- **Richtwert**: unter 500 MB Schreibmenge pro Tag auf der Karte. Gemessen wird die Menge mit `/proc/diskstats` nach
-  einer Stunde Laufzeit und das Ergebnis in der Doku festgehalten.
-
-## Unterstützte Raspberry-Pi-Modelle
-
-- **arm64-Image**: Pi 3, 4, 5, Zero 2 (64 Bit).
-- **armhf-Image**: Pi 2 und neuer im 32-Bit-Betrieb. Der BFGMiner-Build des Forks entsteht auf Debian-armhf (armv7).
-- **Pi 1 und Pi Zero (armv6)** sind vorerst nicht unterstützt. Dafür müsste BFGMiner in einer Raspberry-Pi-OS-armhf-Umgebung
-  (armv6-Baseline) gebaut werden. Das ist als Folgeaufgabe fest eingeplant, weil alte Hardware ausdrücklich unterstützt werden soll
-  (Daemon mit `GOARM=6`, BFGMiner mit armv6-Flags, eigenes Image). Bei Entscheidungen schwache Geräte mitdenken: wenig RAM, wenig CPU, langsame Karten.
-
-## Image-Bau (`image.yml`)
-
-Nur bei einem Release-Tag. pi-gen (Action `usimd/pi-gen-action`) baut Raspberry Pi OS Lite (bookworm) plus die Stufe
-`image/stage-mnp`: Daemon, mitgelieferte BFGMiner-Version aus einem Fork-Release (Prüfsumme geprüft) und systemd-Dienst.
-Noch offen: schreibgeschützte Wurzel, Datenpartition, Erststart-Erweiterung, Zertifikatsdienst.
+`image/alpine/build.sh` assembles the Alpine root from pinned packages (versions fixed, base images pinned by digest), the daemon
+as a static binary, the BFGMiner Alpine package and the overlay `image/alpine/overlay`. It writes the `.img` with the boot and data
+partitions and the `minenewpeon.apkovl.tar.gz`. The workflow boot-tests the result in QEMU (`image/alpine/boot-test.sh`) and on tags
+attaches image, checksum, update package and checksum list to the release. Alpine is pinned to 3.20.3; moving to the latest 3.20.x
+is postponed.

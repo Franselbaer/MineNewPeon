@@ -8,14 +8,14 @@ import (
 	"strings"
 )
 
-// leaseGlobs sind die Orte, an denen Netzwerkdienste DHCP-Leases ablegen.
+// leaseGlobs are the places where network services store DHCP leases.
 var leaseGlobs = []string{
 	"/run/systemd/netif/leases/*",
 	"/var/lib/dhcpcd/*.lease",
 	"/var/lib/NetworkManager/*.lease",
 }
 
-// SystemNames liest Hostname, Leases und Schnittstellenadressen des Systems.
+// SystemNames reads the host name, leases and interface addresses of the system.
 func SystemNames() ([]string, []net.IP) {
 	host, _ := os.Hostname()
 	var files []string
@@ -27,8 +27,8 @@ func SystemNames() ([]string, []net.IP) {
 	return Names(host, files, addrs)
 }
 
-// Names bestimmt die Namen (DNS) und IP-Adressen für das Zertifikat.
-// Hostname, Lease-Dateien und Adressen kommen als Parameter, damit der Aufruf testbar bleibt.
+// Names determines the names (DNS) and IP addresses for the certificate.
+// Host name, lease files and addresses come as parameters so the call stays testable.
 func Names(hostname string, leaseFiles []string, addrs []net.Addr) ([]string, []net.IP) {
 	dns := []string{hostname, "minenewpeon.local", "localhost"}
 	if hostname != "" && !strings.Contains(hostname, ".") {
@@ -56,7 +56,7 @@ func Names(hostname string, leaseFiles []string, addrs []net.Addr) ([]string, []
 	return normalize(dns, ips)
 }
 
-// parseLease liest HOSTNAME=/DOMAINNAME= (systemd-networkd) bzw. host_name=/domain_name= (dhcpcd, NetworkManager).
+// parseLease reads HOSTNAME=/DOMAINNAME= (systemd-networkd) or host_name=/domain_name= (dhcpcd, NetworkManager).
 func parseLease(path string) (host, domain string) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -81,8 +81,8 @@ func parseLease(path string) (host, domain string) {
 	return host, domain
 }
 
-// normalize schreibt Namen klein, verwirft ungültige und doppelte Einträge und lässt Loopback- und
-// unspezifizierte Adressen weg.
+// normalize lowercases names, drops invalid and duplicate entries and leaves out loopback and
+// unspecified addresses.
 func normalize(dns []string, ips []net.IP) ([]string, []net.IP) {
 	var outDNS []string
 	seen := map[string]bool{}

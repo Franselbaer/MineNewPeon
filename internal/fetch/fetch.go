@@ -1,4 +1,4 @@
-// Package fetch lädt Dateien von GitHub: nur https, nur erlaubte Hosts (auch bei Weiterleitungen), mit Größenlimit.
+// Package fetch downloads files from GitHub: https only, allowed hosts only (also after redirects), with a size limit.
 package fetch
 
 import (
@@ -14,11 +14,11 @@ import (
 
 type Fetcher struct {
 	Client *http.Client
-	// AllowURL entscheidet, von welchen Adressen geladen werden darf. Standard: nur GitHub über https.
+	// AllowURL decides which addresses may be downloaded from. Default: GitHub over https only.
 	AllowURL func(*url.URL) bool
 }
 
-// DefaultAllow erlaubt nur https zu GitHub.
+// DefaultAllow allows https to GitHub only.
 func DefaultAllow(u *url.URL) bool {
 	if u.Scheme != "https" {
 		return false
@@ -34,7 +34,7 @@ func (f *Fetcher) client() *http.Client {
 	return &http.Client{Timeout: 5 * time.Minute}
 }
 
-// Allow prüft eine Adresse gegen die Liste.
+// Allow checks an address against the list.
 func (f *Fetcher) Allow(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -45,12 +45,12 @@ func (f *Fetcher) Allow(raw string) (*url.URL, error) {
 		ok = f.AllowURL
 	}
 	if !ok(u) {
-		return nil, fmt.Errorf("Adresse nicht erlaubt: %s", u.Host)
+		return nil, fmt.Errorf("address not allowed: %s", u.Host)
 	}
 	return u, nil
 }
 
-// Get öffnet die Adresse; der Leser liefert höchstens limit+1 Bytes (so erkennt der Aufrufer Überlänge).
+// Get opens the address; the reader returns at most limit+1 bytes (so the caller can detect an overlong body).
 func (f *Fetcher) Get(ctx context.Context, raw string, limit int64) (io.ReadCloser, error) {
 	if _, err := f.Allow(raw); err != nil {
 		return nil, err
@@ -61,10 +61,10 @@ func (f *Fetcher) Get(ctx context.Context, raw string, limit int64) (io.ReadClos
 	}
 	req.Header.Set("Accept", "application/octet-stream, application/vnd.github+json")
 	c := *f.client()
-	// Weiterleitungen (GitHub leitet Downloads auf githubusercontent.com um) gegen dieselbe Liste prüfen.
+	// Check redirects (GitHub redirects downloads to githubusercontent.com) against the same list.
 	c.CheckRedirect = func(r *http.Request, via []*http.Request) error {
 		if len(via) > 5 {
-			return errors.New("zu viele Weiterleitungen")
+			return errors.New("too many redirects")
 		}
 		_, err := f.Allow(r.URL.String())
 		return err
@@ -87,7 +87,7 @@ func (f *Fetcher) Get(ctx context.Context, raw string, limit int64) (io.ReadClos
 	}{io.LimitReader(resp.Body, limit+1), resp.Body}, nil
 }
 
-// ReadAll lädt die Antwort komplett in den Speicher (höchstens limit Bytes).
+// ReadAll loads the whole response into memory (at most limit bytes).
 func (f *Fetcher) ReadAll(ctx context.Context, raw string, limit int64) ([]byte, error) {
 	rc, err := f.Get(ctx, raw, limit)
 	if err != nil {
@@ -99,7 +99,7 @@ func (f *Fetcher) ReadAll(ctx context.Context, raw string, limit int64) ([]byte,
 		return nil, err
 	}
 	if int64(len(b)) > limit {
-		return nil, errors.New("Antwort zu groß")
+		return nil, errors.New("response too large")
 	}
 	return b, nil
 }
