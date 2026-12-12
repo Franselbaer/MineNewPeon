@@ -28,7 +28,8 @@ deps=$(tr ' ' '\n' < <(tar -xzOf "$BFGPKG" opt/bfgminer/RUNTIME-DEPS.apk) | grep
 deps="$deps eudev udev-init-scripts udev-init-scripts-openrc"
 mkdir "$W/ov"
 if [ -n "$CACHE" ] && [ -f "$CACHE/deps-$(echo "r2 $deps" | sha256sum | cut -c1-12).tar" ]; then
-  tar -xf "$CACHE/deps-$(echo "r2 $deps" | sha256sum | cut -c1-12).tar" -C "$W/ov"
+  # Device nodes in the cached archive cannot be created without root and are not needed (devtmpfs provides them).
+  tar -xf "$CACHE/deps-$(echo "r2 $deps" | sha256sum | cut -c1-12).tar" -C "$W/ov" --exclude=./dev
 else
 docker run --rm --platform linux/arm/v6 -v "$W/ov:/out" "$ALPINE_IMAGE" sh -c "
   apk add --no-cache --root /r --initdb --no-scripts --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories $deps >/dev/null &&

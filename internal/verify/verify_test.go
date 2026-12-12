@@ -20,7 +20,7 @@ func keypair(t *testing.T) (ed25519.PublicKey, ed25519.PrivateKey) {
 
 func TestSignAndVerify(t *testing.T) {
 	pub, priv := keypair(t)
-	sums := []byte("abc  paket.tar.gz\n")
+	sums := []byte("abc  package.tar.gz\n")
 	sig := ed25519.Sign(priv, sums)
 	if err := VerifySums(sums, sig, []ed25519.PublicKey{pub}); err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestCheckFile(t *testing.T) {
 	data := []byte("content")
 	s := sha256.Sum256(data)
 	sums := []byte(hex.EncodeToString(s[:]) + "  package.tar.gz\n" + strings.Repeat("0", 64) + "  other.tar.gz\n")
-	if err := CheckFile(sums, "paket.tar.gz", data); err != nil {
+	if err := CheckFile(sums, "package.tar.gz", data); err != nil {
 		t.Fatal(err)
 	}
 	if CheckFile(sums, "other.tar.gz", data) == nil {
@@ -92,11 +92,11 @@ func TestCheckFile(t *testing.T) {
 }
 
 func TestCheckSum(t *testing.T) {
-	sums := []byte("ABCDEF  paket.tar.gz\n")
-	if err := CheckSum(sums, "paket.tar.gz", "abcdef"); err != nil {
+	sums := []byte("ABCDEF  package.tar.gz\n")
+	if err := CheckSum(sums, "package.tar.gz", "abcdef"); err != nil {
 		t.Fatal(err)
 	}
-	if CheckSum(sums, "paket.tar.gz", "abcdee") == nil || CheckSum(sums, "x", "abcdef") == nil {
+	if CheckSum(sums, "package.tar.gz", "abcdee") == nil || CheckSum(sums, "x", "abcdef") == nil {
 		t.Fatal("a wrong sum or missing entry must be noticed")
 	}
 }
