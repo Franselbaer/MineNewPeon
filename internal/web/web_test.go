@@ -86,6 +86,25 @@ func TestSetPools(t *testing.T) {
 	}
 }
 
+func TestSetPoolsKeepsPasswordWhenReordered(t *testing.T) {
+	s, _, h := setup(t)
+	_ = s.Cfg.Update(func(c *config.Config) {
+		c.Pools = []config.Pool{
+			{URL: "stratum+tcp://a.example:1", User: "ua", Pass: "pa", Enabled: true},
+			{URL: "stratum+tcp://b.example:1", User: "ub", Pass: "pb", Enabled: true},
+		}
+	})
+	// swapped order, second one switched off, password fields empty
+	body := `[{"url":"stratum+tcp://b.example:1","user":"ub","pass":"","enabled":true},{"url":"stratum+tcp://a.example:1","user":"ua","pass":"","enabled":false}]`
+	if w := do(h, "POST", "/api/pools", body, "geheimgeheim", nil); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	got := s.Cfg.Get().Pools
+	if len(got) != 2 || got[0].Pass != "pb" || got[1].Pass != "pa" || got[0].Enabled != true || got[1].Enabled != false {
+		t.Fatalf("pools after reorder: %+v", got)
+	}
+}
+
 func TestConfigHidesSecrets(t *testing.T) {
 	s, _, h := setup(t)
 	_ = s.Cfg.Update(func(c *config.Config) { c.Pools = []config.Pool{{URL: "stratum+tcp://a:1", Pass: "topsecret"}} })
