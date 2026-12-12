@@ -43,6 +43,7 @@ type runtime struct {
 func (r *runtime) Backend() miner.Backend     { r.mu.Lock(); defer r.mu.Unlock(); return r.b }
 func (r *runtime) Restart()                   { r.sup.Restart() }
 func (r *runtime) MinerUptime() time.Duration { return r.sup.Uptime() }
+func (r *runtime) MinerOutput(n int) string   { return r.sup.Output(n) }
 
 func (r *runtime) Apply() error {
 	r.mu.Lock()

@@ -31,6 +31,7 @@ func (r *fakeRT) Backend() miner.Backend     { return fakeBackend{} }
 func (r *fakeRT) Apply() error               { r.applied++; return nil }
 func (r *fakeRT) Restart()                   {}
 func (r *fakeRT) MinerUptime() time.Duration { return time.Minute }
+func (r *fakeRT) MinerOutput(n int) string   { return "pool 0 alive" }
 
 func setup(t *testing.T) (*Server, *fakeRT, http.Handler) {
 	st, err := config.Load(filepath.Join(t.TempDir(), "c.json"))
@@ -82,6 +83,25 @@ func TestSetPools(t *testing.T) {
 	bad := `[{"url":"ftp://x","user":"u","enabled":true}]`
 	if w := do(h, "POST", "/api/pools", bad, "geheimgeheim", nil); w.Code != 400 {
 		t.Fatalf("ungültige URL: %d", w.Code)
+	}
+}
+
+func TestSetPoolsKeepsPasswordWhenReordered(t *testing.T) {
+	s, _, h := setup(t)
+	_ = s.Cfg.Update(func(c *config.Config) {
+		c.Pools = []config.Pool{
+			{URL: "stratum+tcp://a.example:1", User: "ua", Pass: "pa", Enabled: true},
+			{URL: "stratum+tcp://b.example:1", User: "ub", Pass: "pb", Enabled: true},
+		}
+	})
+	// swapped order, second one switched off, password fields empty
+	body := `[{"url":"stratum+tcp://b.example:1","user":"ub","pass":"","enabled":true},{"url":"stratum+tcp://a.example:1","user":"ua","pass":"","enabled":false}]`
+	if w := do(h, "POST", "/api/pools", body, "geheimgeheim", nil); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	got := s.Cfg.Get().Pools
+	if len(got) != 2 || got[0].Pass != "pb" || got[1].Pass != "pa" || got[0].Enabled != true || got[1].Enabled != false {
+		t.Fatalf("pools after reorder: %+v", got)
 	}
 }
 

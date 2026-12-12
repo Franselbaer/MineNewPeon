@@ -32,6 +32,8 @@ type Runtime interface {
 	Apply() error
 	Restart()
 	MinerUptime() time.Duration
+	// MinerOutput returns the last n lines the miner printed.
+	MinerOutput(n int) string
 }
 
 // TLSControl ist die Verbindung zum Zertifikat (nil, wenn HTTPS aus ist).
@@ -157,7 +159,9 @@ func defaultGate(r *http.Request) int {
 
 // diag liefert Diagnoseangaben (Kernel, USB, Treiber, udev, Log) für die Seite "Diagnostics".
 func (s *Server) diag(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{"sections": system.Diagnostics("/var/log/minenewpeon.log")})
+	secs := system.Diagnostics("/var/log/minenewpeon.log")
+	secs = append(secs, system.Section{Title: "Miner output (last 60 lines)", Text: system.Redact(s.RT.MinerOutput(60))})
+	writeJSON(w, map[string]any{"sections": secs})
 }
 
 func (s *Server) tlsInfo(w http.ResponseWriter, r *http.Request) {
@@ -245,9 +249,15 @@ func (s *Server) setPools(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "ungültige Pool-URL: "+in[i].URL, http.StatusBadRequest)
 			return
 		}
-		// leeres Passwortfeld = bisheriges Passwort behalten
-		if in[i].Pass == "" && i < len(old) && old[i].URL == in[i].URL {
-			in[i].Pass = old[i].Pass
+		// An empty password field keeps the stored password. The pool is found by URL and user, not by position,
+		// because the user can change the order.
+		if in[i].Pass == "" {
+			for _, o := range old {
+				if o.URL == in[i].URL && o.User == in[i].User {
+					in[i].Pass = o.Pass
+					break
+				}
+			}
 		}
 	}
 	if err := s.Cfg.Update(func(c *config.Config) { c.Pools = in }); err != nil {

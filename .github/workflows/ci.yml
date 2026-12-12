@@ -1,11 +1,15 @@
 name: CI
 
+# Runs on pull requests only (a change always has one) and by hand. No extra run on push or on the release tag:
+# the pull request already tested the same content. A newer push to the same pull request cancels the older run.
 on:
-  push:
-    branches: [main, dev, "feature/**", "bug/**"]
-    tags: ['v*']
   pull_request:
+    branches: [dev, main]
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -21,6 +25,8 @@ jobs:
         with:
           go-version: '1.24'
           cache: false  # keine Abhängigkeiten, kein go.sum
+      - name: Basic checks (secrets, private addresses, syntax)
+        run: tools/precommit.sh --all
       - name: Formatierung
         run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
       - run: go vet ./...
@@ -34,8 +40,8 @@ jobs:
 
   e2e:
     name: Funktionstest mit echtem BFGMiner
-    # Nicht bei jedem Push auf feature-/bug-Branches: dort läuft nur "Go prüfen".
-    if: github.event_name != 'push' || !(startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/bug/'))
+    # The slow test only for pull requests into main (releases) and by hand; pull requests into dev run "Go prüfen".
+    if: github.event_name == 'workflow_dispatch' || github.base_ref == 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
