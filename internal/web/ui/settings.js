@@ -57,7 +57,8 @@ async function checkUpdate() {
 // Last releases (newest first) with a button to install or go back. Text only, no HTML from release notes.
 function renderVersions(u) {
   const list = $('#uverlist'); list.textContent = '';
-  const others = (u.versions || []).filter(v => !v.current);
+  // the version offered by the main button is not listed a second time
+  const others = (u.versions || []).filter(v => !v.current && !(u.available && v.tag === u.latest));
   $('#uvers').hidden = !u.supported || others.length === 0;
   const num = t => t.slice(1).split('.').map(Number);
   const older = t => { const a = num(t), b = num(u.current); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
