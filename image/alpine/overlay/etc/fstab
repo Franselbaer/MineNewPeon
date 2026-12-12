@@ -1,0 +1,3 @@
+LABEL=MNPDATA	/var/lib/minenewpeon	ext4	noatime,commit=600	0	2
+/dev/cdrom	/media/cdrom	iso9660	noauto,ro	0	0
+tmpfs		/tmp		tmpfs	nodev,nosuid,size=16M	0	0
