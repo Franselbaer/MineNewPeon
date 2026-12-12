@@ -11,18 +11,18 @@ func TestTailRedact(t *testing.T) {
 		t.Fatalf("tail: %q", got)
 	}
 	if got := redact("ok\nPassword=geheim\nende"); strings.Contains(got, "geheim") {
-		t.Fatalf("Passwort nicht entfernt: %q", got)
+		t.Fatalf("password not removed: %q", got)
 	}
 }
 
 func TestDiagnosticsSections(t *testing.T) {
-	s := Diagnostics("/gibt/es/nicht")
+	s := Diagnostics("/does/not/exist")
 	if len(s) < 6 {
-		t.Fatalf("zu wenige Abschnitte: %d", len(s))
+		t.Fatalf("too few sections: %d", len(s))
 	}
 	for _, x := range s {
 		if x.Title == "" {
-			t.Fatal("Abschnitt ohne Titel")
+			t.Fatal("section without a title")
 		}
 	}
 }

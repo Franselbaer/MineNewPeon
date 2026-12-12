@@ -25,13 +25,13 @@ func TestSignAndVerify(t *testing.T) {
 	if err := VerifySums(sums, sig, []ed25519.PublicKey{pub}); err != nil {
 		t.Fatal(err)
 	}
-	// Signatur als base64-Text
+	// signature as base64 text
 	if err := VerifySums(sums, []byte(base64.StdEncoding.EncodeToString(sig)+"\n"), []ed25519.PublicKey{pub}); err != nil {
 		t.Fatal(err)
 	}
-	// manipulierte Datei
-	if VerifySums([]byte("abc  boese.tar.gz\n"), sig, []ed25519.PublicKey{pub}) == nil {
-		t.Fatal("manipulierte SHA256SUMS dürfen nicht durchgehen")
+	// manipulated file
+	if VerifySums([]byte("abc  evil.tar.gz\n"), sig, []ed25519.PublicKey{pub}) == nil {
+		t.Fatal("manipulated SHA256SUMS must not pass")
 	}
 }
 
@@ -41,32 +41,32 @@ func TestWrongKeyAndRotation(t *testing.T) {
 	sums := []byte("x  y\n")
 	sig := ed25519.Sign(privA, sums)
 	if VerifySums(sums, sig, []ed25519.PublicKey{pubB}) == nil {
-		t.Fatal("falscher Schlüssel darf nicht passen")
+		t.Fatal("a wrong key must not match")
 	}
-	// Rotation: zweiter Schlüssel im Schlüsselbund, der erste passt
+	// rotation: second key in the key ring, the first one matches
 	if err := VerifySums(sums, sig, []ed25519.PublicKey{pubB, pubA}); err != nil {
 		t.Fatal(err)
 	}
 	if VerifySums(sums, sig, nil) == nil {
-		t.Fatal("ohne Schlüssel muss die Prüfung fehlschlagen")
+		t.Fatal("checking without keys must fail")
 	}
 	if VerifySums(sums, []byte("kurz"), []ed25519.PublicKey{pubA}) == nil {
-		t.Fatal("ungültiges Signaturformat")
+		t.Fatal("invalid signature format")
 	}
 }
 
 func TestParseKeys(t *testing.T) {
 	pub, _ := keypair(t)
 	line := base64.StdEncoding.EncodeToString(pub)
-	keys, err := ParseKeys("# Kommentar\n\n" + line + "\n")
+	keys, err := ParseKeys("# Comment\n\n" + line + "\n")
 	if err != nil || len(keys) != 1 || !keys[0].Equal(pub) {
 		t.Fatalf("%v %v", keys, err)
 	}
-	if _, err := ParseKeys("kein-base64!\n"); err == nil {
-		t.Fatal("ungültiger Schlüssel muss abgelehnt werden")
+	if _, err := ParseKeys("not-base64!\n"); err == nil {
+		t.Fatal("an invalid key must be rejected")
 	}
-	if _, err := ParseKeys(base64.StdEncoding.EncodeToString([]byte("zu kurz"))); err == nil {
-		t.Fatal("falsche Länge muss abgelehnt werden")
+	if _, err := ParseKeys(base64.StdEncoding.EncodeToString([]byte("too short"))); err == nil {
+		t.Fatal("a wrong length must be rejected")
 	}
 }
 
@@ -77,17 +77,17 @@ func TestEmbeddedKeysParse(t *testing.T) {
 }
 
 func TestCheckFile(t *testing.T) {
-	data := []byte("inhalt")
+	data := []byte("content")
 	s := sha256.Sum256(data)
-	sums := []byte(hex.EncodeToString(s[:]) + "  paket.tar.gz\n" + strings.Repeat("0", 64) + "  anderes.tar.gz\n")
+	sums := []byte(hex.EncodeToString(s[:]) + "  package.tar.gz\n" + strings.Repeat("0", 64) + "  other.tar.gz\n")
 	if err := CheckFile(sums, "paket.tar.gz", data); err != nil {
 		t.Fatal(err)
 	}
-	if CheckFile(sums, "anderes.tar.gz", data) == nil {
-		t.Fatal("falsche Summe muss auffallen")
+	if CheckFile(sums, "other.tar.gz", data) == nil {
+		t.Fatal("a wrong sum must be noticed")
 	}
-	if CheckFile(sums, "fehlt.tar.gz", data) == nil {
-		t.Fatal("fehlender Eintrag muss auffallen")
+	if CheckFile(sums, "missing.tar.gz", data) == nil {
+		t.Fatal("a missing entry must be noticed")
 	}
 }
 
@@ -97,6 +97,6 @@ func TestCheckSum(t *testing.T) {
 		t.Fatal(err)
 	}
 	if CheckSum(sums, "paket.tar.gz", "abcdee") == nil || CheckSum(sums, "x", "abcdef") == nil {
-		t.Fatal("falsche Summe oder fehlender Eintrag muss auffallen")
+		t.Fatal("a wrong sum or missing entry must be noticed")
 	}
 }

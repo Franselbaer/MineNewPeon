@@ -1,4 +1,4 @@
-// Package miner definiert die austauschbare Miner-Schnittstelle.
+// Package miner defines the exchangeable miner interface.
 package miner
 
 import (
@@ -9,7 +9,7 @@ import (
 )
 
 type Summary struct {
-	MHS        float64 // Hashrate im Mittel, MH/s
+	MHS        float64 // average hashrate, MH/s
 	Accepted   int64
 	Rejected   int64
 	HWErrors   int64
@@ -26,7 +26,7 @@ type Device struct {
 	Rejected int64
 	Errors   int64
 	Utility  float64
-	LastSeen int64 // Unix-Zeit des letzten Shares
+	LastSeen int64 // Unix time of the last share
 }
 
 type PoolStatus struct {
@@ -43,10 +43,10 @@ type PoolStatus struct {
 	IsSelected bool
 }
 
-// Backend kapselt alles Minerspezifische: Aufruf, Konfigurationsdatei und Statusabfrage.
+// Backend encapsulates everything miner-specific: command line, configuration file and status query.
 type Backend interface {
 	Name() string
-	// Prepare schreibt die Konfiguration des Miners und liefert den Aufruf (Programm und Argumente).
+	// Prepare writes the configuration of the miner and returns the command (program and arguments).
 	Prepare(cfg config.Config) (argv []string, err error)
 	Version(ctx context.Context) (string, error)
 	Summary(ctx context.Context) (Summary, error)
@@ -54,7 +54,7 @@ type Backend interface {
 	Pools(ctx context.Context) ([]PoolStatus, error)
 }
 
-// New wählt das Backend anhand der Konfiguration.
+// New chooses the backend from the configuration.
 func New(cfg config.Config, runDir string) (Backend, error) {
 	switch cfg.Miner.Backend {
 	case "", "bfgminer", "cgminer", "sgminer":
@@ -64,6 +64,6 @@ func New(cfg config.Config, runDir string) (Backend, error) {
 		}
 		return newCgminerLike(name, runDir, cfg.Miner.APIAddr), nil
 	default:
-		return nil, fmt.Errorf("unbekanntes Miner-Backend %q", cfg.Miner.Backend)
+		return nil, fmt.Errorf("unknown miner backend %q", cfg.Miner.Backend)
 	}
 }

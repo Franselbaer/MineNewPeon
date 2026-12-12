@@ -8,14 +8,14 @@ import (
 
 func TestHasEnabledPool(t *testing.T) {
 	if hasEnabledPool(config.Config{}) {
-		t.Fatal("ohne Pools darf kein aktiver Pool gemeldet werden")
+		t.Fatal("no active pool may be reported without pools")
 	}
 	off := config.Config{Pools: []config.Pool{{URL: "stratum+tcp://x:1", Enabled: false}}}
 	if hasEnabledPool(off) {
-		t.Fatal("deaktivierter Pool zählt nicht")
+		t.Fatal("a disabled pool does not count")
 	}
 	on := config.Config{Pools: []config.Pool{{URL: "a"}, {URL: "b", Enabled: true}}}
 	if !hasEnabledPool(on) {
-		t.Fatal("aktiver Pool nicht erkannt")
+		t.Fatal("active pool not recognised")
 	}
 }

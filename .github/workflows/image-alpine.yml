@@ -1,6 +1,6 @@
 name: Image Alpine
 
-# Prototyp: schlankes Alpine-Image für Raspberry Pi 1 (ARMv6). Manuell oder bei Release-Tags.
+# Slim Alpine image for the Raspberry Pi 1 (ARMv6). By hand, on pull requests that touch image/alpine, and on release tags.
 on:
   workflow_dispatch:
   # Pull requests only when the image itself changes (build script, overlay, boot test, this workflow).
@@ -24,21 +24,21 @@ env:
 jobs:
   image:
     name: Image (Alpine, armv6)
-    # ARM-Runner: der ARMv6-Container (Laufzeitbibliotheken) und der Starttest laufen ohne QEMU-Binfmt
+    # ARM runner: the ARMv6 container (runtime libraries) and the boot test run without QEMU binfmt
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
-      - name: BFGMiner-Release vorhanden? (früh prüfen, vor dem Bauen)
+      - name: BFGMiner release present? (check early, before building)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           assets=$(gh release view "$BFGMINER_TAG" -R "$BFGMINER_REPO" --json assets --jq '.assets[].name') \
-            || { echo "::error::Release $BFGMINER_TAG fehlt in $BFGMINER_REPO (noch nicht gebaut oder Tag falsch)"; exit 1; }
+            || { echo "::error::release $BFGMINER_TAG is missing in $BFGMINER_REPO (not built yet or wrong tag)"; exit 1; }
           echo "$assets" | grep -Eq '^bfgminer-.*-alpine-armv6\.tar\.gz$' \
-            || { echo "::error::Release $BFGMINER_TAG hat kein Paket '^bfgminer-.*-alpine-armv6\.tar\.gz$'"; echo "$assets"; exit 1; }
+            || { echo "::error::release $BFGMINER_TAG has no package '^bfgminer-.*-alpine-armv6\.tar\.gz$'"; echo "$assets"; exit 1; }
       - uses: actions/checkout@v4
-      # Nicht jeder ARM-Runner kann 32-Bit-ARM (AArch32). Erst probieren, sonst QEMU nachladen.
-      - name: 32-Bit-ARM nativ möglich?
+      # Not every ARM runner can run 32-bit ARM (AArch32). Try first, otherwise install QEMU.
+      - name: Is 32-bit ARM possible natively?
         id: arm32
         continue-on-error: true
         run: docker run --rm --platform linux/arm/v6 ghcr.io/franselbaer/mirror/alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc true
@@ -55,7 +55,7 @@ jobs:
         run: |
           GOOS=linux GOARCH=arm GOARM=6 CGO_ENABLED=0 go build -trimpath \
             -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o /tmp/minenewpeon ./cmd/minenewpeon
-      - name: BFGMiner (Alpine, ARMv6) aus dem Fork laden und prüfen
+      - name: Download and check BFGMiner (Alpine, ARMv6) from the fork
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -67,7 +67,7 @@ jobs:
           APKOVL_OUT: /tmp/minenewpeon.apkovl.tar.gz
         run: |
           image/alpine/build.sh "$PWD/minenewpeon-alpine-armv6.img" /tmp/minenewpeon /tmp/bfg/bfgminer-*-alpine-armv6.tar.gz "${BFGMINER_TAG#v}"
-      - name: Starttest in QEMU
+      - name: Boot test in QEMU
         timeout-minutes: 12
         env:
           CACHE_DIR: /home/runner/mnp-cache
@@ -79,7 +79,7 @@ jobs:
         with:
           name: image-alpine-armv6
           path: minenewpeon-alpine-armv6.img.xz
-      - name: An das Release anhängen
+      - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,8 +88,8 @@ jobs:
           for i in $(seq 1 40); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
           f=minenewpeon-${GITHUB_REF_NAME}-alpine-armv6.img.xz
           mv minenewpeon-alpine-armv6.img.xz "$f"; sha256sum "$f" > "$f.sha256"
-          # Das Update über die Weboberfläche tauscht nur die Konfigurationsdatei der Boot-Partition aus.
-          # Die Prüfsummendatei wird mit dem Release-Schlüssel signiert (wenn hinterlegt).
+          # The update through the web interface replaces only the overlay file of the boot partition.
+          # The checksum file is signed with the release key (if set).
           u=minenewpeon-${GITHUB_REF_NAME}-alpine-armv6.apkovl.tar.gz
           cp /tmp/minenewpeon.apkovl.tar.gz "$u"; sha256sum "$u" > SHA256SUMS-alpine-armv6
           extra=""
@@ -101,6 +101,6 @@ jobs:
             test "$(stat -c %s SHA256SUMS-alpine-armv6.sig)" = 64
             extra=SHA256SUMS-alpine-armv6.sig
           else
-            echo "::notice::RELEASE_SIGNING_KEY nicht gesetzt, Update-Paket bleibt unsigniert"
+            echo "::notice::RELEASE_SIGNING_KEY not set, the update package stays unsigned"
           fi
           gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" "$u" SHA256SUMS-alpine-armv6 $extra --clobber

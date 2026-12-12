@@ -1,4 +1,4 @@
-// Package system liefert Systemwerte und löst Reboot und Shutdown aus.
+// Package system provides system values and triggers reboot and shutdown.
 package system
 
 import (
@@ -42,8 +42,8 @@ func Read() Info {
 	return i
 }
 
-// Power führt "reboot" oder "poweroff" aus: über systemctl (Debian/Pi OS) oder, wo es das nicht gibt
-// (Alpine mit OpenRC), über die BusyBox-Befehle gleichen Namens.
+// Power runs "reboot" or "poweroff": through systemctl (Debian/Pi OS) or, where that does not exist
+// (Alpine with OpenRC), through the BusyBox commands of the same name.
 func Power(action string) error {
 	switch action {
 	case "reboot", "poweroff":
@@ -52,11 +52,11 @@ func Power(action string) error {
 		}
 		return exec.Command(action).Run()
 	}
-	return fmt.Errorf("unbekannte Aktion %q", action)
+	return fmt.Errorf("unknown action %q", action)
 }
 
-// RemountBoot hängt eine Partition (zum Beispiel die Boot-Partition des Alpine-Images) beschreibbar oder
-// schreibgeschützt neu ein.
+// RemountBoot remounts a partition (for example the boot partition of the Alpine image) writable or
+// read-only.
 func RemountBoot(dir string, rw bool) error {
 	mode := "ro"
 	if rw {

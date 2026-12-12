@@ -10,14 +10,14 @@ import (
 	"time"
 )
 
-// restartPause ist die Mindestpause zwischen Ende und Neustart des Miners. Sie schützt kleine Geräte vor
-// Dauerlast bei Fehlern und gibt frisch eingesteckten USB-Geräten Zeit, sich bereit zu machen.
+// restartPause is the minimum pause between the end and the restart of the miner. It protects small devices from
+// constant load on errors and gives freshly plugged USB devices time to get ready.
 var restartPause = 10 * time.Second
 
-// Supervisor startet den Miner als Kindprozess und startet ihn nach einem Absturz neu.
+// Supervisor starts the miner as a child process and restarts it after a crash.
 type Supervisor struct {
-	// op serialisiert Start, Stop und Restart. mu schützt nur den Zustand und wird nie
-	// gehalten, während auf das Ende des Kindprozesses gewartet wird (sonst Deadlock mit loop).
+	// op serialises Start, Stop and Restart. mu protects only the state and is never
+	// held while waiting for the child process to end (otherwise a deadlock with loop).
 	op      sync.Mutex
 	mu      sync.Mutex
 	argv    []string
@@ -29,7 +29,7 @@ type Supervisor struct {
 	out     lineBuf
 }
 
-// Start startet den Miner. env ergänzt die Umgebung (z. B. LD_LIBRARY_PATH).
+// Start starts the miner. env adds to the environment (e.g. LD_LIBRARY_PATH).
 func (s *Supervisor) Start(argv []string, env ...string) {
 	s.op.Lock()
 	defer s.op.Unlock()
@@ -54,7 +54,7 @@ func (s *Supervisor) loop(ctx context.Context, argv, env []string, done chan str
 		// keep the miner's own messages (pool connection, device scan, errors) for the diagnostics page
 		cmd.Stdout, cmd.Stderr = &s.out, &s.out
 		if err := cmd.Start(); err != nil {
-			log.Printf("miner: Start fehlgeschlagen: %v", err)
+			log.Printf("miner: start failed: %v", err)
 		} else {
 			s.mu.Lock()
 			s.started, s.running = time.Now(), true
@@ -63,7 +63,7 @@ func (s *Supervisor) loop(ctx context.Context, argv, env []string, done chan str
 			go func() { exited <- cmd.Wait() }()
 			select {
 			case err := <-exited:
-				log.Printf("miner: beendet: %v", err)
+				log.Printf("miner: exited: %v", err)
 			case <-ctx.Done():
 				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
 				select {
@@ -84,7 +84,7 @@ func (s *Supervisor) loop(ctx context.Context, argv, env []string, done chan str
 	}
 }
 
-// stop beendet den laufenden Miner und wartet auf das Ende der Schleife. Aufrufer halten s.op.
+// stop ends the running miner and waits for the loop to end. Callers hold s.op.
 func (s *Supervisor) stop() {
 	s.mu.Lock()
 	cancel, done := s.cancel, s.done
@@ -102,7 +102,7 @@ func (s *Supervisor) Stop() {
 	s.stop()
 }
 
-// Restart startet mit den zuletzt übergebenen Argumenten neu.
+// Restart restarts with the arguments passed last.
 func (s *Supervisor) Restart() {
 	s.mu.Lock()
 	argv, env := s.argv, s.env

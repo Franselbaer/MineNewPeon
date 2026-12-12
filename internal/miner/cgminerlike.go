@@ -13,7 +13,7 @@ import (
 	"github.com/Franselbaer/MineNewPeon/internal/config"
 )
 
-// cgminerLike deckt bfgminer, cgminer und sgminer ab: gleiche JSON-Konfiguration, gleiche API.
+// cgminerLike covers bfgminer, cgminer and sgminer: same JSON configuration, same API.
 type cgminerLike struct {
 	name    string
 	runDir  string
@@ -50,7 +50,7 @@ func (c *cgminerLike) Prepare(cfg config.Config) ([]string, error) {
 		"pools":         pools,
 		"api-listen":    true,
 		"api-port":      port,
-		"api-allow":     "R:" + host, // nur lokal, nur lesend: der Daemon fragt nur Status ab
+		"api-allow":     "R:" + host, // local only, read only: the daemon only queries the status
 		"api-network":   false,
 		"failover-only": false,
 		"log-interval":  "5",
@@ -69,7 +69,7 @@ func (c *cgminerLike) Prepare(cfg config.Config) ([]string, error) {
 	}
 	if !cfg.Miner.AllowCPU {
 		if a, ok := cpuArg(cfg.Miner.Args); ok {
-			return nil, fmt.Errorf("CPU-Mining ist nicht erlaubt (Argument %q): zu hohe Dauerlast für die Zielgeräte", a)
+			return nil, fmt.Errorf("CPU mining is not allowed (argument %q): constant load too high for the target devices", a)
 		}
 	}
 	argv := []string{cfg.Miner.Binary, "--text-only", "--config", path}
@@ -94,8 +94,8 @@ func hasScanArg(args []string) bool {
 	return false
 }
 
-// cpuArg meldet ein Argument, das CPU-Mining einschaltet oder einstellt (-S cpu:auto, --cpu-threads, ...).
-// Der Miner-Build enthält CPU-Mining immer; der Daemon sorgt dafür, dass es nie aktiviert wird.
+// cpuArg reports an argument that switches on or configures CPU mining (-S cpu:auto, --cpu-threads, ...).
+// The miner build always contains CPU mining; the daemon makes sure it is never enabled.
 func cpuArg(args []string) (string, bool) {
 	for _, a := range args {
 		if strings.Contains(strings.ToLower(a), "cpu") {

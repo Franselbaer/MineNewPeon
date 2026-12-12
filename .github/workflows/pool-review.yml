@@ -1,6 +1,6 @@
-name: Pool-Liste prüfen
+name: Review pool list
 
-# Einmal im Jahr (1. Dezember) legt die Pipeline ein Issue an, damit die Pool-Liste geprüft wird.
+# Once a year (1 December) the pipeline opens an issue so the pool list gets reviewed.
 on:
   schedule:
     - cron: '0 6 1 12 *'
@@ -14,19 +14,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Issue anlegen
+      - name: Create issue
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh issue create -R "$GITHUB_REPOSITORY" \
-            --title "Pool-Liste für kleine Miner prüfen ($(date +%Y))" \
+            --title "Review the pool list for small miners ($(date +%Y))" \
             --body-file - <<'BODY'
-          Jährliche Prüfung von `internal/poollist/pools.json` (Vorgehen: `docs/pool-liste.md`).
+          Yearly review of `internal/poollist/pools.json` (procedure: `docs/pool-liste.md`).
 
-          - [ ] Jeder Pool noch erreichbar, Ports und Mindestschwierigkeit stimmen
-          - [ ] Gebühren und Auszahlungsmodell stimmen
-          - [ ] Eingestellte oder unseriöse Pools entfernt
-          - [ ] Neue Pools für kleine Miner geprüft (Quellen angeben)
-          - [ ] Stratum-V2-Endpunkte ergänzt
-          - [ ] `geprueft_am` aktualisiert
+          - [ ] Every pool still reachable, ports and minimum difficulty are right
+          - [ ] Fees and payout model are right
+          - [ ] Discontinued or dubious pools removed
+          - [ ] New pools for small miners checked (give sources)
+          - [ ] Stratum V2 endpoints added
+          - [ ] `geprueft_am` updated
           BODY

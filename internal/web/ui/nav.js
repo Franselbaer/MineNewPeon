@@ -1,4 +1,4 @@
-// Gemeinsame Navigation für alle Seiten (eine Quelle, damit Menüpunkte nicht auseinanderlaufen).
+// Shared navigation for all pages (one source, so menu entries do not drift apart).
 (() => {
   const pages = [['/', 'Status'], ['pools.html', 'Pools'], ['miner.html', 'Miner'], ['settings.html', 'Settings'], ['https.html', 'HTTPS'], ['diag.html', 'Diagnostics']];
   const here = location.pathname.split('/').pop() || '/';

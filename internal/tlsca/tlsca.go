@@ -1,4 +1,4 @@
-// Package tlsca verwaltet das selbstsignierte Serverzertifikat der Weboberfläche.
+// Package tlsca manages the self-signed server certificate of the web interface.
 package tlsca
 
 import (
@@ -24,21 +24,21 @@ import (
 	"time"
 )
 
-// Das Zertifikat wird erneuert, wenn es in weniger als 30 Tagen abläuft.
+// The certificate is renewed when it expires in less than 30 days.
 const renewBefore = 30 * 24 * time.Hour
 
-// Ein Verbindungsaufbau mit unbekanntem Namen oder unbekannter Adresse löst höchstens alle 5 Minuten eine Neuprüfung aus.
+// A connection with an unknown name or address triggers a re-check at most every 5 minutes.
 const sniInterval = 5 * time.Minute
 
 const validity = 365 * 24 * time.Hour
 
-// Manager hält den Schlüssel und das aktuelle selbstsignierte Zertifikat.
+// Manager holds the key and the current self-signed certificate.
 type Manager struct {
-	// Dir enthält server.key, server.pem und server.fingerprint.
+	// Dir contains server.key, server.pem and server.fingerprint.
 	Dir string
-	// SANs liefert die gewünschten Namen und IP-Adressen (Standard: SystemNames).
+	// SANs returns the wanted names and IP addresses (default: SystemNames).
 	SANs func() ([]string, []net.IP)
-	// Now liefert die aktuelle Zeit (Standard: time.Now).
+	// Now returns the current time (default: time.Now).
 	Now func() time.Time
 
 	mu      sync.Mutex
@@ -48,7 +48,7 @@ type Manager struct {
 	lastSNI time.Time
 }
 
-// New legt einen Manager für das Verzeichnis dir an.
+// New creates a Manager for the directory dir.
 func New(dir string) *Manager {
 	return &Manager{Dir: dir, SANs: SystemNames, Now: time.Now}
 }
@@ -72,7 +72,7 @@ func (m *Manager) sans() ([]string, []net.IP) {
 	return dns, ips
 }
 
-// Init lädt Schlüssel und Zertifikat oder erzeugt sie und prüft die SAN-Liste (Prüfung beim Start).
+// Init loads key and certificate or creates them and checks the SAN list (check at start).
 func (m *Manager) Init() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -86,8 +86,8 @@ func (m *Manager) Init() error {
 	return m.ensureFingerprint()
 }
 
-// Refresh vergleicht die SAN-Liste und die Restlaufzeit mit dem Zertifikat und stellt bei Bedarf ein neues aus.
-// Es liefert true, wenn ein neues Zertifikat ausgestellt wurde.
+// Refresh compares the SAN list and the remaining lifetime with the certificate and issues a new one if needed.
+// It returns true when a new certificate was issued.
 func (m *Manager) Refresh() (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -108,7 +108,7 @@ func (m *Manager) refreshLocked() (bool, error) {
 	return true, nil
 }
 
-// Run prüft bei jedem Tick (im Betrieb täglich) die SAN-Liste und die Laufzeit, bis ctx endet.
+// Run checks the SAN list and the lifetime on every tick (daily in operation) until ctx ends.
 func (m *Manager) Run(ctx context.Context, tick <-chan time.Time) {
 	for {
 		select {
@@ -116,29 +116,29 @@ func (m *Manager) Run(ctx context.Context, tick <-chan time.Time) {
 			return
 		case <-tick:
 			if _, err := m.Refresh(); err != nil {
-				log.Printf("TLS: Prüfung des Zertifikats fehlgeschlagen: %v", err)
+				log.Printf("TLS: certificate check failed: %v", err)
 			}
 		}
 	}
 }
 
-// GetCertificate ist für tls.Config.GetCertificate gedacht. Verlangt der Verbindungsaufbau einen Namen oder
-// eine lokale Adresse, die nicht im Zertifikat steht, folgt (höchstens alle 5 Minuten) eine Neuprüfung.
+// GetCertificate is meant for tls.Config.GetCertificate. If the connection asks for a name or
+// a local address that is not in the certificate, a re-check follows (at most every 5 minutes).
 func (m *Manager) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	if m.missing(hello) && m.allowSNI() {
 		if _, err := m.Refresh(); err != nil {
-			log.Printf("TLS: Neuprüfung fehlgeschlagen: %v", err)
+			log.Printf("TLS: re-check failed: %v", err)
 		}
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.cert == nil {
-		return nil, errors.New("kein Zertifikat vorhanden")
+		return nil, errors.New("no certificate available")
 	}
 	return m.cert, nil
 }
 
-// missing meldet, ob der Name (SNI) oder die lokale Zieladresse im Zertifikat fehlt.
+// missing reports whether the name (SNI) or the local destination address is missing in the certificate.
 func (m *Manager) missing(hello *tls.ClientHelloInfo) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -162,7 +162,7 @@ func (m *Manager) missing(hello *tls.ClientHelloInfo) bool {
 	return false
 }
 
-// allowSNI erlaubt höchstens alle 5 Minuten eine durch Verbindungsaufbau ausgelöste Neuprüfung.
+// allowSNI allows a re-check triggered by a connection at most every 5 minutes.
 func (m *Manager) allowSNI() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -174,7 +174,7 @@ func (m *Manager) allowSNI() bool {
 	return true
 }
 
-// Info liefert den SHA-256-Fingerabdruck, das Ablaufdatum und die Namen und Adressen des Zertifikats.
+// Info returns the SHA-256 fingerprint, the expiry date and the names and addresses of the certificate.
 func (m *Manager) Info() (fp string, expires time.Time, names []string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -188,7 +188,7 @@ func (m *Manager) Info() (fp string, expires time.Time, names []string) {
 	return fingerprint(m.leaf.Raw), m.leaf.NotAfter, names
 }
 
-// fingerprint liefert den SHA-256-Fingerabdruck des DER-Zertifikats wie openssl ihn zeigt (Hex, Doppelpunkte).
+// fingerprint returns the SHA-256 fingerprint of the DER certificate as openssl shows it (hex, colons).
 func fingerprint(der []byte) string {
 	sum := sha256.Sum256(der)
 	parts := make([]string, len(sum))
@@ -198,7 +198,7 @@ func fingerprint(der []byte) string {
 	return strings.Join(parts, ":")
 }
 
-// sansMatch vergleicht die Namen und Adressen im Zertifikat mit den gewünschten.
+// sansMatch compares the names and addresses in the certificate with the wanted ones.
 func sansMatch(leaf *x509.Certificate, dns []string, ips []net.IP) bool {
 	a, b := slices.Clone(leaf.DNSNames), slices.Clone(dns)
 	slices.Sort(a)
@@ -215,7 +215,7 @@ func ipStrings(ips []net.IP) []string {
 	return out
 }
 
-// loadKey lädt den vorhandenen Schlüssel (fehlt er, entsteht beim Ausstellen ein neuer).
+// loadKey loads the existing key (if it is missing, a new one is created when issuing).
 func (m *Manager) loadKey() {
 	b, err := os.ReadFile(filepath.Join(m.Dir, "server.key"))
 	if err != nil {
@@ -230,7 +230,7 @@ func (m *Manager) loadKey() {
 	}
 }
 
-// loadServer lädt ein vorhandenes Zertifikat, sofern es zum Schlüssel passt.
+// loadServer loads an existing certificate if it matches the key.
 func (m *Manager) loadServer() {
 	if m.key == nil {
 		return
@@ -292,7 +292,7 @@ func (m *Manager) issueLocked(dns []string, ips []net.IP) error {
 	return writeFile(filepath.Join(m.Dir, "server.fingerprint"), []byte(fingerprint(der)+"\n"), 0o644)
 }
 
-// ensureFingerprint legt server.fingerprint an, falls die Datei fehlt.
+// ensureFingerprint creates server.fingerprint if the file is missing.
 func (m *Manager) ensureFingerprint() error {
 	p := filepath.Join(m.Dir, "server.fingerprint")
 	if _, err := os.Stat(p); err == nil || m.leaf == nil {
@@ -301,7 +301,7 @@ func (m *Manager) ensureFingerprint() error {
 	return writeFile(p, []byte(fingerprint(m.leaf.Raw)+"\n"), 0o644)
 }
 
-// writeFile schreibt die Datei und setzt die Rechte auch dann, wenn sie schon existierte.
+// writeFile writes the file and sets the permissions even if it already existed.
 func writeFile(path string, data []byte, mode os.FileMode) error {
 	if err := os.WriteFile(path, data, mode); err != nil {
 		return err

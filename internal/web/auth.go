@@ -14,7 +14,7 @@ import (
 
 const iterations = 200000
 
-// HashPassword liefert "pbkdf2-sha256$iter$salt$hash".
+// HashPassword returns "pbkdf2-sha256$iter$salt$hash".
 func HashPassword(pw string) (string, error) {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
@@ -50,10 +50,10 @@ func checkPassword(stored, pw string) bool {
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 
-// authCache merkt sich bereits geprüfte Anmeldungen. PBKDF2 mit 200000 Runden kostet auf einem Pi 1 mehrere
-// Sekunden; ohne Zwischenspeicher würde jede Anfrage (Seite, Skript, Bild, Statusabfrage) so lange dauern.
-// Der Schlüssel ist ein SHA-256 über gespeicherten Hash und eingegebenes Passwort: ändert sich das Passwort,
-// passt kein alter Eintrag mehr. Nur im Speicher, höchstens 16 Einträge.
+// authCache remembers sign-ins that were already checked. PBKDF2 with 200000 rounds takes several
+// seconds on a Pi 1; without a cache every request (page, script, image, status query) would take that long.
+// The key is a SHA-256 over the stored hash and the entered password: when the password changes,
+// no old entry matches any more. Memory only, at most 16 entries.
 type authCache struct {
 	mu sync.Mutex
 	ok map[[32]byte]struct{}

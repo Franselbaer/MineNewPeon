@@ -1,4 +1,4 @@
-// Package config liest und schreibt die Konfiguration von MineNewPeon.
+// Package config reads and writes the configuration of MineNewPeon.
 package config
 
 import (
@@ -17,20 +17,20 @@ type Pool struct {
 }
 
 type Miner struct {
-	// Backend: "bfgminer" (Standard), "cgminer", "sgminer" oder ein weiterer Adapter.
+	// Backend: "bfgminer" (default), "cgminer", "sgminer" or another adapter.
 	Backend string `json:"backend"`
 	Binary  string `json:"binary"`
 	APIAddr string `json:"api_addr"`
-	// Args werden unverändert an den Miner übergeben (z. B. Geräteauswahl).
+	// Args are passed to the miner unchanged (e.g. device selection).
 	Args []string `json:"args"`
-	// AllowCPU erlaubt CPU-Mining-Argumente. Nur für Tests: Geräte wie der Raspberry Pi halten die Dauerlast nicht aus.
+	// AllowCPU allows CPU mining arguments. For tests only: devices like the Raspberry Pi cannot take the constant load.
 	AllowCPU bool `json:"allow_cpu_mining"`
 }
 
 type Config struct {
 	Listen   string `json:"listen"`
 	StateDir string `json:"state_dir"`
-	// ReleasesRepo ist der Fork, aus dem Miner-Versionen geladen werden.
+	// ReleasesRepo is the fork miner versions are downloaded from.
 	ReleasesRepo    string  `json:"releases_repo"`
 	Miner           Miner   `json:"miner"`
 	Pools           []Pool  `json:"pools"`
@@ -39,24 +39,24 @@ type Config struct {
 	Language        string  `json:"language"`
 	ExpectedDevices int     `json:"expected_devices"`
 	ExpectedMHs     float64 `json:"expected_mhs"`
-	// PowerActions erlaubt Reboot und Shutdown über die Oberfläche.
+	// PowerActions allows reboot and shutdown through the interface.
 	PowerActions bool `json:"power_actions"`
-	// PasswordFile: Datei mit einem Anfangspasswort, die beim ersten Start gelesen und gelöscht wird.
+	// PasswordFile: file with an initial password that is read and deleted on the first start.
 	PasswordFile string `json:"password_file"`
-	// DefaultPassword erlaubt beim ersten Start das feste Standardpasswort, wenn keine Passwortdatei vorliegt.
-	// Aus: stattdessen zufälliges Passwort in initial-password.
+	// DefaultPassword allows the fixed default password on the first start when there is no password file.
+	// Off: a random password in initial-password instead.
 	DefaultPassword bool `json:"default_password"`
-	// PasswordDefault ist wahr, solange das Standardpasswort gilt. Dann sperrt der Server alles außer der Passwortänderung.
+	// PasswordDefault is true as long as the default password applies. Then the server blocks everything except the password change.
 	PasswordDefault bool `json:"password_default"`
-	// ListenTLS ist die Adresse des HTTPS-Listeners (Standard ":443").
+	// ListenTLS is the address of the HTTPS listener (default ":443").
 	ListenTLS string `json:"listen_tls"`
-	// HTTPRedirect leitet HTTP auf "listen" per 308 auf HTTPS um (Standard true).
+	// HTTPRedirect redirects HTTP on "listen" to HTTPS with 308 (default true).
 	HTTPRedirect bool `json:"http_redirect"`
-	// TLSEnabled schaltet HTTPS ein (Standard true). Aus: nur HTTP, kein Redirect.
+	// TLSEnabled switches HTTPS on (default true). Off: HTTP only, no redirect.
 	TLSEnabled bool `json:"tls_enabled"`
 }
 
-// Store schützt die Konfiguration bei gleichzeitigem Zugriff und speichert sie atomar.
+// Store protects the configuration against concurrent access and saves it atomically.
 type Store struct {
 	mu   sync.Mutex
 	path string
@@ -102,7 +102,7 @@ func (s *Store) Get() Config {
 	return c
 }
 
-// Update ändert die Konfiguration unter Sperre und speichert sie.
+// Update changes the configuration under a lock and saves it.
 func (s *Store) Update(fn func(*Config)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
