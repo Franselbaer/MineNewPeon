@@ -48,6 +48,7 @@ done
 
 # 3. Overlay zusammenstellen
 cp -a "$HERE/overlay/." "$W/ov/"
+date +%s > "$W/ov/etc/minenewpeon/build-epoch"   # init script: a clock before this is not set yet (see start_pre)
 install -D -m 755 "$DAEMON" "$W/ov/usr/local/bin/minenewpeon"
 d="$W/ov/opt/minenewpeon/miners/bfgminer/$BFGVER"; mkdir -p "$d"
 tar -xzf "$BFGPKG" -C "$d" --strip-components=2 opt/bfgminer/bin opt/bfgminer/lib
