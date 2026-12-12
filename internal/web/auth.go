@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 const iterations = 200000
@@ -47,4 +48,33 @@ func checkPassword(stored, pw string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare(got, want) == 1
+}
+
+// authCache merkt sich bereits geprüfte Anmeldungen. PBKDF2 mit 200000 Runden kostet auf einem Pi 1 mehrere
+// Sekunden; ohne Zwischenspeicher würde jede Anfrage (Seite, Skript, Bild, Statusabfrage) so lange dauern.
+// Der Schlüssel ist ein SHA-256 über gespeicherten Hash und eingegebenes Passwort: ändert sich das Passwort,
+// passt kein alter Eintrag mehr. Nur im Speicher, höchstens 16 Einträge.
+type authCache struct {
+	mu sync.Mutex
+	ok map[[32]byte]struct{}
+}
+
+func (c *authCache) check(stored, pw string) bool {
+	key := sha256.Sum256([]byte(stored + "\x00" + pw))
+	c.mu.Lock()
+	_, hit := c.ok[key]
+	c.mu.Unlock()
+	if hit {
+		return true
+	}
+	if !checkPassword(stored, pw) {
+		return false
+	}
+	c.mu.Lock()
+	if c.ok == nil || len(c.ok) >= 16 {
+		c.ok = map[[32]byte]struct{}{}
+	}
+	c.ok[key] = struct{}{}
+	c.mu.Unlock()
+	return true
 }
