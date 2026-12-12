@@ -273,9 +273,9 @@ func (m *Manager) Check(ctx context.Context) (Info, error) {
 }
 
 // Install downloads a version, checks it, replaces the boot configuration and restarts the device.
-// want is the version to install; empty means the newest one (only if it is newer than the installed one).
+// wantTag is the version to install; empty means the newest one (only if it is newer than the installed one).
 // A named version must be among the last offered releases and may be older (going back).
-func (m *Manager) Install(ctx context.Context, want string) (err error) {
+func (m *Manager) Install(ctx context.Context, wantTag string) (err error) {
 	if !m.mu.TryLock() {
 		return errors.New("ein Update läuft bereits")
 	}
@@ -296,22 +296,22 @@ func (m *Manager) Install(ctx context.Context, want string) (err error) {
 	}
 	var r *Release
 	switch {
-	case want == "":
+	case wantTag == "":
 		if len(rels) > 0 && Newer(rels[0].Tag, m.Current) {
 			r = &rels[0]
 		} else {
 			return errors.New("keine neuere Version vorhanden")
 		}
-	case want == m.Current:
+	case wantTag == m.Current:
 		return errors.New("diese Version läuft bereits")
 	default:
 		for i := range rels {
-			if i < keepVersions && rels[i].Tag == want {
+			if i < keepVersions && rels[i].Tag == wantTag {
 				r = &rels[i]
 			}
 		}
 		if r == nil {
-			return fmt.Errorf("Version %s steht nicht zur Auswahl", want)
+			return fmt.Errorf("Version %s steht nicht zur Auswahl", wantTag)
 		}
 	}
 	tag = r.Tag
