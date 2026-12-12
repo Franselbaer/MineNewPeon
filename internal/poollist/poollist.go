@@ -22,6 +22,7 @@ type Pool struct {
 	ID                string     `json:"id"`
 	Name              string     `json:"name"`
 	Website           string     `json:"website"`
+	Typ               string     `json:"typ"` // "solo" oder "shared"
 	StratumV1         []Endpoint `json:"stratum_v1"`
 	StratumV2         *Endpoint  `json:"stratum_v2"`
 	MinDifficulty     string     `json:"min_difficulty"`
@@ -80,6 +81,9 @@ func Validate(l List) error {
 			return fmt.Errorf("Pool %q: ID/Name fehlt oder doppelt", p.ID)
 		}
 		seen[p.ID] = true
+		if p.Typ != "solo" && p.Typ != "shared" {
+			return fmt.Errorf("Pool %s: typ muss solo oder shared sein, ist %q", p.ID, p.Typ)
+		}
 		if len(p.StratumV1) == 0 && p.StratumV2 == nil {
 			return fmt.Errorf("Pool %s: kein Endpunkt", p.ID)
 		}

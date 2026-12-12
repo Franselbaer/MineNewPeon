@@ -5,6 +5,8 @@ Pool-Platz ein, Benutzername (eigene Bitcoin-Adresse) und Speichern bleiben bewu
 
 ## Regeln
 
+- Jeder Eintrag hat `typ`: `solo` (Lotterie, Blockerlös nur beim eigenen Blockfund) oder `shared` (Anteilsauszahlung, z. B. PPLNS/FPPS).
+  Die Oberfläche zeigt das als Plakette und erklärt den Unterschied. Bietet ein Betreiber beides, gibt es zwei Einträge.
 - Nur Pools aufnehmen, die belegbar für kleine Miner taugen (niedrige Mindestschwierigkeit, Solo/Lotterie oder
   Schwierigkeitsanfrage). Jeder Eintrag braucht mindestens eine Quelle (URL).
 - Keine Wallet-Adressen, keine Zugangsdaten in der Liste.

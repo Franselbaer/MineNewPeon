@@ -16,11 +16,13 @@ func TestEmbeddedListValid(t *testing.T) {
 }
 
 func TestValidateRejects(t *testing.T) {
-	good := List{GeprueftAm: "2026-12-12", Pools: []Pool{{ID: "a", Name: "A", StratumV1: []Endpoint{{URL: "stratum+tcp://h:3333"}}, Quellen: []string{"https://x"}}}}
+	good := List{GeprueftAm: "2026-12-12", Pools: []Pool{{ID: "a", Name: "A", Typ: "solo", StratumV1: []Endpoint{{URL: "stratum+tcp://h:3333"}}, Quellen: []string{"https://x"}}}}
 	if err := Validate(good); err != nil {
 		t.Fatal(err)
 	}
 	cases := map[string]func(l *List){
+		"typ fehlt":         func(l *List) { l.Pools[0].Typ = "" },
+		"typ unbekannt":     func(l *List) { l.Pools[0].Typ = "pplns" },
 		"ohne Quelle":       func(l *List) { l.Pools[0].Quellen = nil },
 		"doppelte ID":       func(l *List) { l.Pools = append(l.Pools, l.Pools[0]) },
 		"V1 mit Schema v2":  func(l *List) { l.Pools[0].StratumV1[0].URL = "stratum2+tcp://h:1" },

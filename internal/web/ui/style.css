@@ -10,3 +10,4 @@ input,select{padding:6px;width:100%;box-sizing:border-box}
 .row{display:grid;grid-template-columns:2fr 2fr 1fr;gap:8px;margin-bottom:8px}
 .alert{background:#fdd;border:1px solid #d99;padding:8px;margin:8px 0}
 .warn{background:#fff3cd;border:1px solid #e6d28b;padding:8px;margin:8px 0}
+.badge{display:inline-block;padding:1px 6px;border-radius:3px;font-size:11px;font-weight:bold;color:#fff}.badge.solo{background:#8e44ad}.badge.shared{background:#2e7d32}
