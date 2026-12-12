@@ -234,3 +234,63 @@ func TestRejectsUnsignedWhenEnforced(t *testing.T) {
 		t.Fatalf("ohne Schlüssel erlaubt: %v", err)
 	}
 }
+
+func stage(t *testing.T, f *fixture, data []byte) string {
+	t.Helper()
+	p, err := f.m.StageUpload(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestUploadUnsignedWithoutKeys(t *testing.T) {
+	pkg := apkovl(t, goodFiles...)
+	f := newFixture(t, "v0.2.0", "dev", nil, "")
+	f.m.Keys, f.m.RequireSig = nil, false
+	if err := f.m.InstallStaged(stage(t, f, pkg), "x.apkovl.tar.gz", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, filepath.Join(f.boot, apkovlName)) != string(pkg) || f.restarts != 1 {
+		t.Fatal("uploaded file was not installed")
+	}
+}
+
+func TestUploadRequiresSignatureWhenEnforced(t *testing.T) {
+	pkg := apkovl(t, goodFiles...)
+	f := newFixture(t, "v0.2.0", "v0.1.6", nil, "")
+	name := "minenewpeon-v0.2.0-alpine-armv6.apkovl.tar.gz"
+	p := stage(t, f, pkg)
+	if err := f.m.InstallStaged(p, name, nil, nil); err == nil || f.restarts != 0 {
+		t.Fatal("upload without signature must be rejected")
+	}
+	s := sha256.Sum256(pkg)
+	sums := []byte(hex.EncodeToString(s[:]) + "  " + name + "\n")
+	if err := f.m.InstallStaged(stage(t, f, pkg), name, sums, f.sig(sums)); err != nil {
+		t.Fatalf("valid signed upload: %v", err)
+	}
+	if f.restarts != 1 {
+		t.Fatal("restart expected")
+	}
+	// a signed list for a different file must not accept this one
+	f2 := newFixture(t, "v0.2.0", "v0.1.6", nil, "")
+	other := sha256.Sum256([]byte("other"))
+	bad := []byte(hex.EncodeToString(other[:]) + "  " + name + "\n")
+	if err := f2.m.InstallStaged(stage(t, f2, pkg), name, bad, f2.sig(bad)); err == nil || f2.restarts != 0 {
+		t.Fatal("checksum mismatch must be rejected")
+	}
+	if read(t, filepath.Join(f2.boot, apkovlName)) != "alt" {
+		t.Fatal("boot partition must stay untouched")
+	}
+}
+
+func TestUploadRejectsBadArchive(t *testing.T) {
+	f := newFixture(t, "v0.2.0", "dev", nil, "")
+	f.m.Keys, f.m.RequireSig = nil, false
+	if err := f.m.InstallStaged(stage(t, f, []byte("not a gzip")), "x", nil, nil); err == nil || f.restarts != 0 {
+		t.Fatal("invalid archive must be rejected")
+	}
+	if read(t, filepath.Join(f.boot, apkovlName)) != "alt" {
+		t.Fatal("boot partition must stay untouched")
+	}
+}

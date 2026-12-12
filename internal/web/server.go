@@ -5,6 +5,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -84,6 +85,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/diag", s.diag)
 	mux.HandleFunc("GET /api/update", s.updateInfo)
 	mux.HandleFunc("POST /api/update/install", s.updateInstall)
+	mux.HandleFunc("POST /api/update/upload", s.updateUpload)
 	mux.Handle("GET /", cacheStatic(http.FileServerFS(mustSub())))
 	return s.guard(mux)
 }
@@ -466,6 +468,7 @@ func (s *Server) minerAction(w http.ResponseWriter, r *http.Request, run func(ct
 		return
 	}
 	// Der Vorgang dauert (Download, Neustart) und läuft unabhängig von der Anfrage weiter.
+	s.Update.MarkStarted()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 		defer cancel()
@@ -525,6 +528,65 @@ func (s *Server) updateInstall(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 		defer cancel()
 		if err := s.Update.Install(ctx); err != nil {
+			log.Printf("update: %v", err)
+		}
+	}()
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusAccepted)
+	_, _ = w.Write([]byte(`{"state":"started"}`))
+}
+
+// updateUpload accepts an update file from the browser (multipart: optional "sums" and "sig", then "file"),
+// stores it on the data partition and installs it in the background. Progress is shown by GET /api/update.
+func (s *Server) updateUpload(w http.ResponseWriter, r *http.Request) {
+	if s.Update == nil {
+		http.Error(w, "update is not active", http.StatusNotFound)
+		return
+	}
+	if s.Update.Busy() {
+		http.Error(w, "an update is already running", http.StatusConflict)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, update.MaxUpload+(1<<20))
+	mr, err := r.MultipartReader()
+	if err != nil {
+		http.Error(w, "expected a multipart upload", http.StatusBadRequest)
+		return
+	}
+	var sums, sig []byte
+	var staged, name string
+	for {
+		p, err := mr.NextPart()
+		if err != nil {
+			break
+		}
+		switch p.FormName() {
+		case "sums", "sig":
+			b, _ := io.ReadAll(io.LimitReader(p, 8192))
+			if p.FormName() == "sums" {
+				sums = b
+			} else {
+				sig = b
+			}
+		case "file":
+			if staged != "" {
+				os.Remove(staged)
+			}
+			name = p.FileName()
+			staged, err = s.Update.StageUpload(p)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+		}
+	}
+	if staged == "" {
+		http.Error(w, "no file in the upload", http.StatusBadRequest)
+		return
+	}
+	s.Update.MarkStarted()
+	go func() {
+		if err := s.Update.InstallStaged(staged, name, sums, sig); err != nil {
 			log.Printf("update: %v", err)
 		}
 	}()

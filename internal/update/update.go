@@ -111,6 +111,10 @@ func (m *Manager) set(state, tag, msg string) {
 	m.st = Status{State: state, Tag: tag, Message: msg}
 }
 
+// MarkStarted resets the status before a background update starts, so that the interface
+// does not show the error of an earlier attempt while the new one begins.
+func (m *Manager) MarkStarted() { m.set("loading", "", "Starting") }
+
 // Busy sagt, ob gerade ein Update läuft.
 func (m *Manager) Busy() bool {
 	if !m.mu.TryLock() {
@@ -160,14 +164,22 @@ func (m *Manager) sumsName() string { return "SHA256SUMS-alpine-" + m.Arch }
 
 // supported prüft, ob dieses System aktualisiert werden kann.
 func (m *Manager) supported() (bool, string) {
+	if ok, why := m.bootReady(); !ok {
+		return false, why
+	}
+	if _, ok := parseTag(m.Current); !ok {
+		return false, "Entwicklungsstand ohne Versionsnummer"
+	}
+	return true, ""
+}
+
+// bootReady prüft, ob die Boot-Partition des Alpine-Images vorhanden ist (Voraussetzung für Update und Upload).
+func (m *Manager) bootReady() (bool, string) {
 	if m.Arch == "" || m.BootDir == "" || m.Remount == nil || m.Restart == nil {
 		return false, "Update ist hier nicht eingerichtet"
 	}
 	if _, err := os.Stat(filepath.Join(m.BootDir, apkovlName)); err != nil {
 		return false, "Dieses System startet nicht von einem MineNewPeon-Image (Boot-Partition ohne " + apkovlName + ")"
-	}
-	if _, ok := parseTag(m.Current); !ok {
-		return false, "Entwicklungsstand ohne Versionsnummer"
 	}
 	return true, ""
 }
