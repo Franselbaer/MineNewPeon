@@ -1,17 +1,34 @@
 const $ = s => document.querySelector(s);
 const info = t => `<i class="info" tabindex="0" title="${String(t).replace(/"/g, '&quot;')}">i</i>`;
 let n = 4;
+const attr = v => String(v || '').replace(/"/g, '&quot;');
+// One row per pool. The order of the rows is the priority: the first active pool that works is used, the others are fallbacks.
+const rowHTML = p => `<div class="row">
+    <div class="ctl"><label class="act"><input type="checkbox" data-f="on" ${p.url && p.enabled !== false ? 'checked' : ''}> Active ${info("Switch a pool off to keep its entry without using it. The miner only uses active pools.")}</label>
+    <button type="button" data-m="up" title="Higher priority">&#9650;</button><button type="button" data-m="down" title="Lower priority">&#9660;</button></div>
+    <label>URL ${info("Stratum address of the pool, e.g. stratum+tcp://host:3333. Use stratum+tls:// if the pool offers TLS.")}<input data-f="url" value="${attr(p.url)}" placeholder="stratum+tcp://host:3333"></label>
+    <label>Username ${info("Usually your Bitcoin address, optionally with .workername. Some pools need an account name instead.")}<input data-f="user" value="${attr(p.user)}"></label>
+    <label>Password (optional) ${info("Most pools ignore it, use x. Some read options from it, check the pool documentation.")}<input data-f="pass" type="password" placeholder="${p.url ? 'unchanged' : ''}"></label></div>`;
 (async () => {
   const c = await (await fetch('/api/config')).json();
   const pools = c.pools || [];
-  $('#rows').innerHTML = Array.from({ length: n }, (_, i) => { const p = pools[i] || {}; return `<div class="row">
-    <label>URL ${info("Stratum address of the pool, e.g. stratum+tcp://host:3333. Use stratum+tls:// if the pool offers TLS.")}<input name="url${i}" value="${(p.url||'').replace(/"/g,'&quot;')}" placeholder="stratum+tcp://host:3333"></label>
-    <label>Username ${info("Usually your Bitcoin address, optionally with .workername. Some pools need an account name instead.")}<input name="user${i}" value="${(p.user||'').replace(/"/g,'&quot;')}"></label>
-    <label>Password (optional) ${info("Most pools ignore it, use x. Some read options from it, check the pool documentation.")}<input name="pass${i}" type="password" placeholder="${p.url ? 'unchanged' : ''}"></label></div>`; }).join('');
+  $('#rows').innerHTML = Array.from({ length: n }, (_, i) => rowHTML(pools[i] || {})).join('');
 })();
+// Move a row up or down (swaps neighbours in the page; the order is read from the page on save).
+$('#rows').onclick = e => {
+  const b = e.target.closest('button[data-m]'); if (!b) return;
+  const row = b.closest('.row');
+  if (b.dataset.m === 'up' && row.previousElementSibling) row.parentNode.insertBefore(row, row.previousElementSibling);
+  if (b.dataset.m === 'down' && row.nextElementSibling) row.parentNode.insertBefore(row.nextElementSibling, row);
+  $('#msg').textContent = 'Order changed, press Submit to save.';
+};
 $('#f').onsubmit = async e => {
-  e.preventDefault(); const f = new FormData(e.target);
-  const body = Array.from({ length: n }, (_, i) => ({ url: f.get('url' + i), user: f.get('user' + i), pass: f.get('pass' + i), enabled: !!f.get('url' + i).trim() }));
+  e.preventDefault();
+  const body = Array.from(document.querySelectorAll('#rows .row')).map(r => {
+    const g = k => r.querySelector(`[data-f="${k}"]`);
+    const url = g('url').value;
+    return { url, user: g('user').value, pass: g('pass').value, enabled: !!url.trim() && g('on').checked };
+  });
   const r = await fetch('/api/pools', { method: 'POST', body: JSON.stringify(body) });
   $('#msg').textContent = r.ok ? 'Saved, miner restarting' : await r.text();
 };
@@ -28,7 +45,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
     ${(p.stratum_v1 || []).map((e, j) => `<button type="button" data-p="${i}" data-e="${j}" title="${esc(e.hinweis)}">Use ${esc(e.url)}</button>`).join(' ')}</div>`).join('');
   document.querySelectorAll('#suggest button').forEach(b => b.onclick = () => {
     const url = l.pools[b.dataset.p].stratum_v1[b.dataset.e].url;
-    for (let i = 0; i < n; i++) { const f = $('#f').elements['url' + i]; if (!f.value.trim()) { f.value = url; $('#f').elements['user' + i].focus(); return; } }
+    for (const r of document.querySelectorAll('#rows .row')) {
+      const f = r.querySelector('[data-f="url"]');
+      if (!f.value.trim()) { f.value = url; r.querySelector('[data-f="on"]').checked = true; r.querySelector('[data-f="user"]').focus(); return; }
+    }
     $('#msg').textContent = 'All four pool slots are in use, clear one first.';
   });
 })();

@@ -245,9 +245,15 @@ func (s *Server) setPools(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "ungültige Pool-URL: "+in[i].URL, http.StatusBadRequest)
 			return
 		}
-		// leeres Passwortfeld = bisheriges Passwort behalten
-		if in[i].Pass == "" && i < len(old) && old[i].URL == in[i].URL {
-			in[i].Pass = old[i].Pass
+		// An empty password field keeps the stored password. The pool is found by URL and user, not by position,
+		// because the user can change the order.
+		if in[i].Pass == "" {
+			for _, o := range old {
+				if o.URL == in[i].URL && o.User == in[i].User {
+					in[i].Pass = o.Pass
+					break
+				}
+			}
 		}
 	}
 	if err := s.Cfg.Update(func(c *config.Config) { c.Pools = in }); err != nil {
