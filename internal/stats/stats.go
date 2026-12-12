@@ -59,7 +59,16 @@ func (s *Store) Add(now time.Time, mhs float64) {
 		if r.Last == 0 {
 			r.Last = idx
 		}
-		for r.Last < idx { // Slot abschließen, Lücken bleiben leer
+		if idx-r.Last >= int64(t.Slots) {
+			// The clock jumped far ahead (the Pi has no battery clock and starts on an old date until NTP
+			// has synced). Everything stored would fall out of the window anyway: reset in one step
+			// instead of closing every slot one by one (over a million of them).
+			for i := range r.Vals {
+				r.Vals[i] = -1
+			}
+			r.Sum, r.N, r.Last = 0, 0, idx
+		}
+		for r.Last < idx { // close the slot, gaps stay empty
 			r.flush(t.Slots)
 		}
 		r.Sum += mhs

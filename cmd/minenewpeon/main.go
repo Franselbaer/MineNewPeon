@@ -222,6 +222,10 @@ func main() {
 	rt.sup.Stop()
 }
 
+// clockFloor is a date before which the clock cannot be right (the date of this code). A Pi without a battery clock
+// starts on an old date until NTP has synced; samples taken then would land in the wrong place in the graphs.
+var clockFloor = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+
 func sample(ctx context.Context, rt *runtime, st *stats.Store, file string) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
@@ -231,6 +235,9 @@ func sample(ctx context.Context, rt *runtime, st *stats.Store, file string) {
 		case <-ctx.Done():
 			return
 		case now := <-tick.C:
+			if now.Before(clockFloor) {
+				continue // the clock has not been set yet (no battery clock, NTP still pending): do not record
+			}
 			c, cancel := context.WithTimeout(ctx, 5*time.Second)
 			if sum, err := rt.Backend().Summary(c); err == nil {
 				st.Add(now, sum.MHS)

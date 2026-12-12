@@ -49,3 +49,25 @@ func TestSVG(t *testing.T) {
 		t.Fatal("NaN in leerem Graphen")
 	}
 }
+
+func TestClockJumpIsCheap(t *testing.T) {
+	s := New()
+	start := time.Now()
+	// the clock starts on an old date, then NTP sets it 2.7 years ahead
+	s.Add(time.Date(2024, 4, 8, 6, 8, 0, 0, time.UTC), 100)
+	s.Add(time.Date(2026, 12, 12, 20, 0, 0, 0, time.UTC), 200)
+	if d := time.Since(start); d > 200*time.Millisecond {
+		t.Fatalf("clock jump took %v", d)
+	}
+	for _, tier := range Tiers {
+		v := s.Series(tier.Name)
+		if len(v) != tier.Slots || v[len(v)-1] != 200 {
+			t.Fatalf("%s: last value %v", tier.Name, v[len(v)-1])
+		}
+		for _, x := range v[:len(v)-1] {
+			if x != -1 {
+				t.Fatalf("%s: old data must be gone, found %v", tier.Name, x)
+			}
+		}
+	}
+}
