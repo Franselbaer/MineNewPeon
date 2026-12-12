@@ -49,7 +49,7 @@ type Backend interface {
 
 Das Image enthält nur den Daemon. Unter "Miner" wählt man einen Eintrag aus dem Katalog
 (`internal/miner/catalog.go`); der Daemon lädt das Paket für die eigene Architektur, prüft die
-SHA-256-Summe, entpackt es nach `/opt/minenewpeon/miners/<id>/` und stellt das Backend um.
+SHA-256-Summe, entpackt es nach `/var/lib/minenewpeon/miners/<id>/<version>/` (Datenpartition) und stellt das Backend um.
 Die Pakete baut die Pipeline aus dem Quellcode (BFGMiner 5.5.0, bei Bedarf XMRig) und
 veröffentlicht sie samt `catalog.json` mit Prüfsummen als Release-Dateien.
 XMRig (GPL-3.0, CPU-Miner, eingebaute Spendengebühr) ist optional.
@@ -63,12 +63,12 @@ oder Adapter dazu, ohne den Rest zu ändern.
 
 #### Miner-Versionen direkt aus dem Fork laden
 
-- Das Image enthält BFGMiner in der Version, die beim Image-Bau aktuell war (`/opt/minenewpeon/miners/bfgminer/<version>/`, Symlink `current`).
+- Das Image enthält BFGMiner in der Version, die beim Image-Bau aktuell war (schreibgeschützt in der Wurzel unter `/opt/minenewpeon/miners/bfgminer/<version>/`).
 - Unter "Miner" fragt die Weboberfläche die Releases von `Franselbaer/bfgminer` ab (GitHub-API), zeigt Versionen mit
   Datum und Änderungsnotizen und markiert die installierte.
 - "Installieren" lädt das Paket `bfgminer-<version>-linux-<arch>.tar.gz` für die eigene Architektur
   (amd64, arm64, armhf) samt `SHA256SUMS`, prüft die Summe, entpackt in ein neues Versionsverzeichnis,
-  schaltet `current` um und startet den Miner neu. Schlägt der Start fehl (API nach 60 s nicht erreichbar),
+  schaltet den Symlink `current` auf der Datenpartition um und startet den Miner neu. Schlägt der Start fehl (API nach 60 s nicht erreichbar),
   schaltet der Daemon automatisch auf die vorherige Version zurück.
 - Prüfsummen aus demselben Release schützen vor beschädigten Downloads, nicht vor einem manipulierten Release.
   Dafür kommt später eine Signatur (Schlüssel im Image fest hinterlegt), bis dahin ist der Fork-Besitzer die Vertrauensbasis.
@@ -170,3 +170,19 @@ Eigene lokale CA genügt, kein Let's Encrypt.
   Die CA bleibt gleich, einmal importieren genügt.
 - HTTP-only bleibt als bewusster Schalter für Testumgebungen.
 - Das Passwort der Oberfläche (Basic Auth) setzt HTTPS voraus, sonst läuft es im Klartext durchs Netz.
+
+## SD-Karte schonen (Image)
+
+Ziel (Martin, 12.12.2026): keine Karte darf durch unser System nach einem Jahr kaputt sein. Wie lange eine bestimmte
+Karte hält, muss nicht bekannt sein. Verzögerte Schreibvorgänge im Minutenbereich sind in Ordnung.
+
+- **Wurzel schreibgeschützt** (`ro`), `/etc` und `/var` als tmpfs-Overlay. Ein Stromausfall kann das System nicht beschädigen.
+- **Kleine Datenpartition** (ext4, `noatime,commit=600`) für `/var/lib/minenewpeon`: Konfiguration, Statistik, Zertifikate,
+  nachinstallierte Miner-Versionen. Sie wird beim ersten Start auf die Kartengröße erweitert.
+- **Logs im RAM**: `journald` mit `Storage=volatile` und kleiner Obergrenze, `/tmp` und `/var/tmp` als tmpfs, kein Swap
+  (bei Bedarf `zram`). Schreibintensive Systemdienste (apt-Timer, Man-Indexer) aus.
+- **Daemon**: Statistik im RAM, Sicherung alle 10 bis 30 Minuten (einstellbar) und beim sauberen Beenden.
+  Konfiguration nur bei Änderung, dann sofort mit `fsync`. Zertifikate nur bei Neuausstellung.
+- **Systemupdates** kommen über neue Images, nicht über `apt` auf dem Gerät. Miner-Updates gehen auf die Datenpartition.
+- **Richtwert**: unter 500 MB Schreibmenge pro Tag auf der Karte. Gemessen wird die Menge mit `/proc/diskstats` nach
+  einer Stunde Laufzeit und das Ergebnis in der Doku festgehalten.
