@@ -1,0 +1,6 @@
+# USB-Seriell-Treiber für Miner-Sticks (Block Erupter, Antminer U1-U3, FTDI, CH340, Prolific)
+cp210x
+ftdi_sio
+ch341
+pl2303
+cdc_acm

@@ -1,8 +1,13 @@
 # Installation
 
-Stand: v0.1.4, Vorabversion. Das Image (Alpine Linux) startet in der Pipeline im Emulator (QEMU) und besteht dort die Funktionstests,
+Stand: v0.1.5, Vorabversion. Das Image (Alpine Linux) startet in der Pipeline im Emulator (QEMU) und besteht dort die Funktionstests,
 ist aber noch nicht auf echter Hardware geprüft. Erstes Ziel ist der Raspberry Pi 1.
 Rückmeldungen und Fehler bitte als Issue im Repository melden.
+
+> **Der Raspberry Pi 1 wird unterstützt, braucht aber Geduld.** Er hat nur einen Prozessor mit 700 MHz und 256 bis 512 MB
+> Arbeitsspeicher. Der Start dauert mehrere Minuten (vor allem das Laden der Treiber), die erste Anmeldung nach dem Start
+> einige Sekunden, und die Oberfläche reagiert langsamer als auf einem PC. Das ist normal: kurz warten, nicht mehrfach
+> klicken, nicht den Strom ziehen. Für das reine Mining ist er ausreichend, die Hashrate kommt aus den USB-Minern.
 
 ## Was man braucht
 
@@ -110,8 +115,11 @@ Besser ist es, die Passwortdatei zu nutzen, dann gilt das Standardpasswort nie.
    Als Benutzername meist die eigene Bitcoin-Adresse, oft mit Zusatz `.name` für den Miner; das Passwort ist meist `x`.
 2. **Miner:** Seite "Miner". Das Image bringt BFGMiner 5.5.4 mit. Neuere Versionen lassen sich dort nachladen
    und umschalten; schlägt der Start fehl, schaltet der Daemon nach 60 Sekunden zur vorherigen Version zurück.
-3. **Settings:** Zeitzone, Sprache, erwartete Geräte und Hashrate für Warnungen, **Passwort ändern**.
-4. **Status:** Graphen (Stunde bis Jahr), Temperatur, Last, erkannte Geräte, Pools, Neustart von Miner oder Gerät.
+3. **Settings:** Bei der Ersteinrichtung eine einzige Seite: Passwort (Pflicht) und Zeitzone (Standard `Europe/Berlin`), ein Klick auf
+   "Save and sign in". Später getrennt: Zeitzone, erwartete Geräte und Hashrate für Warnungen, und **Passwort ändern**.
+4. **Diagnostics:** Kernelmeldungen, erkannte USB-Geräte und serielle Anschlüsse, Treiber, udev, Speicher und Log, zum Kopieren.
+   Hilft bei Problemen mit USB-Minern, ohne dass man an die Konsole muss.
+5. **Status:** Graphen (Stunde bis Jahr), Temperatur, Last, erkannte Geräte, Pools, Neustart von Miner oder Gerät.
 
 ## Ohne Image ausprobieren
 
@@ -125,7 +133,7 @@ Die Beispielkonfiguration steht in `image/stage-mnp/00-install/files/config.json
 Geräte, die Oberfläche läuft trotzdem. Auf einem Mac mit Parallels geht das in einer Debian-arm64-VM; das Pi-Image selbst
 startet dort nicht, weil es die Pi-Firmware zum Booten braucht.
 
-## Bekannte Einschränkungen in v0.1.4
+## Bekannte Einschränkungen in v0.1.5
 
 - Das System läuft im Arbeitsspeicher (Alpine, "diskless"); auf die Karte geschrieben wird nur die Datenpartition `MNPDATA`
   (Konfiguration, Passwort, Zertifikat, Verlauf). Updates des Systems kommen als neues Image, nicht per `apk upgrade`.

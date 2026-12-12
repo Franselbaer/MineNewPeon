@@ -1,17 +1,23 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MineNewPeon Settings</title><link rel="stylesheet" href="style.css"></head><body>
-<nav><b>MineNewPeon</b><a href="/">Status</a><a href="pools.html">Pools</a><a href="miner.html">Miner</a><a href="settings.html">Settings</a><a href="https.html">HTTPS</a></nav>
+<nav id="nav"></nav><script src="nav.js"></script>
 <main><h1>Settings</h1>
-<p id="defpw" class="alert" hidden><b>Default password in use.</b> Set a new password below. Until then the rest of the interface is locked.</p>
-<form id="s"><h3>General</h3>
-<p>Timezone <i class="info" tabindex="0" title="Name from the IANA list, for example Europe/Berlin. Used for the time shown in the web interface.">i</i> <input name="timezone" placeholder="Europe/Berlin"></p>
+<p id="defpw" class="alert" hidden><b>First setup.</b> Choose a password and check the time zone. Until you save, the rest of the interface is locked.</p>
+<form id="init" hidden><h3>First setup</h3>
+<p>Time zone <i class="info" tabindex="0" title="Name from the IANA list, for example Europe/Berlin. Used for the time shown in the web interface.">i</i> <input name="timezone" placeholder="Europe/Berlin" required></p>
+<p><input name="password" type="password" placeholder="New password (min. 8)" autocomplete="new-password" minlength="8" required></p>
+<p><input name="repeat" type="password" placeholder="Repeat password" autocomplete="new-password" minlength="8" required></p>
+<button>Save and sign in</button> <span id="msg0"></span></form>
+<form id="s" hidden><h3>General</h3>
+<p>Time zone <i class="info" tabindex="0" title="Name from the IANA list, for example Europe/Berlin. Used for the time shown in the web interface.">i</i> <input name="timezone" placeholder="Europe/Berlin"></p>
 <h3>Mining</h3>
 <p>Expected devices <i class="info" tabindex="0" title="If fewer devices are active than this number, an alert is shown on the status page. 0 turns the check off.">i</i> <input name="expected_devices" type="number" min="0"></p>
 <p>Expected hashrate (MH/s) <i class="info" tabindex="0" title="If the hashrate falls below this value, an alert is shown. 0 turns the check off. Also used to estimate the time per share for suggested pools.">i</i> <input name="expected_mhs" type="number" min="0" step="any"></p>
-<button>Save</button> <span id="msg1"></span></form>
-<form id="p"><h3>Password</h3>
-<p><input name="password" type="password" placeholder="New password (min. 8)" autocomplete="new-password"></p>
-<p><input name="repeat" type="password" placeholder="Repeat password" autocomplete="new-password"></p>
-<button>Save</button> <span id="msg2"></span></form></main>
+<button>Save settings</button> <span id="msg1"></span></form>
+<form id="p" hidden><h3>Change password</h3>
+<p><input name="password" type="password" placeholder="New password (min. 8)" autocomplete="new-password" minlength="8" required></p>
+<p><input name="repeat" type="password" placeholder="Repeat password" autocomplete="new-password" minlength="8" required></p>
+<button>Change password</button> <span id="msg2"></span></form>
+</main>
 <div id="busy" class="overlay" hidden><div class="box"><div class="spin"></div><p id="busytext"></p><p id="busylink" hidden><a href="/">Sign in again</a></p></div></div>
 <script src="settings.js"></script></body></html>

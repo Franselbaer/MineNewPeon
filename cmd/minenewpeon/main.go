@@ -16,6 +16,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	_ "time/tzdata" // Zeitzonen-Daten einbetten: Alpine bringt keine mit
 
 	"github.com/Franselbaer/MineNewPeon/internal/config"
 	"github.com/Franselbaer/MineNewPeon/internal/installer"
@@ -143,7 +144,7 @@ func main() {
 	keys, _ := verify.EmbeddedKeys()
 	miners := &installer.Manager{
 		APIBase: "https://api.github.com", Repo: cfg.ReleasesRepo, Dir: minersDir(cfg),
-		Arch: installer.ArchName(goruntime.GOARCH), Keys: keys, RequireSig: verify.Enforced(),
+		Arch: installer.PackageArch(goruntime.GOARCH), Keys: keys, RequireSig: verify.Enforced(),
 		Apply: rt.Apply,
 		Healthy: func(ctx context.Context) error {
 			_, err := rt.Backend().Version(ctx)
