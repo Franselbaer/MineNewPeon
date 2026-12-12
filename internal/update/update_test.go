@@ -372,3 +372,21 @@ func TestVersionsAndGoingBack(t *testing.T) {
 		t.Fatal("old file must be kept as .bak")
 	}
 }
+
+// With a cache time the list of releases is asked for only once: the second check works even though the server is gone.
+func TestCheckUsesCache(t *testing.T) {
+	f := newFixture(t, "v0.2.0", "v0.1.6", []byte("x"), "")
+	f.m.CacheTTL = time.Hour
+	if _, err := f.m.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.srv.Close()
+	info, err := f.m.Check(context.Background())
+	if err != nil || info.Latest != "v0.2.0" {
+		t.Fatalf("second check must come from the cache: %+v %v", info, err)
+	}
+	f.m.CacheTTL = 0
+	if _, err := f.m.Check(context.Background()); err == nil {
+		t.Fatal("without a cache the closed server must fail")
+	}
+}
