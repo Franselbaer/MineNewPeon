@@ -14,7 +14,7 @@ fail() { echo "FEHLER: $*" >&2; echo "--- Seriell (Ende)"; tail -n 80 "$W/serial
 base=https://dl-cdn.alpinelinux.org/alpine/${ALPINE_VER%.*}/releases/armv7/netboot-$ALPINE_VER
 mkdir "$W/srv"
 for f in vmlinuz-lts:NETBOOT_VMLINUZ_SHA256 initramfs-lts:NETBOOT_INITRAMFS_SHA256 modloop-lts:NETBOOT_MODLOOP_SHA256; do
-  n=${f%%:*}; want=${!f#*:}
+  n=${f%%:*}; var=${f#*:}; want=${!var}
   [ -f "${CACHE_DIR:-/nonexistent}/netboot-$ALPINE_VER-$n" ] && cp "$CACHE_DIR/netboot-$ALPINE_VER-$n" "$W/srv/$n" || curl -fsSL -o "$W/srv/$n" "$base/$n"
   echo "$want  $W/srv/$n" | sha256sum -c -
   [ -z "${CACHE_DIR:-}" ] || cp "$W/srv/$n" "$CACHE_DIR/netboot-$ALPINE_VER-$n"
