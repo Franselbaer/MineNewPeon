@@ -1,4 +1,4 @@
-// Package web stellt die Weboberfläche und die JSON-Schnittstelle bereit.
+// Package web provides the web interface and the JSON API.
 package web
 
 import (
@@ -25,10 +25,10 @@ import (
 //go:embed ui/*
 var ui embed.FS
 
-// Runtime ist die Verbindung zum laufenden Miner.
+// Runtime is the connection to the running miner.
 type Runtime interface {
 	Backend() miner.Backend
-	// Apply schreibt die Konfiguration neu und startet den Miner neu.
+	// Apply rewrites the configuration and restarts the miner.
 	Apply() error
 	Restart()
 	MinerUptime() time.Duration
@@ -36,9 +36,9 @@ type Runtime interface {
 	MinerOutput(n int) string
 }
 
-// TLSControl ist die Verbindung zum Zertifikat (nil, wenn HTTPS aus ist).
+// TLSControl is the connection to the certificate (nil when HTTPS is off).
 type TLSControl interface {
-	// Info liefert den SHA-256-Fingerabdruck, das Ablaufdatum und die Namen und Adressen des Zertifikats.
+	// Info returns the SHA-256 fingerprint, the expiry date and the names and addresses of the certificate.
 	Info() (fingerprint string, expires time.Time, names []string)
 }
 
@@ -48,16 +48,16 @@ type Server struct {
 	Stats   *stats.Store
 	Version string
 	TLS     TLSControl
-	// Miners lädt und verwaltet Miner-Versionen (kann nil sein, dann ist die Seite "Miner" leer).
+	// Miners downloads and manages miner versions (can be nil, then the page "Miner" is empty).
 	Miners *installer.Manager
-	// Update tauscht auf dem Alpine-Image die Boot-Konfiguration gegen eine neue Version (kann nil sein).
+	// Update replaces the boot overlay on the Alpine image with a new version (can be nil).
 	Update *update.Manager
 
 	auth authCache
 }
 
 type Status struct {
-	// MinerState: "no_pool" (kein aktiver Pool, Miner bewusst gestoppt) oder leer.
+	// MinerState: "no_pool" (no active pool, miner stopped on purpose) or empty.
 	MinerState   string             `json:"miner_state,omitempty"`
 	Version      string             `json:"version"`
 	MinerVersion string             `json:"miner_version"`
@@ -93,7 +93,7 @@ func (s *Server) Handler() http.Handler {
 	return s.guard(mux)
 }
 
-// cacheStatic erlaubt dem Browser, die eingebetteten Oberflächendateien kurz zu behalten (weniger Anfragen an kleine Geräte).
+// cacheStatic lets the browser keep the embedded interface files for a short time (fewer requests to small devices).
 func cacheStatic(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, max-age=300")
@@ -108,27 +108,27 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			_, pw, ok := r.BasicAuth()
 			if !ok || !s.auth.check(hash, pw) {
 				w.Header().Set("WWW-Authenticate", `Basic realm="MineNewPeon"`)
-				http.Error(w, "Anmeldung erforderlich", http.StatusUnauthorized)
+				http.Error(w, "Sign-in required", http.StatusUnauthorized)
 				return
 			}
 		}
-		// Standardpasswort: nur Passwortänderung und Einstellungsseite erlauben.
+		// Default password: allow only the password change and the settings page.
 		if s.Cfg.Get().PasswordDefault {
 			switch defaultGate(r) {
 			case gateRedirect:
 				http.Redirect(w, r, "/settings.html", http.StatusSeeOther)
 				return
 			case gateDeny:
-				http.Error(w, "Standardpasswort aktiv: zuerst unter Settings ein neues Passwort setzen", http.StatusForbidden)
+				http.Error(w, "Default password active: set a new password under Settings first", http.StatusForbidden)
 				return
 			}
 		}
-		// Schutz vor Fremdseiten-Aufrufen (CSRF): Änderungen nur vom eigenen Host.
+		// Protection against cross-site requests (CSRF): changes only from the own host.
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if o := r.Header.Get("Origin"); o != "" {
 				u, err := url.Parse(o)
 				if err != nil || u.Host != r.Host {
-					http.Error(w, "fremder Ursprung", http.StatusForbidden)
+					http.Error(w, "foreign origin", http.StatusForbidden)
 					return
 				}
 			}
@@ -143,8 +143,8 @@ const (
 	gateDeny
 )
 
-// defaultGate entscheidet, was bei aktivem Standardpasswort erlaubt ist: Passwortänderung, Konfiguration lesen,
-// Einstellungsseite und statische Dateien. Andere Seiten leiten auf die Einstellungen um, andere Schnittstellen sind gesperrt.
+// defaultGate decides what is allowed while the default password is active: password change, reading the configuration,
+// the settings page and static files. Other pages redirect to Settings, other interfaces are blocked.
 func defaultGate(r *http.Request) int {
 	p := r.URL.Path
 	switch {
@@ -158,7 +158,7 @@ func defaultGate(r *http.Request) int {
 	return gateAllow
 }
 
-// diag liefert Diagnoseangaben (Kernel, USB, Treiber, udev, Log) für die Seite "Diagnostics".
+// diag returns diagnostic data (kernel, USB, drivers, udev, log) for the page "Diagnostics".
 func (s *Server) diag(w http.ResponseWriter, r *http.Request) {
 	secs := system.Diagnostics("/var/log/minenewpeon.log")
 	secs = append(secs, system.Section{Title: "Miner output (last 60 lines)", Text: system.Redact(s.RT.MinerOutput(60))})
@@ -206,19 +206,19 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		st.MinerError = err.Error()
 	}
 	if cfg.ExpectedDevices > 0 && len(st.Devices) < cfg.ExpectedDevices {
-		st.Alerts = append(st.Alerts, "Weniger Geräte aktiv als erwartet")
+		st.Alerts = append(st.Alerts, "Fewer devices active than expected")
 	}
 	if cfg.ExpectedMHs > 0 && st.Summary.MHS < cfg.ExpectedMHs {
-		st.Alerts = append(st.Alerts, "Hashrate unter dem erwarteten Wert")
+		st.Alerts = append(st.Alerts, "Hashrate below the expected value")
 	}
 	writeJSON(w, st)
 }
 
-// publicConfig lässt den Passwort-Hash und Pool-Passwörter nicht hinaus.
+// publicConfig does not let the password hash and pool passwords out.
 func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 	c := s.Cfg.Get()
 	if c.PasswordDefault {
-		// Bei Standardpasswort keine Pools, Benutzernamen oder Pfade herausgeben, nur was die Settings-Seite braucht.
+		// With the default password, hand out no pools, user names or paths, only what the Settings page needs.
 		writeJSON(w, map[string]any{"password_default": true, "timezone": c.Timezone})
 		return
 	}
@@ -236,7 +236,7 @@ func (s *Server) setPools(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(in) > 4 {
-		http.Error(w, "höchstens vier Pools", http.StatusBadRequest)
+		http.Error(w, "at most four pools", http.StatusBadRequest)
 		return
 	}
 	old := s.Cfg.Get().Pools
@@ -247,7 +247,7 @@ func (s *Server) setPools(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if !validPoolURL(in[i].URL) {
-			http.Error(w, "ungültige Pool-URL: "+in[i].URL, http.StatusBadRequest)
+			http.Error(w, "invalid pool URL: "+in[i].URL, http.StatusBadRequest)
 			return
 		}
 		// An empty password field keeps the stored password. The pool is found by URL and user, not by position,
@@ -295,12 +295,12 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.ExpectedDevices < 0 || in.ExpectedMHs < 0 {
-		http.Error(w, "negative Werte nicht erlaubt", http.StatusBadRequest)
+		http.Error(w, "negative values not allowed", http.StatusBadRequest)
 		return
 	}
 	if in.Timezone != "" {
 		if _, err := time.LoadLocation(in.Timezone); err != nil {
-			http.Error(w, "unbekannte Zeitzone", http.StatusBadRequest)
+			http.Error(w, "unknown time zone", http.StatusBadRequest)
 			return
 		}
 	}
@@ -321,24 +321,24 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setPassword(w http.ResponseWriter, r *http.Request) {
-	// Timezone ist optional: die Ersteinrichtung setzt Passwort und Zeitzone mit einem Klick (die übrigen Schnittstellen
-	// sind bis zur Passwortänderung gesperrt).
+	// Timezone is optional: the first setup sets password and time zone with one click (the other interfaces
+	// are blocked until the password is changed).
 	var in struct{ Password, Repeat, Timezone string }
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&in); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	if len(in.Password) < 8 || in.Password != in.Repeat {
-		http.Error(w, "Passwort mindestens 8 Zeichen und beide Eingaben gleich", http.StatusBadRequest)
+		http.Error(w, "Password needs at least 8 characters and both entries must match", http.StatusBadRequest)
 		return
 	}
 	if s.Cfg.Get().PasswordDefault && checkPassword(s.Cfg.Get().PasswordHash, in.Password) {
-		http.Error(w, "Das neue Passwort muss sich vom Standardpasswort unterscheiden", http.StatusBadRequest)
+		http.Error(w, "The new password must differ from the default password", http.StatusBadRequest)
 		return
 	}
 	if in.Timezone != "" {
 		if _, err := time.LoadLocation(in.Timezone); err != nil {
-			http.Error(w, "Unbekannte Zeitzone", http.StatusBadRequest)
+			http.Error(w, "Unknown time zone", http.StatusBadRequest)
 			return
 		}
 	}
@@ -365,7 +365,7 @@ func (s *Server) action(w http.ResponseWriter, r *http.Request) {
 		s.RT.Restart()
 	case "reboot", "shutdown":
 		if !s.Cfg.Get().PowerActions {
-			http.Error(w, "Reboot und Shutdown sind nicht freigegeben", http.StatusForbidden)
+			http.Error(w, "Reboot and shutdown are not enabled", http.StatusForbidden)
 			return
 		}
 		act := "reboot"
@@ -427,7 +427,7 @@ type minerVersionsOut struct {
 
 func (s *Server) minerVersions(w http.ResponseWriter, r *http.Request) {
 	if s.Miners == nil {
-		http.Error(w, "Miner-Verwaltung nicht aktiv", http.StatusNotFound)
+		http.Error(w, "Miner management is not active", http.StatusNotFound)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
@@ -456,7 +456,7 @@ func (s *Server) minerVersions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-// bundledVersion meldet, ob eine mitgelieferte Version im Image vorhanden ist.
+// bundledVersion reports whether a shipped version is present in the image.
 func bundledVersion() (string, bool) {
 	t, err := os.Readlink("/opt/minenewpeon/miners/bfgminer/current")
 	return t, err == nil
@@ -464,21 +464,21 @@ func bundledVersion() (string, bool) {
 
 func (s *Server) minerAction(w http.ResponseWriter, r *http.Request, run func(ctx context.Context, tag string) error) {
 	if s.Miners == nil {
-		http.Error(w, "Miner-Verwaltung nicht aktiv", http.StatusNotFound)
+		http.Error(w, "Miner management is not active", http.StatusNotFound)
 		return
 	}
 	var in struct {
 		Tag string `json:"tag"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&in); err != nil || in.Tag == "" {
-		http.Error(w, "Tag fehlt", http.StatusBadRequest)
+		http.Error(w, "Tag missing", http.StatusBadRequest)
 		return
 	}
 	if s.Miners.Busy() {
-		http.Error(w, "Es läuft bereits ein Vorgang", http.StatusConflict)
+		http.Error(w, "An operation is already running", http.StatusConflict)
 		return
 	}
-	// Der Vorgang dauert (Download, Neustart) und läuft unabhängig von der Anfrage weiter.
+	// The operation takes a while (download, restart) and continues independently of the request.
 	s.Update.MarkStarted()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
@@ -503,14 +503,14 @@ type updateOut struct {
 	Err    string        `json:"error,omitempty"`
 }
 
-// updateInfo meldet, ob eine neuere Version da ist, und den Stand eines laufenden Updates.
+// updateInfo reports whether a newer version exists, and the state of a running update.
 func (s *Server) updateInfo(w http.ResponseWriter, r *http.Request) {
 	if s.Update == nil {
-		http.Error(w, "Update nicht aktiv", http.StatusNotFound)
+		http.Error(w, "Update is not active", http.StatusNotFound)
 		return
 	}
 	out := updateOut{Status: s.Update.Status()}
-	if s.Update.Busy() { // während des Updates keine zweite Abfrage starten
+	if s.Update.Busy() { // do not start a second query during the update
 		out.Info = update.Info{Current: s.Update.Current, Supported: true}
 		writeJSON(w, out)
 		return
@@ -525,14 +525,14 @@ func (s *Server) updateInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-// updateInstall startet das Update im Hintergrund. Der Fortschritt steht unter GET /api/update.
+// updateInstall starts the update in the background. Progress is available at GET /api/update.
 func (s *Server) updateInstall(w http.ResponseWriter, r *http.Request) {
 	if s.Update == nil {
-		http.Error(w, "Update nicht aktiv", http.StatusNotFound)
+		http.Error(w, "Update is not active", http.StatusNotFound)
 		return
 	}
 	if s.Update.Busy() {
-		http.Error(w, "ein Update läuft bereits", http.StatusConflict)
+		http.Error(w, "an update is already running", http.StatusConflict)
 		return
 	}
 	var in struct {

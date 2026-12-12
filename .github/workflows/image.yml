@@ -1,7 +1,7 @@
 name: Image
 
-# Pi-OS-Images (pi-gen) sind der Altweg: Alpine wird die Basis (siehe image-alpine.yml). Nur noch von Hand und auf Branches
-# feature/pios**, bis das Alpine-Image auf den Geräten läuft und dieser Weg entfernt wird.
+# Pi OS images (pi-gen) are the old way: Alpine is the base (see image-alpine.yml). Only by hand and on branches
+# feature/pios** until the Alpine image runs on the devices and this way is removed.
 on:
   push:
     branches: ['feature/pios**']
@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 env:
-  # BFGMiner-Release im Fork, das ins Image kommt (Tag im Fork, Paketname bfgminer-<tag>-linux-<arch>.tar.gz)
+  # BFGMiner release in the fork that goes into the image (tag in the fork, package name bfgminer-<tag>-linux-<arch>.tar.gz)
   BFGMINER_REPO: Franselbaer/bfgminer
   BFGMINER_TAG: v5.5.4
 
@@ -24,18 +24,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # armhf: Pi 2 und neuer (Fork-Build ist armv7); Pi 1 und Zero (armv6) sind nicht unterstützt
+          # armhf: Pi 2 and newer (the fork build is armv7); Pi 1 and Zero (armv6) are not supported
           - { variant: armhf, goarch: arm, pigen: bookworm }
           - { variant: arm64, goarch: arm64, pigen: bookworm-arm64 }
     steps:
-      - name: BFGMiner-Release vorhanden? (früh prüfen, vor dem Bauen)
+      - name: BFGMiner release present? (check early, before building)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           assets=$(gh release view "$BFGMINER_TAG" -R "$BFGMINER_REPO" --json assets --jq '.assets[].name') \
-            || { echo "::error::Release $BFGMINER_TAG fehlt in $BFGMINER_REPO (noch nicht gebaut oder Tag falsch)"; exit 1; }
+            || { echo "::error::release $BFGMINER_TAG is missing in $BFGMINER_REPO (not built yet or wrong tag)"; exit 1; }
           echo "$assets" | grep -Eq '^bfgminer-.*-linux-${{ matrix.variant }}\.tar\.gz$' \
-            || { echo "::error::Release $BFGMINER_TAG hat kein Paket '^bfgminer-.*-linux-${{ matrix.variant }}\.tar\.gz$'"; echo "$assets"; exit 1; }
+            || { echo "::error::release $BFGMINER_TAG has no package '^bfgminer-.*-linux-${{ matrix.variant }}\.tar\.gz$'"; echo "$assets"; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: { go-version: '1.24', cache: false }
@@ -43,7 +43,7 @@ jobs:
         run: |
           GOOS=linux GOARCH=${{ matrix.goarch }} GOARM=7 CGO_ENABLED=0 go build -trimpath \
             -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o image/stage-mnp/00-install/files/minenewpeon ./cmd/minenewpeon
-      - name: BFGMiner aus dem Fork laden und prüfen
+      - name: Download and check BFGMiner from the fork
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -68,20 +68,20 @@ jobs:
           enable-ssh: 0
           compression: xz
           enable-pigen-cache: true
-          # Nur ein manueller Lauf auf main füllt den Cache; Tags und Feature-Branches lesen ihn nur (Caches sind pro Ref getrennt).
+          # Only a manual run on main fills the cache; tags and feature branches only read it (caches are separate per ref).
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
           increase-runner-disk-size: true
       - uses: actions/upload-artifact@v4
         with:
           name: image-${{ matrix.variant }}
           path: ${{ steps.pigen.outputs.image-path }}
-      - name: An das Release anhängen
+      - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
           IMG: ${{ steps.pigen.outputs.image-path }}
         run: |
-          # Das Release legt release.yml parallel an; kurz warten, bis es existiert.
+          # release.yml creates the release in parallel; wait briefly until it exists.
           for i in $(seq 1 40); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
           (cd "$(dirname "$IMG")" && sha256sum "$(basename "$IMG")" > "$(basename "$IMG").sha256")
           gh release upload "$GITHUB_REF_NAME" "$IMG" "$IMG.sha256" --clobber

@@ -1,137 +1,145 @@
 # MineNewPeon
 
-Neuaufbau von [MinePeon](https://mineforeman.com/minepeon/) (Neil Fincham, GPLv3, 2014 eingestellt):
-ein schlankes Linux-Image für Raspberry Pi mit automatisch gestartetem Miner und einer einfachen
-Weboberfläche zum Steuern und Auswerten. Gedacht für Hobby-Hardware (USB-ASIC und FPGA-Sticks), nicht als Gewinnprojekt.
+A rebuild of [MinePeon](https://mineforeman.com/minepeon/) (Neil Fincham, GPLv3, discontinued in 2014): a small Linux image
+for the Raspberry Pi that starts a miner automatically and has a simple web interface to control and monitor it. It is
+meant for hobby hardware (USB ASIC and FPGA sticks), not as a profit project.
 
-Status: Vorabversion (v0.1.5). Der Daemon läuft und wird in der Pipeline gegen einen echten BFGMiner getestet.
-Das Raspberry-Pi-Image (Alpine Linux, zuerst für den Pi 1) wird beim Release gebaut und im Emulator getestet, ist aber noch nicht auf echter Hardware geprüft.
-Wie man es installiert, steht in der [Installationsanleitung](docs/install.md).
+Status: pre-release (v0.1.x). The Raspberry Pi 1 image (Alpine Linux) runs on real hardware with nine USB sticks, updates
+itself from the web interface and keeps its settings across updates. The daemon is tested against a real BFGMiner in
+the pipeline, and the image is boot-tested in an emulator. How to install it: see the [installation guide](docs/install.md).
 
-## Schnellstart
+## Quick start
 
-Hinweis: Der Raspberry Pi 1 wird unterstützt, ist aber langsam. Der Start dauert mehrere Minuten und die Oberfläche braucht Geduld (Einzelheiten in der Installationsanleitung).
+Note: the Raspberry Pi 1 is supported but slow. Booting takes several minutes and the web interface needs patience
+(details in the installation guide).
 
-1. Aus den [Releases](https://github.com/Franselbaer/MineNewPeon/releases) das Image laden:
-   `alpine-armv6` für den Raspberry Pi 1. Images für Pi 2 bis 5 folgen.
-2. Mit dem [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (Eintrag "Eigenes Image verwenden") auf eine SD-Karte oder einen USB-Stick schreiben.
-3. Optional, aber empfohlen: auf dem Laufwerk `ALPINE` (Boot-Partition) die Datei `minenewpeon-password` mit dem gewünschten Passwort anlegen (siehe Anleitung). Ohne Datei gilt das Standardpasswort `minenewpeon`, die Oberfläche verlangt dann sofort ein neues.
-4. Pi mit Netzwerkkabel (der Router muss per DHCP eine Adresse vergeben) und Miner-Sticks starten, im Browser
-   `https://<IP-Adresse>` öffnen (im Router nachsehen) oder den Namen, den der Router dem Pi per DHCP zugewiesen hat.
-   `minenewpeon.local` geht im Alpine-Image noch nicht. Die Zertifikatswarnung bestätigen (siehe Anleitung),
-   Passwort ändern, Pool eintragen, fertig.
+1. Download the image from the [releases](https://github.com/Franselbaer/MineNewPeon/releases):
+   `alpine-armv6` for the Raspberry Pi 1. Images for the Pi 2 to 5 will follow.
+2. Write it to an SD card or USB stick with the [Raspberry Pi Imager](https://www.raspberrypi.com/software/) ("Use custom").
+3. Optional but recommended: on the drive `ALPINE` (boot partition) create the file `minenewpeon-password` with the password
+   you want (see the guide). Without the file the default password `minenewpeon` applies and the interface asks for a new one at once.
+4. Start the Pi with a network cable (the router has to give it an address by DHCP) and the miner sticks, then open
+   `https://<IP address>` in a browser (look it up in the router) or the name the router assigned. `minenewpeon.local`
+   does not work in the Alpine image yet. Accept the certificate warning (see the guide), set a password and a pool. Done.
 
-Raspberry Pi 1 und Zero (ARMv6) werden noch nicht unterstützt, sind aber als Ziel fest eingeplant: Möglichst viel alte Hardware soll laufen.
+## What it can do (and what is missing)
 
-## Was es kann (und was noch fehlt)
-
-| Bereich | Stand |
+| Area | State |
 |---|---|
-| Daemon mit Weboberfläche: Status, Graphen (Stunde bis Jahr), Pools, Settings, Passwort | gebaut |
-| BFGMiner als Standard-Miner, überwacht und neu gestartet | gebaut |
-| Pool-Vorschläge für kleine Miner (solo und shared), Erklärungen per Mouseover | gebaut |
-| Funktionstest in der Pipeline: echter BFGMiner 5.5.0, Mock-Pool, CPU-Mining mit Zeitlimit | gebaut |
-| BFGMiner-Fork mit Paketen für amd64, arm64 und armhf | gebaut |
-| Miner-Versionen per Weboberfläche aus dem Fork nachladen, Prüfsumme, Rückfall bei Fehlstart | gebaut |
-| Stratum-V2-Pools über Translator-Proxy | geplant |
-| HTTPS mit selbstsigniertem Zertifikat, Namen folgen DHCP-Name und IP | gebaut |
-| Signierte Releases (Ed25519 über SHA256SUMS) | vorbereitet, noch ohne Schlüssel |
-| Alpine-Image für den Pi 1 (ARMv6, rund 70 MB, System im RAM, Datenpartition), Starttest im Emulator | gebaut, nicht auf Hardware geprüft |
-| Images für Pi 2 bis 5 (armv7, aarch64) | geplant, BFGMiner-Pakete sind gebaut |
-| Raspberry Pi Zero (kein Ethernet) | später |
-| XMRig als optionaler zweiter Miner | geplant |
+| Daemon with web interface: status, graphs (hour to year), pools, settings, password | built |
+| First setup on one page (password and time zone, default time zone Europe/Berlin) | built |
+| BFGMiner as the default miner, supervised and restarted, scans all serial ports so USB sticks are found | built |
+| Pools: priority by order, switch on and off, suggestions for slow miners (solo and shared) | built |
+| Diagnostics page: kernel messages, USB devices, drivers, miner output, pool connection test | built |
+| Update from the web interface without losing settings (download or upload, last three versions, go back) | built |
+| Functional test in the pipeline: real BFGMiner 5.5.0, mock pool, CPU mining with a time limit | built |
+| BFGMiner fork with packages for amd64, arm64, armhf and Alpine (armv6, armv7, aarch64) | built |
+| Install other miner versions from the fork, checksum, fall back on a failed start | built |
+| HTTPS with a self-signed certificate that follows the DHCP name and IP | built |
+| Signed releases (Ed25519 over SHA256SUMS) | prepared, no key yet |
+| Alpine image for the Pi 1 (ARMv6, about 70 MB, system in RAM, data partition), boot test in an emulator | built, runs on hardware |
+| Images for the Pi 2 to 5 (armv7, aarch64) | planned, BFGMiner packages are built |
+| Monitoring: versioned REST API with token, `/metrics`, SNMP, MQTT, ntfy | planned |
+| Translated web interface (German, English, Spanish, French) | planned |
+| Stratum V2 pools through a translator proxy | planned |
+| Raspberry Pi Zero (no Ethernet) | later |
+| XMRig as an optional second miner | planned |
 
-Der Entwurf steht in [docs/design.md](docs/design.md), die Installation in [docs/install.md](docs/install.md), die Aufräum-Liste für BFGMiner in
-[docs/bfgminer-entstauben.md](docs/bfgminer-entstauben.md), die Pflege der Pool-Liste in [docs/pool-liste.md](docs/pool-liste.md).
+The design is in [docs/design.md](docs/design.md), the installation in [docs/install.md](docs/install.md), the clean-up list
+for BFGMiner in [docs/bfgminer-entstauben.md](docs/bfgminer-entstauben.md), maintenance of the pool list in
+[docs/pool-liste.md](docs/pool-liste.md), signing in [docs/signing.md](docs/signing.md) and development notes in
+[docs/development.md](docs/development.md).
 
-## Dienste und Datenfluss
+## Services and data flow
 
-Normalfall mit einem Stratum-V1-Pool:
+Normal case with a Stratum V1 pool:
 
 ```mermaid
 flowchart LR
-    B["Browser"] -->|"HTTPS, Passwort"| D["minenewpeon<br/>Weboberfläche, Supervisor, Statistik"]
-    D -->|"startet und überwacht"| M["BFGMiner"]
-    D -.->|"JSON-API, nur 127.0.0.1:4028"| M
-    M -->|"USB"| U["ASIC- und FPGA-Sticks"]
+    B["Browser"] -->|"HTTPS, password"| D["minenewpeon<br/>web interface, supervisor, statistics"]
+    D -->|"starts and supervises"| M["BFGMiner"]
+    D -.->|"JSON API, 127.0.0.1:4028 only"| M
+    M -->|"USB"| U["ASIC and FPGA sticks"]
     M -->|"Stratum V1"| P["Pool"]
 ```
 
-Mit einem Stratum-V2-Pool schaltet der Daemon einen Übersetzer davor. BFGMiner und cgminer sprechen nur V1:
+With a Stratum V2 pool the daemon puts a translator in front. BFGMiner and cgminer only speak V1:
 
 ```mermaid
 flowchart LR
-    D["minenewpeon"] -->|"startet"| M["BFGMiner"]
-    D -->|"startet"| X["Stratum-V2-<br/>Translator-Proxy"]
-    M -->|"Stratum V1, nur lokal"| X
-    X -->|"Stratum V2, verschlüsselt"| P2["Pool mit V2"]
-    M -->|"Stratum V1, direkt"| P1["Pool mit V1"]
+    D["minenewpeon"] -->|"starts"| M["BFGMiner"]
+    D -->|"starts"| X["Stratum V2<br/>translator proxy"]
+    M -->|"Stratum V1, local only"| X
+    X -->|"Stratum V2, encrypted"| P2["Pool with V2"]
+    M -->|"Stratum V1, direct"| P1["Pool with V1"]
 ```
 
-Austauschbare Miner: Der Daemon spricht über eine Backend-Schnittstelle mit dem Miner. BFGMiner ist der Standard,
-weitere Miner kommen als Adapter dazu.
+Exchangeable miners: the daemon talks to the miner through a backend interface. BFGMiner is the default,
+other miners come as adapters.
 
 ```mermaid
 flowchart TB
-    W["Weboberfläche"] --> L["Daemon-Logik"]
-    L --> I{{"Backend-Schnittstelle"}}
-    I --> A1["cgminer-API-Adapter<br/>BFGMiner, cgminer, sgminer"]
-    I -.->|"optional, geplant"| A2["XMRig-Adapter"]
-    I -.->|"später"| A3["weitere Miner"]
-    L --> S["Statistik<br/>Ringpuffer und SVG-Graphen"]
-    L --> Y["System<br/>Temperatur, Last, Reboot"]
+    W["Web interface"] --> L["Daemon logic"]
+    L --> I{{"Backend interface"}}
+    I --> A1["cgminer API adapter<br/>BFGMiner, cgminer, sgminer"]
+    I -.->|"optional, planned"| A2["XMRig adapter"]
+    I -.->|"later"| A3["other miners"]
+    L --> S["Statistics<br/>ring buffers and SVG graphs"]
+    L --> Y["System<br/>temperature, load, reboot"]
 ```
 
-## Woher die Miner kommen
+## Where the miners come from
 
-Das Image enthält eine BFGMiner-Version. Weitere Versionen lädt die Weboberfläche auf Knopfdruck aus den Releases des
-eigenen Forks, prüft die Prüfsumme und kann bei einem Fehler zur vorherigen Version zurückschalten.
+The image contains one BFGMiner version. The web interface loads further versions from the releases of the project's own
+fork on a click, checks the checksum and can switch back to the previous version after an error.
 
 ```mermaid
 flowchart LR
-    U["luke-jr/bfgminer<br/>Upstream, Stand 2018"] -->|"Fork"| F["Franselbaer/bfgminer"]
-    F -->|"Pipeline: bauen für amd64, arm64, armhf"| R["Release mit<br/>Paketen und SHA256SUMS"]
-    R -->|"beim Image-Bau"| I["Raspberry-Pi-Image"]
-    R -->|"Knopfdruck in der Oberfläche"| G["Gerät: neue Version<br/>auf der Datenpartition"]
-    G -->|"Start schlägt fehl"| Z["automatisch zurück<br/>auf die alte Version"]
+    U["luke-jr/bfgminer<br/>upstream, state of 2018"] -->|"fork"| F["Franselbaer/bfgminer"]
+    F -->|"pipeline: build for amd64, arm64, armhf, Alpine"| R["Release with<br/>packages and SHA256SUMS"]
+    R -->|"when the image is built"| I["Raspberry Pi image"]
+    R -->|"click in the interface"| G["Device: new version<br/>on the data partition"]
+    G -->|"start fails"| Z["automatically back<br/>to the old version"]
 ```
 
-## Aufbau des Images (geplant)
+## Image layout
 
-Auf SD-Karten sind Schreibzugriffe das Risiko. Die Wurzel ist deshalb schreibgeschützt, nur eine kleine Datenpartition wird beschrieben.
+Writes are the risk on SD cards, so the system lives in RAM and only a small data partition is written.
 
 ```mermaid
 flowchart TB
-    subgraph Karte["SD-Karte"]
-        BOOT["Boot"]
-        ROOT["Wurzel, schreibgeschützt<br/>System, minenewpeon, erste BFGMiner-Version"]
-        DATA["Datenpartition ext4, commit=600<br/>Konfiguration, Statistik, Zertifikate, nachgeladene Miner"]
+    subgraph Card["SD card"]
+        BOOT["Boot partition (FAT)<br/>kernel, minenewpeon.apkovl.tar.gz: daemon, BFGMiner, system settings"]
+        DATA["Data partition ext4, commit=600<br/>configuration, statistics, certificates, installed miners"]
     end
-    RAM["RAM: Logs, tmpfs"] -.-> ROOT
+    RAM["RAM: root file system, logs"] -.-> BOOT
 ```
 
-## Pipeline und Releases
+An update replaces only `minenewpeon.apkovl.tar.gz` on the boot partition; the data partition is never touched. The previous
+file is kept as `minenewpeon.apkovl.tar.gz.bak`.
 
-Nichts wird lokal gebaut. Auf `feature/*` und `bug/*` läuft nur die schnelle Go-Prüfung. Der Funktionstest mit echtem
-BFGMiner läuft bei Pull Requests und auf `dev` und `main`. Ein Release-Tag baut Binärdateien und Images.
+## Pipeline and releases
+
+Nothing is built locally. CI runs on pull requests (into `dev`: Go checks; into `main`: also the functional test with the real
+BFGMiner). Pull requests that touch `image/alpine` also build and boot-test the image. A release tag builds the binaries
+and the image and attaches them, including the update package, to the release.
 
 ```mermaid
 flowchart LR
-    F["feature/* oder bug/*"] -->|"Go-Prüfung"| PR1["Pull Request nach dev"]
-    PR1 -->|"Go-Prüfung und<br/>Funktionstest mit BFGMiner"| DEV["dev"]
-    DEV -->|"Pull Request"| MAIN["main"]
-    MAIN -->|"Tag vX.Y.Z, SemVer"| REL["Release:<br/>Binärdateien, Prüfsummen, Pi-Images"]
+    F["feature/* or bug/*"] -->|"pull request"| DEV["dev<br/>Go checks"]
+    DEV -->|"pull request"| MAIN["main<br/>Go checks and functional test"]
+    MAIN -->|"tag vX.Y.Z, SemVer"| REL["Release:<br/>binaries, checksums, Pi image, update package"]
 ```
 
-`main` und `dev` sind geschützt: Änderungen nur per Pull Request, kein Force-Push.
+`main` and `dev` are protected: changes only by pull request, no force push.
 
-## Entwickeln
+## Development
 
-Es wird nichts lokal installiert oder gebaut. Alles läuft in GitHub Actions (Go-Prüfung, Funktionstest im Container mit
-BFGMiner 5.5.0 aus dem Quellcode, Mock-Pool unter `tools/mockpool`). Der Test begrenzt sich selbst auf höchstens
-280 Sekunden und einen CPU-Kern.
+Nothing is installed or built locally. Everything runs in GitHub Actions (Go checks, functional test in a container with
+BFGMiner 5.5.0 from source, mock pool in `tools/mockpool`). A versioned pre-commit hook checks for secrets, private
+addresses and syntax (see [docs/development.md](docs/development.md)). The test limits itself to 280 seconds and one CPU core.
 
-## Lizenz
+## License
 
-GPL-3.0, siehe [LICENSE](LICENSE). Code und Gestaltung sind eine Neuentwicklung nach dem Funktionsbild
-von MinePeon; es wird kein MinePeon-Code übernommen.
+GPL-3.0, see [LICENSE](LICENSE). Code and design are a new development after the functional picture of MinePeon;
+no MinePeon code is used.

@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// RedirectHandler leitet jede Anfrage per 308 auf HTTPS um, mit dem Host der Anfrage und dem Port aus tlsAddr.
+// RedirectHandler redirects every request with 308 to HTTPS, using the host of the request and the port from tlsAddr.
 func RedirectHandler(tlsAddr string) http.Handler {
 	_, port, err := net.SplitHostPort(tlsAddr)
 	if err != nil || port == "443" {
@@ -19,7 +19,7 @@ func RedirectHandler(tlsAddr string) http.Handler {
 		}
 		host = strings.Trim(host, "[]")
 		if host == "" {
-			http.Error(w, "Host fehlt", http.StatusBadRequest)
+			http.Error(w, "Host missing", http.StatusBadRequest)
 			return
 		}
 		target := host

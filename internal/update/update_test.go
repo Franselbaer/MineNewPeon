@@ -25,7 +25,7 @@ func apkovl(t *testing.T, files ...string) []byte {
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
 	for _, f := range files {
-		body := []byte("inhalt von " + f)
+		body := []byte("content of " + f)
 		if err := tw.WriteHeader(&tar.Header{Name: "./" + f, Mode: 0o755, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
 			t.Fatal(err)
 		}
@@ -39,8 +39,8 @@ func apkovl(t *testing.T, files ...string) []byte {
 var goodFiles = []string{"usr/local/bin/minenewpeon", "etc/init.d/minenewpeon", "etc/fstab"}
 
 type fixture struct {
-	priv     ed25519.PrivateKey // Schlüssel, mit dem der Test-Server signiert
-	noSig    bool               // Release ohne Signaturdatei
+	priv     ed25519.PrivateKey // key the test server signs with
+	noSig    bool               // release without a signature file
 	srv      *httptest.Server
 	boot     string
 	m        *Manager
@@ -48,7 +48,7 @@ type fixture struct {
 	restarts int
 }
 
-// newFixture startet einen Release-Server; pkg ist der Inhalt des Pakets, sum die gemeldete Prüfsumme (leer: richtige).
+// newFixture starts a release server; pkg is the package content, sum the reported checksum (empty: the right one).
 func newFixture(t *testing.T, tag, current string, pkg []byte, sum string) *fixture {
 	t.Helper()
 	f := &fixture{boot: t.TempDir()}
@@ -65,7 +65,7 @@ func newFixture(t *testing.T, tag, current string, pkg []byte, sum string) *fixt
 	mux.HandleFunc("/repos/x/y/releases", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode([]Release{
 			{Tag: "v0.0.1", Assets: []Asset{}},
-			{Tag: tag, Body: "Hinweise", Assets: []Asset{
+			{Tag: tag, Body: "Notes", Assets: []Asset{
 				{Name: name, URL: f.srv.URL + "/pkg"},
 				{Name: "SHA256SUMS-alpine-armv6", URL: f.srv.URL + "/sum"},
 				{Name: "SHA256SUMS-alpine-armv6.sig", URL: f.srv.URL + "/sig"},
@@ -77,7 +77,7 @@ func newFixture(t *testing.T, tag, current string, pkg []byte, sum string) *fixt
 	sums := []byte(sum + "  " + name + "\n")
 	mux.HandleFunc("/sum", func(w http.ResponseWriter, r *http.Request) { w.Write(sums) })
 	mux.HandleFunc("/sig", func(w http.ResponseWriter, r *http.Request) { w.Write(f.sig(sums)) })
-	if err := os.WriteFile(filepath.Join(f.boot, apkovlName), []byte("alt"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(f.boot, apkovlName), []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	f.m = &Manager{
@@ -118,7 +118,7 @@ func TestCheckAndInstall(t *testing.T) {
 	pkg := apkovl(t, goodFiles...)
 	f := newFixture(t, "v0.2.0", "v0.1.6", pkg, "")
 	info, err := f.m.Check(context.Background())
-	if err != nil || !info.Supported || !info.Available || info.Latest != "v0.2.0" || info.Notes != "Hinweise" {
+	if err != nil || !info.Supported || !info.Available || info.Latest != "v0.2.0" || info.Notes != "Notes" {
 		t.Fatalf("Check: %+v %v", info, err)
 	}
 	if err := f.m.Install(context.Background(), ""); err != nil {
@@ -126,13 +126,13 @@ func TestCheckAndInstall(t *testing.T) {
 	}
 	cur := filepath.Join(f.boot, apkovlName)
 	if !bytes.Equal([]byte(read(t, cur)), pkg) {
-		t.Fatal("neue Datei nicht übernommen")
+		t.Fatal("new file not taken over")
 	}
-	if read(t, cur+".bak") != "alt" {
-		t.Fatal("alte Datei nicht gesichert")
+	if read(t, cur+".bak") != "old" {
+		t.Fatal("old file not backed up")
 	}
 	if _, err := os.Stat(cur + ".new"); err == nil {
-		t.Fatal("Hilfsdatei übrig")
+		t.Fatal("temporary file left over")
 	}
 	if len(f.remounts) != 2 || !f.remounts[0] || f.remounts[1] || f.restarts != 1 {
 		t.Fatalf("remount %v, restarts %d", f.remounts, f.restarts)
@@ -146,37 +146,37 @@ func TestNoUpdateWhenCurrent(t *testing.T) {
 	f := newFixture(t, "v0.1.6", "v0.1.6", apkovl(t, goodFiles...), "")
 	info, _ := f.m.Check(context.Background())
 	if info.Available {
-		t.Fatalf("keine neuere Version erwartet: %+v", info)
+		t.Fatalf("no newer version expected: %+v", info)
 	}
 	if err := f.m.Install(context.Background(), ""); err == nil || f.restarts != 0 {
-		t.Fatal("Install muss ablehnen")
+		t.Fatal("Install must refuse")
 	}
 }
 
 func TestRejectsBadSumAndContent(t *testing.T) {
 	good := apkovl(t, goodFiles...)
 	f := newFixture(t, "v0.2.0", "v0.1.6", good, strings.Repeat("0", 64))
-	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "Prüfsumme") {
-		t.Fatalf("falsche Prüfsumme muss abgelehnt werden: %v", err)
+	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "checksum") {
+		t.Fatalf("a wrong checksum must be rejected: %v", err)
 	}
-	if read(t, filepath.Join(f.boot, apkovlName)) != "alt" || f.restarts != 0 || len(f.remounts) != 0 {
-		t.Fatal("Boot-Partition darf nicht angefasst werden")
+	if read(t, filepath.Join(f.boot, apkovlName)) != "old" || f.restarts != 0 || len(f.remounts) != 0 {
+		t.Fatal("the boot partition must not be touched")
 	}
 
 	f = newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, "etc/fstab"), "")
-	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "fehlt") {
-		t.Fatalf("unvollständiges Archiv muss abgelehnt werden: %v", err)
+	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "missing") {
+		t.Fatalf("an incomplete archive must be rejected: %v", err)
 	}
 	f = newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, append([]string{"../etc/passwd"}, goodFiles...)...), "")
-	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "unzulässig") {
-		t.Fatalf("Pfad nach oben muss abgelehnt werden: %v", err)
+	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "invalid path") {
+		t.Fatalf("a path upwards must be rejected: %v", err)
 	}
-	if read(t, filepath.Join(f.boot, apkovlName)) != "alt" {
-		t.Fatal("Boot-Partition darf nicht angefasst werden")
+	if read(t, filepath.Join(f.boot, apkovlName)) != "old" {
+		t.Fatal("the boot partition must not be touched")
 	}
-	f = newFixture(t, "v0.2.0", "v0.1.6", []byte("kein gzip"), "")
+	f = newFixture(t, "v0.2.0", "v0.1.6", []byte("no gzip"), "")
 	if err := f.m.Install(context.Background(), ""); err == nil {
-		t.Fatal("kein Archiv muss abgelehnt werden")
+		t.Fatal("a non-archive must be rejected")
 	}
 }
 
@@ -184,11 +184,11 @@ func TestUnsupported(t *testing.T) {
 	f := newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, goodFiles...), "")
 	os.Remove(filepath.Join(f.boot, apkovlName))
 	if info, _ := f.m.Check(context.Background()); info.Supported || info.Reason == "" {
-		t.Fatalf("ohne apkovl nicht unterstützt: %+v", info)
+		t.Fatalf("not supported without apkovl: %+v", info)
 	}
 	f = newFixture(t, "v0.2.0", "dev", apkovl(t, goodFiles...), "")
 	if info, _ := f.m.Check(context.Background()); info.Supported {
-		t.Fatalf("Entwicklungsstand nicht unterstützt: %+v", info)
+		t.Fatalf("development build not supported: %+v", info)
 	}
 }
 
@@ -201,37 +201,37 @@ func TestRemountFailureLeavesFile(t *testing.T) {
 		return nil
 	}
 	if err := f.m.Install(context.Background(), ""); err == nil || f.restarts != 0 {
-		t.Fatal("Fehler beim Einhängen muss den Vorgang abbrechen")
+		t.Fatal("a mount error must abort the operation")
 	}
-	if read(t, filepath.Join(f.boot, apkovlName)) != "alt" {
-		t.Fatal("Datei darf unverändert bleiben")
+	if read(t, filepath.Join(f.boot, apkovlName)) != "old" {
+		t.Fatal("the file must stay unchanged")
 	}
 }
 
 func TestRejectsMissingOrWrongSignature(t *testing.T) {
 	pkg := apkovl(t, goodFiles...)
-	// Release ohne Signaturdatei: bei vorgeschriebener Signatur ablehnen
+	// release without a signature file: reject when a signature is required
 	f := newFixture(t, "v0.2.0", "v0.1.6", pkg, "")
 	other, _, _ := ed25519.GenerateKey(rand.Reader)
-	f.m.Keys = []ed25519.PublicKey{other} // Server signiert mit einem anderen Schlüssel
-	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "Signatur") {
-		t.Fatalf("falsche Signatur muss abgelehnt werden: %v", err)
+	f.m.Keys = []ed25519.PublicKey{other} // the server signs with another key
+	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "signature") {
+		t.Fatalf("a wrong signature must be rejected: %v", err)
 	}
-	if read(t, filepath.Join(f.boot, apkovlName)) != "alt" || f.restarts != 0 {
-		t.Fatal("Boot-Partition darf nicht angefasst werden")
+	if read(t, filepath.Join(f.boot, apkovlName)) != "old" || f.restarts != 0 {
+		t.Fatal("the boot partition must not be touched")
 	}
 }
 
 func TestRejectsUnsignedWhenEnforced(t *testing.T) {
 	f := newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, goodFiles...), "")
 	f.noSig = true
-	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "nicht signiert") {
-		t.Fatalf("unsigniert muss abgelehnt werden: %v", err)
+	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "not signed") {
+		t.Fatalf("unsigned must be rejected: %v", err)
 	}
-	// ohne eingebaute Schlüssel (Übergangszustand) bleibt das Update möglich
+	// without built-in keys (transition state) the update stays possible
 	f.m.Keys, f.m.RequireSig = nil, false
 	if err := f.m.Install(context.Background(), ""); err != nil {
-		t.Fatalf("ohne Schlüssel erlaubt: %v", err)
+		t.Fatalf("allowed without keys: %v", err)
 	}
 }
 
@@ -279,7 +279,7 @@ func TestUploadRequiresSignatureWhenEnforced(t *testing.T) {
 	if err := f2.m.InstallStaged(stage(t, f2, pkg), name, bad, f2.sig(bad)); err == nil || f2.restarts != 0 {
 		t.Fatal("checksum mismatch must be rejected")
 	}
-	if read(t, filepath.Join(f2.boot, apkovlName)) != "alt" {
+	if read(t, filepath.Join(f2.boot, apkovlName)) != "old" {
 		t.Fatal("boot partition must stay untouched")
 	}
 }
@@ -290,7 +290,7 @@ func TestUploadRejectsBadArchive(t *testing.T) {
 	if err := f.m.InstallStaged(stage(t, f, []byte("not a gzip")), "x", nil, nil); err == nil || f.restarts != 0 {
 		t.Fatal("invalid archive must be rejected")
 	}
-	if read(t, filepath.Join(f.boot, apkovlName)) != "alt" {
+	if read(t, filepath.Join(f.boot, apkovlName)) != "old" {
 		t.Fatal("boot partition must stay untouched")
 	}
 }
@@ -368,7 +368,7 @@ func TestVersionsAndGoingBack(t *testing.T) {
 	if err := f.m.Install(context.Background(), "v0.1.9"); err != nil || f.restarts != 1 {
 		t.Fatalf("going back: %v", err)
 	}
-	if read(t, filepath.Join(f.boot, apkovlName)+".bak") != "alt" {
+	if read(t, filepath.Join(f.boot, apkovlName)+".bak") != "old" {
 		t.Fatal("old file must be kept as .bak")
 	}
 }

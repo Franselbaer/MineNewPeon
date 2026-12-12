@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Start, Restart und Stop dürfen nicht hängen (früher Deadlock zwischen Start und loop).
+// Start, Restart and Stop must not hang (formerly a deadlock between Start and loop).
 func TestSupervisorRestartDoesNotHang(t *testing.T) {
 	var s Supervisor
 	done := make(chan struct{})
@@ -17,31 +17,31 @@ func TestSupervisorRestartDoesNotHang(t *testing.T) {
 		s.Start([]string{"sleep", "30"})
 		time.Sleep(300 * time.Millisecond)
 		if s.Uptime() == 0 {
-			t.Error("Miner läuft nicht")
+			t.Error("miner is not running")
 		}
 		s.Restart()
 		time.Sleep(300 * time.Millisecond)
 		s.Start([]string{"sleep", "30"})
 		s.Stop()
 		if s.Uptime() != 0 {
-			t.Error("nach Stop darf nichts laufen")
+			t.Error("nothing may run after Stop")
 		}
 	}()
 	select {
 	case <-done:
 	case <-time.After(20 * time.Second):
-		t.Fatal("Supervisor hängt")
+		t.Fatal("supervisor hangs")
 	}
 }
 
-// Die Standardpause muss mindestens 10 Sekunden betragen (Schutz vor Dauerrestarts).
+// The default pause must be at least 10 seconds (protection against constant restarts).
 func TestRestartPauseDefault(t *testing.T) {
 	if restartPause < 10*time.Second {
 		t.Fatalf("restartPause %v < 10s", restartPause)
 	}
 }
 
-// Ein sofort endender Miner wird nur nach der Pause neu gestartet, nicht in einer engen Schleife.
+// A miner that exits at once is restarted only after the pause, not in a tight loop.
 func TestSupervisorRespectsPause(t *testing.T) {
 	old := restartPause
 	restartPause = 500 * time.Millisecond
@@ -54,6 +54,6 @@ func TestSupervisorRespectsPause(t *testing.T) {
 	b, _ := os.ReadFile(f)
 	n := strings.Count(string(b), "x")
 	if n < 2 || n > 3 {
-		t.Fatalf("%d Starts in 1,2 s bei 0,5 s Pause, erwartet 2 bis 3", n)
+		t.Fatalf("%d starts in 1.2 s with a 0.5 s pause, expected 2 to 3", n)
 	}
 }

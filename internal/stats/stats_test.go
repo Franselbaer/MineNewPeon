@@ -14,13 +14,13 @@ func TestAddAndSeries(t *testing.T) {
 	}
 	h := s.Series("hour")
 	if len(h) != 60 {
-		t.Fatalf("Länge %d", len(h))
+		t.Fatalf("length %d", len(h))
 	}
 	if h[59] != 100 {
-		t.Fatalf("letzter Wert %v", h[59])
+		t.Fatalf("last value %v", h[59])
 	}
 	if h[0] != -1 {
-		t.Fatalf("leerer Slot sollte -1 sein, ist %v", h[0])
+		t.Fatalf("an empty slot should be -1, got %v", h[0])
 	}
 }
 
@@ -36,17 +36,17 @@ func TestSaveLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n.Series("hour")[59] != 42 {
-		t.Fatal("Wert nicht wiederhergestellt")
+		t.Fatal("value not restored")
 	}
 }
 
 func TestSVG(t *testing.T) {
 	out := SVG("Last Hour", []float64{-1, 1000, 2000, 3000})
 	if !strings.HasPrefix(out, "<svg") || !strings.Contains(out, "GH/s") || !strings.Contains(out, "polyline") {
-		t.Fatalf("unerwartet: %s", out)
+		t.Fatalf("unexpected: %s", out)
 	}
 	if strings.Contains(SVG("x", nil), "NaN") {
-		t.Fatal("NaN in leerem Graphen")
+		t.Fatal("NaN in an empty graph")
 	}
 }
 

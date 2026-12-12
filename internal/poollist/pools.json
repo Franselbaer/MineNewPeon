@@ -9,19 +9,19 @@
    "stratum_v1": [
     {
      "url": "stratum+tcp://pool.solomining.de:3333",
-     "hinweis": "Adresse aus einer bestehenden MinePeon-Konfiguration, auf der Betreiberseite nicht genannt"
+     "hinweis": "Address from an existing MinePeon configuration, not named on the operator's site"
     }
    ],
    "stratum_v2": null,
-   "min_difficulty": "unbekannt",
-   "diff_anfrage": "unbekannt",
-   "auszahlung": "Solo (Betreiber: eigener Solo-Pool in Deutschland)",
-   "gebuehr": "unbekannt",
-   "mindestauszahlung": "keine (Solo)",
-   "benutzername": "vermutlich <BTC-ADRESSE>[.worker], nicht belegt",
-   "standort": "Deutschland (laut FAQ); Betreiber Bolt Engineering GmbH, Fellbach",
-   "tls": "unbekannt",
-   "hinweise": "Betreiberseite nennt keine Stratum-Daten, die Pool-Seite lädt per JavaScript. Vom Nutzer als funktionierend gemeldet.",
+   "min_difficulty": "unknown",
+   "diff_anfrage": "unknown",
+   "auszahlung": "Solo (operator: own solo pool in Germany)",
+   "gebuehr": "unknown",
+   "mindestauszahlung": "none (solo)",
+   "benutzername": "probably <BTC-ADDRESS>[.worker], not confirmed",
+   "standort": "Germany (according to the FAQ); operator Bolt Engineering GmbH, Fellbach",
+   "tls": "unknown",
+   "hinweise": "The operator's site names no Stratum data, the pool page loads through JavaScript. Reported as working by the user.",
    "quellen": [
     "https://solomining.de/pages/faq",
     "https://solomining.de/policies/legal-notice"
@@ -34,27 +34,27 @@
    "stratum_v1": [
     {
      "url": "stratum+tcp://solo.ckpool.org:3333",
-     "hinweis": "klassischer Host; Port 4334 nur fuer Hashrate-Vermietung"
+     "hinweis": "classic host; port 4334 only for hashrate rental"
     },
     {
      "url": "stratum+tcp://desolo.ckpool.org:3333",
-     "hinweis": "Deutschland, ohne Failover (Seite solo.ckpool.org). Andere Quellen nennen eusolo.ckpool.org:3333; auf der Betreiberseite nicht belegt"
+     "hinweis": "Germany, no failover (page solo.ckpool.org). Other sources name eusolo.ckpool.org:3333; not confirmed on the operator's site"
     },
     {
      "url": "stratum+tcp://frsolo.ckpool.org:3333",
-     "hinweis": "Frankreich, ohne Failover"
+     "hinweis": "France, no failover"
     }
    ],
    "stratum_v2": null,
-   "min_difficulty": "10000 (Betreiberseite); Client-Diff bis 1 einstellbar, beeinflusst aber nur Share-Rueckmeldung, nicht die Blockchance. d-central (Probe 2026-07-19): Start 10000. solosatoshi: ab ca. 100 GH/s empfohlen, darunter abgeraten",
-   "diff_anfrage": "Nicht belegt, dass suggest_difficulty/d= die Mindestdifficulty unter 10000 senkt",
-   "auszahlung": "Solo; Blockbelohnung per Coinbase direkt an eigene Adresse, kein Pool-Wallet",
+   "min_difficulty": "10000 (operator's site); client difficulty can be set down to 1, but that only affects the share feedback, not the chance of a block. d-central (probe 2026-07-19): start 10000. solosatoshi: recommended from about 100 GH/s, not advised below",
+   "diff_anfrage": "Not confirmed that suggest_difficulty/d= lowers the minimum difficulty below 10000",
+   "auszahlung": "Solo; block reward goes straight to your own address through the coinbase, no pool wallet",
    "gebuehr": "2%",
-   "mindestauszahlung": "keine (Coinbase-Auszahlung)",
-   "benutzername": "<BTC-ADRESSE> oder <BTC-ADRESSE>.<worker>; Passwort egal (x); keine Registrierung; ungueltige Adresse wird abgelehnt",
-   "standort": "Server in USA, EU (Deutschland, Frankreich), Asien, Ozeanien; Betreiber laut d-central in Australien (Einzelperson)",
-   "tls": "kein TLS fuer V1 (solosatoshi, d-central)",
-   "hinweise": "Mehrere Bloecke von Solo-Minern gefunden (laut bitcoin.com-Bericht). Bei 300 MH/s bis wenige GH/s ist Mindestdifficulty 10000 hoch: seltene Shares, Anzeige im Dashboard traege; Blockchance bleibt proportional zur Hashrate. | Stratum-V2-Endpunkt laut Drittquelle, nicht vom Betreiber bestätigt und deshalb hier nicht eingetragen.",
+   "mindestauszahlung": "none (coinbase payout)",
+   "benutzername": "<BTC-ADDRESS> or <BTC-ADDRESS>.<worker>; any password (x); no registration; an invalid address is rejected",
+   "standort": "Servers in the USA, EU (Germany, France), Asia, Oceania; operator according to d-central in Australia (an individual)",
+   "tls": "no TLS for V1 (solosatoshi, d-central)",
+   "hinweise": "Several blocks found by solo miners (according to a bitcoin.com report). At 300 MH/s up to a few GH/s a minimum difficulty of 10000 is high: rare shares, a sluggish dashboard display; the chance of a block stays proportional to the hashrate. | Stratum V2 endpoint according to a third-party source, not confirmed by the operator and therefore not listed here.",
    "quellen": [
     "https://solo.ckpool.org/",
     "https://en.bitcoin.it/wiki/Solo.ckpool",
@@ -72,23 +72,23 @@
    "stratum_v1": [
     {
      "url": "stratum+tcp://public-pool.io:3333",
-     "hinweis": "laut solosatoshi (geprueft 2026-11-08); Widerspruch zu 21496, nicht aufgeloest"
+     "hinweis": "according to solosatoshi (checked 2026-11-08); contradicts 21496, not resolved"
     },
     {
      "url": "stratum+tls://public-pool.io:4333",
-     "hinweis": "TLS laut solosatoshi; nicht selbst verifiziert"
+     "hinweis": "TLS according to solosatoshi; not verified ourselves"
     }
    ],
    "stratum_v2": null,
-   "min_difficulty": "unbekannt (kein Minimum belegt). Start-Difficulty 100000 laut d-central-Probe, 'Vardiff faellt schnell fuer kleine Miner'",
-   "diff_anfrage": "unbekannt (nicht belegt)",
-   "auszahlung": "Solo; Blockbelohnung direkt an eigene Adresse",
-   "gebuehr": "0% laut d-central/solosatoshi; ein Wettbewerber-Vergleich nennt 2% (unzuverlaessig). Betreiberdoku nicht abrufbar",
-   "mindestauszahlung": "keine (Coinbase)",
-   "benutzername": "<BTC-ADRESSE> oder <BTC-ADRESSE>.<worker>; keine Registrierung",
-   "standort": "unbekannt (Community/Open Source; Latenz 80 ms von Montreal)",
-   "tls": "4333 laut solosatoshi (unverifiziert)",
-   "hinweise": "Offizielle Quelle nicht verifizierbar: web.public-pool.io lieferte nur den Titel, GitHub-README ohne Instanzdaten. Domain publicpool.io (ohne Bindestrich) leitet auf Parkseite um, NICHT verwenden. Ports/Fee vor Aktivierung per Probe pruefen. Auch selbst hostbar (Umbrel/MyNode). Mindestens 7 Solo-Bloecke laut bitcoin.com. | Stratum-V2-Endpunkt laut Drittquelle, nicht vom Betreiber bestätigt und deshalb hier nicht eingetragen. | Vom Nutzer mit gutem Ergebnis bei etwa 8 GH/s genutzt.",
+   "min_difficulty": "unknown (no minimum confirmed). Start difficulty 100000 according to the d-central probe, 'vardiff drops quickly for small miners'",
+   "diff_anfrage": "unknown (not confirmed)",
+   "auszahlung": "Solo; block reward goes straight to your own address",
+   "gebuehr": "0% according to d-central/solosatoshi; a competitor comparison says 2% (unreliable). Operator documentation not reachable",
+   "mindestauszahlung": "none (coinbase)",
+   "benutzername": "<BTC-ADDRESS> or <BTC-ADDRESS>.<worker>; no registration",
+   "standort": "unknown (community/open source; latency 80 ms from Montreal)",
+   "tls": "4333 according to solosatoshi (unverified)",
+   "hinweise": "Official source not verifiable: web.public-pool.io delivered only the title, the GitHub README has no instance data. The domain publicpool.io (without a hyphen) redirects to a parking page, do NOT use it. Check ports and fee with a probe before enabling. Can also be self-hosted (Umbrel/MyNode). At least 7 solo blocks according to bitcoin.com. | Stratum V2 endpoint according to a third-party source, not confirmed by the operator and therefore not listed here. | Used by the user with a good result at about 8 GH/s.",
    "quellen": [
     "https://d-central.tech/mining-pool-connection-matrix/",
     "https://www.solosatoshi.com/best-solo-mining-pool/",
@@ -104,19 +104,19 @@
    "stratum_v1": [
     {
      "url": "stratum+tcp://solo.stratum.braiins.com:3333",
-     "hinweis": "alternativ Ports 443 und 25"
+     "hinweis": "alternatively ports 443 and 25"
     }
    ],
    "stratum_v2": null,
-   "min_difficulty": "512; Start-Job-Difficulty 8000, passt sich dynamisch an (ca. ein Share alle 5 s). Das ist die niedrigste belegte Mindestdifficulty unter den Solo-Pools",
-   "diff_anfrage": "unbekannt (nicht belegt)",
-   "auszahlung": "Solo; Coinbase direkt an eigene Adresse",
-   "gebuehr": "0,5% laut Braiins Academy (geht an CKPool-Autoren). d-central nennt 0,5% als unbestaetigt",
-   "mindestauszahlung": "keine (Coinbase)",
-   "benutzername": "<BTC-ADRESSE> oder <BTC-ADRESSE>.<worker>; keine Registrierung",
-   "standort": "Betreiber Braiins Systems s.r.o., Tschechien (laut d-central); Serverstandorte unbekannt (14 ms von Montreal gemessen)",
-   "tls": "unbekannt, nicht belegt",
-   "hinweise": "Laut Bitcoin.com 3 bestaetigte Solo-Bloecke. Technisch ckpool-Basis. Kein SV2-Endpunkt fuer Solo belegt.",
+   "min_difficulty": "512; start job difficulty 8000, adjusts dynamically (about one share every 5 s). This is the lowest confirmed minimum difficulty among the solo pools",
+   "diff_anfrage": "unknown (not confirmed)",
+   "auszahlung": "Solo; coinbase goes straight to your own address",
+   "gebuehr": "0.5% according to Braiins Academy (goes to the CKPool authors). d-central gives 0.5% as unconfirmed",
+   "mindestauszahlung": "none (coinbase)",
+   "benutzername": "<BTC-ADDRESS> or <BTC-ADDRESS>.<worker>; no registration",
+   "standort": "Operator Braiins Systems s.r.o., Czech Republic (according to d-central); server locations unknown (14 ms measured from Montreal)",
+   "tls": "unknown, not confirmed",
+   "hinweise": "According to Bitcoin.com 3 confirmed solo blocks. Technically ckpool-based. No SV2 endpoint for solo confirmed.",
    "quellen": [
     "https://academy.braiins.com/en/braiins-pool/solo-mining/",
     "https://d-central.tech/mining-pool-connection-matrix/",
@@ -132,23 +132,23 @@
    "stratum_v1": [
     {
      "url": "stratum+tcp://solo.atlaspool.io:3333",
-     "hinweis": "Anycast, nimmt naechsten von 9 Standorten (u.a. Frankfurt, London)"
+     "hinweis": "Anycast, uses the nearest of 9 locations (including Frankfurt, London)"
     },
     {
      "url": "stratum+tls://solo.atlaspool.io:4333",
-     "hinweis": "TLS laut solosatoshi"
+     "hinweis": "TLS according to solosatoshi"
     }
    ],
    "stratum_v2": null,
-   "min_difficulty": "2000 laut solosatoshi; Betreiberseite nennt keine Difficulty-Daten",
-   "diff_anfrage": "unbekannt",
-   "auszahlung": "Solo; direkt an eigene Adresse",
-   "gebuehr": "1,5% (Betreiberseite)",
-   "mindestauszahlung": "keine (Coinbase)",
-   "benutzername": "vermutlich <BTC-ADRESSE>[.worker]; auf Betreiberseite nicht belegt",
-   "standort": "Anycast: Ashburn, Portland, Sao Paulo, Frankfurt, London, Hong Kong, Mumbai, Sydney, Kapstadt; Betreiber unbekannt",
-   "tls": "4333 laut solosatoshi",
-   "hinweise": "Kurze Historie. solosatoshi: Mindest-Empfehlung 400+ GH/s. d-central-Probe: kein verifizierbarer Endpunkt (2026-07-19). Vor Aktivierung testen.",
+   "min_difficulty": "2000 according to solosatoshi; the operator's site names no difficulty data",
+   "diff_anfrage": "unknown",
+   "auszahlung": "Solo; straight to your own address",
+   "gebuehr": "1.5% (operator's site)",
+   "mindestauszahlung": "none (coinbase)",
+   "benutzername": "probably <BTC-ADDRESS>[.worker]; not confirmed on the operator's site",
+   "standort": "Anycast: Ashburn, Portland, Sao Paulo, Frankfurt, London, Hong Kong, Mumbai, Sydney, Cape Town; operator unknown",
+   "tls": "4333 according to solosatoshi",
+   "hinweise": "Short history. solosatoshi: minimum recommendation 400+ GH/s. d-central probe: no verifiable endpoint (2026-07-19). Test before enabling.",
    "quellen": [
     "https://atlaspool.io/why-atlaspool.html",
     "https://www.solosatoshi.com/best-solo-mining-pool/",
@@ -164,19 +164,19 @@
    "stratum_v1": [
     {
      "url": "stratum+tcp://stratum.kano.is:3333",
-     "hinweis": "Beispielserver West-USA; weitere Regionen auf Support-Seite (nicht geprueft)"
+     "hinweis": "Example server US West; more regions on the support page (not checked)"
     }
    ],
    "stratum_v2": null,
-   "min_difficulty": "442; Start 8190, Anpassung auf ca. 18 Shares/Minute",
-   "diff_anfrage": "unbekannt",
+   "min_difficulty": "442; start 8190, adjusts to about 18 shares/minute",
+   "diff_anfrage": "unknown",
    "auszahlung": "PPLNS",
-   "gebuehr": "unbekannt (Seite nennt keine)",
-   "mindestauszahlung": "unbekannt (Seite nennt keine); Erreichbarkeit fuer sehr kleine Miner damit nicht belegbar",
-   "benutzername": "<KONTO>.<worker> (oder _worker); Registrierung noetig, Passwort x",
-   "standort": "Beispielserver West-USA; Europa nicht belegt (202 ms von Montreal)",
-   "tls": "unbekannt (kein TLS belegt)",
-   "hinweise": "Konto-Registrierung erforderlich; Auszahlungsbedingungen nicht geprueft. Fuer Hobby-Miner relevant wegen PPLNS mit niedriger Diff, aber Details fehlen.",
+   "gebuehr": "unknown (the site names none)",
+   "mindestauszahlung": "unknown (the site names none); reachability for very small miners cannot be confirmed",
+   "benutzername": "<ACCOUNT>.<worker> (or _worker); registration needed, password x",
+   "standort": "Example server US West; Europe not confirmed (202 ms from Montreal)",
+   "tls": "unknown (no TLS confirmed)",
+   "hinweise": "Account registration required; payout terms not checked. Relevant for hobby miners because of PPLNS with a low difficulty, but details are missing.",
    "quellen": [
     "https://kano.is/index.php?k=pools",
     "https://d-central.tech/mining-pool-connection-matrix/"
@@ -191,19 +191,19 @@
    "stratum_v1": [
     {
      "url": "stratum+tcp://mine.ocean.xyz:3334",
-     "hinweis": "Port 3333 antwortet nicht; Endpunkt-Varianten (BIP110, Ordis/Datafree) wechseln, vor Aktivierung pruefen"
+     "hinweis": "Port 3333 does not answer; endpoint variants (BIP110, Ordis/Datafree) change, check before enabling"
     }
    ],
    "stratum_v2": null,
-   "min_difficulty": "unbekannt; Start-Difficulty 1048576 laut d-central-Probe (2026-07-19) bzw. 262144 in deren Matrix: Quellen widersprechen sich. Erste Shares bei kleinen Minern langsam",
-   "diff_anfrage": "nicht belegt (Doku nicht abrufbar)",
-   "auszahlung": "Pool, non-custodial, Auszahlung in der Coinbase; TIDES laut d-central; DATUM-Option",
-   "gebuehr": "d-central: 0% (aktueller Stand laut Quelle); Betreiber nicht verifiziert",
-   "mindestauszahlung": "On-chain ca. 1 Mio sats laut Bitaxe-Guide; Lightning moeglich. Nicht von Betreiber verifiziert | Erreichbarkeit: Bitaxe-Guide (d-central) nennt Auszahlungsschaetzung von 'vielen Jahren' fuer kleine Miner; eigene Groessenordnung (nicht belegt, Rechnung bei ca. 900 EH/s Netz): 1 GH/s verdient ca. 5e-10 BTC/Tag, 1 Mio sats waeren nicht in absehbarer Zeit erreichbar",
-   "benutzername": "<BTC-ADRESSE>[.worker], Passwort x, keine Registrierung; Adresse wird nicht validiert (Tippfehler = verlorene Shares)",
-   "standort": "unbekannt",
-   "tls": "unbekannt",
-   "hinweise": "Nur sinnvoll, wenn Shares bei 300 MH/s ueberhaupt ankommen; Hash-Rate-Anteil sehr klein, Auszahlungsschwelle praktisch kaum erreichbar. Kein SV2 belegt (d-central nennt 'DATUM', nicht SV2).",
+   "min_difficulty": "unknown; start difficulty 1048576 according to the d-central probe (2026-07-19) or 262144 in their matrix: the sources contradict each other. First shares are slow for small miners",
+   "diff_anfrage": "not confirmed (documentation not reachable)",
+   "auszahlung": "Pool, non-custodial, payout in the coinbase; TIDES according to d-central; DATUM option",
+   "gebuehr": "d-central: 0% (current state according to the source); operator not verified",
+   "mindestauszahlung": "On-chain about 1 million sats according to the Bitaxe guide; Lightning possible. Not verified by the operator | Reachability: the Bitaxe guide (d-central) estimates payout in 'many years' for small miners; our own order of magnitude (not confirmed, calculated at about 900 EH/s network): 1 GH/s earns about 5e-10 BTC/day, 1 million sats would not be reachable in the foreseeable future",
+   "benutzername": "<BTC-ADDRESS>[.worker], password x, no registration; the address is not validated (a typo means lost shares)",
+   "standort": "unknown",
+   "tls": "unknown",
+   "hinweise": "Only useful if shares arrive at all at 300 MH/s; the share of the hashrate is very small, the payout threshold is practically unreachable. No SV2 confirmed (d-central names 'DATUM', not SV2).",
    "quellen": [
     "https://ocean.xyz/getstarted",
     "https://d-central.tech/best-mining-pools-for-bitaxe",
@@ -218,19 +218,19 @@
    "stratum_v1": [
     {
      "url": "stratum+tcp://stratum.braiins.com:3333",
-     "hinweis": "Alternativ 443, 25"
+     "hinweis": "Alternatively 443, 25"
     }
    ],
    "stratum_v2": null,
-   "min_difficulty": "unbekannt; Start 8192 (d-central-Probe)",
-   "diff_anfrage": "unbekannt",
+   "min_difficulty": "unknown; start 8192 (d-central probe)",
+   "diff_anfrage": "unknown",
    "auszahlung": "FPPS",
-   "gebuehr": "2,5% laut d-central; Betreiberseite nicht geprueft",
-   "mindestauszahlung": "0,0002 BTC on-chain; Lightning ab 1 sat (d-central) | Erreichbarkeit: Quelle (Suchergebnis, unspezifisch) nennt fuer Geraete unter 1 TH/s nur wenige Cent pro Tag; eigene Rechnung (nicht belegt): bei 1 GH/s ca. 5e-10 BTC/Tag, 0,0002 BTC praktisch nie erreichbar. Lightning ab 1 sat (d-central) koennte Schwelle umgehen, nicht verifiziert",
-   "benutzername": "<KONTO>.<worker>; Registrierung noetig",
-   "standort": "Tschechien (Betreiber); Serverstandort unbekannt",
-   "tls": "V1-TLS nicht bestaetigt; V2 verschluesselt",
-   "hinweise": "Custodial. Bei 1 GH/s Ertrag in Cent-Bruchteilen pro Tag, Mindestauszahlung kaum erreichbar. Hauptgrund fuer Aufnahme: belegter SV2-Endpunkt. | Stratum-V2-Endpunkt laut Drittquelle, nicht vom Betreiber bestätigt und deshalb hier nicht eingetragen.",
+   "gebuehr": "2.5% according to d-central; operator's site not checked",
+   "mindestauszahlung": "0.0002 BTC on-chain; Lightning from 1 sat (d-central) | Reachability: a source (search result, unspecific) names only a few cents per day for devices below 1 TH/s; our own calculation (not confirmed): at 1 GH/s about 5e-10 BTC/day, 0.0002 BTC practically never reachable. Lightning from 1 sat (d-central) could bypass the threshold, not verified",
+   "benutzername": "<ACCOUNT>.<worker>; registration needed",
+   "standort": "Czech Republic (operator); server location unknown",
+   "tls": "V1 TLS not confirmed; V2 encrypted",
+   "hinweise": "Custodial. At 1 GH/s the yield is fractions of a cent per day, the minimum payout is hardly reachable. Main reason for listing: a confirmed SV2 endpoint. | Stratum V2 endpoint according to a third-party source, not confirmed by the operator and therefore not listed here.",
    "quellen": [
     "https://academy.braiins.com/en/braiins-pool/stratum-v2-manual/",
     "https://d-central.tech/best-mining-pools-for-bitaxe",

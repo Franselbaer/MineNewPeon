@@ -1,29 +1,29 @@
-# Pool-Liste für kleine Miner
+# Pool list for small miners
 
-Die Weboberfläche (Seite "Pools") zeigt Vorschläge aus `internal/poollist/pools.json`. Ein Klick trägt die URL in einen freien
-Pool-Platz ein, Benutzername (eigene Bitcoin-Adresse) und Speichern bleiben bewusst Handarbeit.
+The web interface (page "Pools") shows suggestions from `internal/poollist/pools.json`. One click enters the URL into a free
+pool slot; the user name (your own Bitcoin address) and saving are deliberately left to the user.
 
-## Regeln
+## Rules
 
-- Jeder Eintrag hat `typ`: `solo` (Lotterie, Blockerlös nur beim eigenen Blockfund) oder `shared` (Anteilsauszahlung, z. B. PPLNS/FPPS).
-  Die Oberfläche zeigt das als Plakette und erklärt den Unterschied. Bietet ein Betreiber beides, gibt es zwei Einträge.
-- Nur Pools aufnehmen, die belegbar für kleine Miner taugen (niedrige Mindestschwierigkeit, Solo/Lotterie oder
-  Schwierigkeitsanfrage). Jeder Eintrag braucht mindestens eine Quelle (URL).
-- Keine Wallet-Adressen, keine Zugangsdaten in der Liste.
-- Unseriöse oder eingestellte Pools nicht aufnehmen.
-- `geprueft_am` setzen. Nach einem Jahr zeigt die Oberfläche einen Hinweis "älter als ein Jahr".
+- Every entry has `typ`: `solo` (lottery, block reward only when you find a block yourself) or `shared` (share-based payout,
+  e.g. PPLNS/FPPS). The interface shows this as a badge and explains the difference. If an operator offers both, there are two entries.
+- Only add pools that demonstrably suit small miners (low minimum difficulty, solo/lottery, or difficulty request).
+  Every entry needs at least one source (URL).
+- No wallet addresses and no credentials in the list.
+- Do not add dubious or discontinued pools.
+- Set `geprueft_am` (date last reviewed). After one year the interface shows a note "older than a year".
 
-## Jährliche Prüfung
+## Yearly review
 
-Am 1. Dezember legt `pool-review.yml` ein Issue mit Checkliste an. Die Prüfung ist Handarbeit oder wird einer Recherche-Sitzung
-übergeben. Änderungen laufen als PR nach `dev`. Der Test `poollist_test.go` prüft das Format (URLs, Quellen, Pflichtfelder).
+On 1 December `pool-review.yml` opens an issue with a checklist. The review is done by hand or handed to a research session.
+Changes go through a PR into `dev`. The test `poollist_test.go` checks the format (URLs, sources, required fields).
 
-## Stand der ersten Fassung (12.12.2026)
+## State of the first version (2026-12-12)
 
-- Recherche per Subagent aus öffentlichen Quellen. Viele Angaben stammen von Drittseiten (Händler-/Vergleichsseiten), nicht vom
-  Betreiber. Die Oberfläche weist darauf hin. Bei der Jahresprüfung sind sie gegen die Betreiberseiten zu bestätigen.
-- Stratum-V2-Endpunkte sind bewusst nicht eingetragen: Die Schlüssel kamen aus Drittquellen.
-- Wichtig für langsame Miner: Erwartete Zeit pro Share = Schwierigkeit × 4,29 Mrd. / Hashrate (H/s). Bei 1 GH/s und Schwierigkeit
-  10000 ist das rund ein Share alle 12 Stunden, bei Schwierigkeit 512 rund alle 37 Minuten. Pools mit sehr niedriger
-  Mindestschwierigkeit sind für kleine Miner deshalb entscheidend.
-- Ausgeschlossen wurden unter anderem große Pools mit Start-Schwierigkeit ab 16384, Parkseiten und Pools ohne öffentlichen Endpunkt.
+- Research by a subagent from public sources. Many details come from third-party sites (shops, comparison sites), not from the
+  operator. The interface says so. At the yearly review they must be confirmed against the operators' sites.
+- Stratum V2 endpoints are deliberately not listed: the keys came from third-party sources.
+- Important for slow miners: expected time per share = difficulty x 4.29 billion / hashrate (H/s). At 1 GH/s and difficulty
+  10000 that is about one share every 12 hours, at difficulty 512 about every 37 minutes. Pools with a very low minimum
+  difficulty are therefore decisive for small miners.
+- Excluded, among others: large pools with a start difficulty of 16384 or more, parked sites and pools without a public endpoint.

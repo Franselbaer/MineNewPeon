@@ -1,3 +1,3 @@
-# Öffentliche Release-Schlüssel (Ed25519, base64, 32 Byte), ein Schlüssel pro Zeile.
-# Zeilen mit # und Leerzeilen werden ignoriert. Ablauf und Erzeugung: docs/signing.md.
-# Solange hier kein Schlüssel steht, ist die Signaturprüfung nicht scharf (Enforced() ist false).
+# Public release keys (Ed25519, base64, 32 bytes), one key per line.
+# Lines with # and empty lines are ignored. Procedure and generation: docs/signing.md.
+# As long as no key is listed here, signature checking is not enforced (Enforced() is false).
