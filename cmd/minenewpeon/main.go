@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	goruntime "runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -22,7 +23,9 @@ import (
 	"github.com/Franselbaer/MineNewPeon/internal/installer"
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
+	"github.com/Franselbaer/MineNewPeon/internal/system"
 	"github.com/Franselbaer/MineNewPeon/internal/tlsca"
+	"github.com/Franselbaer/MineNewPeon/internal/update"
 	"github.com/Franselbaer/MineNewPeon/internal/verify"
 	"github.com/Franselbaer/MineNewPeon/internal/web"
 )
@@ -77,6 +80,9 @@ func hasEnabledPool(c config.Config) bool {
 }
 
 // bundledMinersDir enthält die mit dem Image gelieferte BFGMiner-Version (schreibgeschützt).
+// bootDir ist die Boot-Partition des Alpine-Images (schreibgeschützt eingehängt, enthält die apkovl-Datei).
+const bootDir = "/media/mmcblk0p1"
+
 const bundledMinersDir = "/opt/minenewpeon/miners/bfgminer"
 
 func minersDir(c config.Config) string { return filepath.Join(c.StateDir, "miners", "bfgminer") }
@@ -151,7 +157,18 @@ func main() {
 			return err
 		},
 	}
-	ws := &web.Server{Cfg: store, RT: rt, Stats: st, Version: version, Miners: miners}
+	upd := &update.Manager{
+		APIBase: "https://api.github.com", Repo: "Franselbaer/MineNewPeon", Current: version,
+		Arch: strings.TrimPrefix(installer.PackageArch(goruntime.GOARCH), "alpine-"),
+		Keys: keys, RequireSig: verify.Enforced(),
+		BootDir: bootDir, WorkDir: filepath.Join(cfg.StateDir, "update"),
+		Remount: func(rw bool) error { return system.RemountBoot(bootDir, rw) },
+		Restart: func() error { return system.Power("reboot") },
+	}
+	if !strings.HasPrefix(installer.PackageArch(goruntime.GOARCH), "alpine-") {
+		upd.Arch = "" // nur das Alpine-Image kennt diesen Updateweg
+	}
+	ws := &web.Server{Cfg: store, RT: rt, Stats: st, Version: version, Miners: miners, Update: upd}
 	var servers []*http.Server
 	errc := make(chan error, 2)
 	serve := func(srv *http.Server, useTLS bool) {

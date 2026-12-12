@@ -14,7 +14,7 @@ const signedOut = () => {
     $('#init').timezone.value = c.timezone || 'Europe/Berlin';
     return;
   }
-  $('#s').hidden = false; $('#p').hidden = false;
+  $('#s').hidden = false; $('#p').hidden = false; $('#u').hidden = false; checkUpdate();
   const f = $('#s'); f.timezone.value = c.timezone || ''; f.expected_devices.value = c.expected_devices || 0; f.expected_mhs.value = c.expected_mhs || 0;
 })();
 async function sendPassword(f, msg) {
@@ -32,3 +32,46 @@ $('#s').onsubmit = async e => { e.preventDefault(); const f = e.target; busy('Sa
     const r = await fetch('/api/settings', { method: 'POST', body: JSON.stringify({ timezone: f.timezone.value, expected_devices: +f.expected_devices.value, expected_mhs: +f.expected_mhs.value }) });
     $('#msg1').textContent = r.ok ? 'Saved' : await r.text();
   } finally { $('#busy').hidden = true; } };
+
+// Software update: replaces only the boot configuration, settings and passwords stay.
+const stateText = { loading: 'Downloading the update...', verifying: 'Checking the update...', writing: 'Writing the update...', restarting: 'The device is restarting.' };
+async function checkUpdate() {
+  try {
+    const r = await fetch('/api/update');
+    if (!r.ok) { $('#u').hidden = true; return; }
+    const u = await r.json();
+    const info = $('#uinfo'), btn = $('#ubtn');
+    btn.hidden = true; $('#unotes').hidden = true;
+    if (!u.supported) { info.textContent = 'Version ' + u.current + '. ' + (u.reason || 'Updates are not available here.'); return; }
+    if (u.error) { info.textContent = 'Version ' + u.current + '. Could not check for updates: ' + u.error; return; }
+    if (!u.available) { info.textContent = 'Version ' + u.current + '. You are up to date.'; return; }
+    info.textContent = 'Version ' + u.current + ' is installed. ' + u.latest + ' is available. Your settings, password and pools stay.' + (u.sig_enforced ? '' : ' Note: this update cannot be checked against a signature yet, only against its checksum.');
+    if (u.notes) { $('#unotes').textContent = u.notes; $('#unotes').hidden = false; }
+    btn.hidden = false; btn.textContent = 'Install ' + u.latest; btn.dataset.armed = '';
+    btn.onclick = () => {
+      if (!btn.dataset.armed) { btn.dataset.armed = '1'; btn.textContent = 'Click again: install ' + u.latest + ' and restart the device'; return; }
+      startUpdate(u.latest);
+    };
+  } catch (e) { $('#uinfo').textContent = 'Could not check for updates: ' + e; }
+}
+async function startUpdate(tag) {
+  busy('Starting the update...');
+  try {
+    const r = await fetch('/api/update/install', { method: 'POST' });
+    if (!r.ok) { $('#busy').hidden = true; $('#umsg').textContent = await r.text(); return; }
+  } catch (e) { $('#busy').hidden = true; $('#umsg').textContent = String(e); return; }
+  let restarting = false;
+  const poll = async () => {
+    try {
+      const u = await (await fetch('/api/update')).json();
+      const st = u.status || {};
+      if (st.state === 'error') { $('#busy').hidden = true; $('#umsg').textContent = 'Update failed: ' + st.message; return; }
+      if (st.state === 'restarting') restarting = true;
+      $('#busytext').textContent = (stateText[st.state] || 'Working...') + ' Do not unplug the device.';
+    } catch (e) {
+      if (restarting) { $('#busytext').textContent = 'The device restarts and installs ' + tag + '. This takes a few minutes. Then sign in again.'; $('#busylink').hidden = false; }
+    }
+    setTimeout(poll, 3000);
+  };
+  poll();
+}

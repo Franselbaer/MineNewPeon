@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Franselbaer/MineNewPeon/internal/fetch"
 	"github.com/Franselbaer/MineNewPeon/internal/verify"
 )
 
@@ -153,84 +154,16 @@ func (m *Manager) set(state, tag, msg string, unsigned bool) {
 	m.st = Status{State: state, Tag: tag, Message: msg, Unsigned: unsigned}
 }
 
-func (m *Manager) client() *http.Client {
-	if m.Client != nil {
-		return m.Client
-	}
-	return &http.Client{Timeout: 5 * time.Minute}
-}
-
-func defaultAllow(u *url.URL) bool {
-	if u.Scheme != "https" {
-		return false
-	}
-	h := strings.ToLower(u.Hostname())
-	return h == "github.com" || h == "api.github.com" || strings.HasSuffix(h, ".githubusercontent.com")
-}
-
-func (m *Manager) allow(raw string) (*url.URL, error) {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return nil, err
-	}
-	ok := defaultAllow
-	if m.AllowURL != nil {
-		ok = m.AllowURL
-	}
-	if !ok(u) {
-		return nil, fmt.Errorf("Adresse nicht erlaubt: %s", u.Host)
-	}
-	return u, nil
+func (m *Manager) fetcher() *fetch.Fetcher {
+	return &fetch.Fetcher{Client: m.Client, AllowURL: m.AllowURL}
 }
 
 func (m *Manager) get(ctx context.Context, raw string, limit int64) (io.ReadCloser, error) {
-	if _, err := m.allow(raw); err != nil {
-		return nil, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/octet-stream, application/vnd.github+json")
-	c := *m.client()
-	// Weiterleitungen (GitHub leitet Downloads auf githubusercontent.com um) gegen dieselbe Liste prüfen.
-	c.CheckRedirect = func(r *http.Request, via []*http.Request) error {
-		if len(via) > 5 {
-			return errors.New("zu viele Weiterleitungen")
-		}
-		if _, err := m.allow(r.URL.String()); err != nil {
-			return err
-		}
-		return nil
-	}
-	resp, err := c.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
-		return nil, fmt.Errorf("HTTP %d von %s", resp.StatusCode, req.URL.Host)
-	}
-	return struct {
-		io.Reader
-		io.Closer
-	}{io.LimitReader(resp.Body, limit+1), resp.Body}, nil
+	return m.fetcher().Get(ctx, raw, limit)
 }
 
 func (m *Manager) readAll(ctx context.Context, raw string, limit int64) ([]byte, error) {
-	rc, err := m.get(ctx, raw, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rc.Close()
-	b, err := io.ReadAll(rc)
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(b)) > limit {
-		return nil, errors.New("Antwort zu groß")
-	}
-	return b, nil
+	return m.fetcher().ReadAll(ctx, raw, limit)
 }
 
 // Releases fragt die Releases des Forks ab (neueste zuerst, höchstens 15).
