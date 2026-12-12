@@ -40,7 +40,7 @@ echo "ok: HTTP leitet auf HTTPS um"
 echo "ok: API gesperrt bis zur Passwortänderung"
 curl -fsSk --max-time 10 -u admin:minenewpeon -X POST -d '{"password":"ein-neues-passwort","repeat":"ein-neues-passwort"}' https://127.0.0.1:18443/api/password >/dev/null || fail "Passwort ändern"
 for i in $(seq 30); do curl -sk --max-time 10 -u admin:ein-neues-passwort https://127.0.0.1:18443/api/status | grep -q '"miner_version":"bfgminer ' && break; sleep 3; done
-curl -sk --max-time 10 -u admin:ein-neues-passwort https://127.0.0.1:18443/api/status | grep -q '"miner_version":"bfgminer ' || fail "BFGMiner antwortet nicht (ARMv6-Binary)"
+curl -sk --max-time 10 -u admin:ein-neues-passwort https://127.0.0.1:18443/api/status | grep -q '"miner_version":"bfgminer ' || { echo "--- Status"; curl -sk --max-time 10 -u admin:ein-neues-passwort https://127.0.0.1:18443/api/status | head -c 1500; echo; fail "BFGMiner antwortet nicht (ARMv6-Binary)"; }
 echo "ok: BFGMiner läuft und antwortet"
 grep -q 'MNPDATA nicht' "$W/serial.log" && fail "Datenpartition nicht eingehängt"
 echo "ALPINE-STARTTEST BESTANDEN"
