@@ -11,6 +11,9 @@ import (
 
 // Supervisor startet den Miner als Kindprozess und startet ihn nach einem Absturz neu.
 type Supervisor struct {
+	// op serialisiert Start, Stop und Restart. mu schützt nur den Zustand und wird nie
+	// gehalten, während auf das Ende des Kindprozesses gewartet wird (sonst Deadlock mit loop).
+	op      sync.Mutex
 	mu      sync.Mutex
 	argv    []string
 	cancel  context.CancelFunc
@@ -20,15 +23,17 @@ type Supervisor struct {
 }
 
 func (s *Supervisor) Start(argv []string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.stopLocked()
+	s.op.Lock()
+	defer s.op.Unlock()
+	s.stop()
 	if len(argv) == 0 {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
+	s.mu.Lock()
 	s.cancel, s.done, s.argv = cancel, done, argv
+	s.mu.Unlock()
 	go s.loop(ctx, argv, done)
 }
 
@@ -68,18 +73,22 @@ func (s *Supervisor) loop(ctx context.Context, argv []string, done chan struct{}
 	}
 }
 
-func (s *Supervisor) stopLocked() {
-	if s.cancel != nil {
-		s.cancel()
-		<-s.done
-		s.cancel, s.done = nil, nil
+// stop beendet den laufenden Miner und wartet auf das Ende der Schleife. Aufrufer halten s.op.
+func (s *Supervisor) stop() {
+	s.mu.Lock()
+	cancel, done := s.cancel, s.done
+	s.cancel, s.done = nil, nil
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-done
 	}
 }
 
 func (s *Supervisor) Stop() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.stopLocked()
+	s.op.Lock()
+	defer s.op.Unlock()
+	s.stop()
 }
 
 // Restart startet mit den zuletzt übergebenen Argumenten neu.
