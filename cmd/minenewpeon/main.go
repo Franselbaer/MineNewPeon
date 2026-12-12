@@ -31,8 +31,8 @@ type runtime struct {
 	dir string
 }
 
-func (r *runtime) Backend() miner.Backend { r.mu.Lock(); defer r.mu.Unlock(); return r.b }
-func (r *runtime) Restart()               { r.sup.Restart() }
+func (r *runtime) Backend() miner.Backend     { r.mu.Lock(); defer r.mu.Unlock(); return r.b }
+func (r *runtime) Restart()                   { r.sup.Restart() }
 func (r *runtime) MinerUptime() time.Duration { return r.sup.Uptime() }
 
 func (r *runtime) Apply() error {

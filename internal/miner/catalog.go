@@ -3,15 +3,15 @@ package miner
 // Entry beschreibt einen installierbaren Miner. Pakete werden erst auf Wunsch
 // über die Weboberfläche geladen, per SHA-256 geprüft und nach <MinersDir>/<ID>/ entpackt.
 type Entry struct {
-	ID          string `json:"id"`
+	ID string `json:"id"`
 	// Kind: "miner" oder "proxy" (z. B. Stratum-V2-Übersetzer, den der Daemon vor den Miner schaltet).
 	Kind        string `json:"kind"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	Backend     string `json:"backend"`     // Adapter im Daemon
-	Binary      string `json:"binary"`      // Pfad der Programmdatei im Paket
+	Backend     string `json:"backend"` // Adapter im Daemon
+	Binary      string `json:"binary"`  // Pfad der Programmdatei im Paket
 	License     string `json:"license"`
-	Algorithms  string `json:"algorithms"`  // z. B. "SHA-256 (ASIC, FPGA)"
+	Algorithms  string `json:"algorithms"` // z. B. "SHA-256 (ASIC, FPGA)"
 	// Pakete je Architektur (GOARCH): URL und SHA-256.
 	Packages map[string]Package `json:"packages"`
 }

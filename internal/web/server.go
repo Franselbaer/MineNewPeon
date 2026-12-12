@@ -36,15 +36,15 @@ type Server struct {
 }
 
 type Status struct {
-	Version      string              `json:"version"`
-	MinerVersion string              `json:"miner_version"`
-	MinerUptime  int64               `json:"miner_uptime_secs"`
-	Summary      miner.Summary       `json:"summary"`
-	Devices      []miner.Device      `json:"devices"`
-	Pools        []miner.PoolStatus  `json:"pools"`
-	System       system.Info         `json:"system"`
-	MinerError   string              `json:"miner_error,omitempty"`
-	Alerts       []string            `json:"alerts"`
+	Version      string             `json:"version"`
+	MinerVersion string             `json:"miner_version"`
+	MinerUptime  int64              `json:"miner_uptime_secs"`
+	Summary      miner.Summary      `json:"summary"`
+	Devices      []miner.Device     `json:"devices"`
+	Pools        []miner.PoolStatus `json:"pools"`
+	System       system.Info        `json:"system"`
+	MinerError   string             `json:"miner_error,omitempty"`
+	Alerts       []string           `json:"alerts"`
 }
 
 func (s *Server) Handler() http.Handler {

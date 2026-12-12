@@ -16,10 +16,10 @@ import (
 
 type fakeBackend struct{}
 
-func (fakeBackend) Name() string                                  { return "fake" }
-func (fakeBackend) Prepare(config.Config) ([]string, error)       { return nil, nil }
-func (fakeBackend) Version(context.Context) (string, error)       { return "fake 1.0", nil }
-func (fakeBackend) Summary(context.Context) (miner.Summary, error) { return miner.Summary{MHS: 5}, nil }
+func (fakeBackend) Name() string                                    { return "fake" }
+func (fakeBackend) Prepare(config.Config) ([]string, error)         { return nil, nil }
+func (fakeBackend) Version(context.Context) (string, error)         { return "fake 1.0", nil }
+func (fakeBackend) Summary(context.Context) (miner.Summary, error)  { return miner.Summary{MHS: 5}, nil }
 func (fakeBackend) Devices(context.Context) ([]miner.Device, error) { return nil, nil }
 func (fakeBackend) Pools(context.Context) ([]miner.PoolStatus, error) {
 	return []miner.PoolStatus{{URL: "x", Status: "Alive"}}, nil
@@ -27,10 +27,10 @@ func (fakeBackend) Pools(context.Context) ([]miner.PoolStatus, error) {
 
 type fakeRT struct{ applied int }
 
-func (r *fakeRT) Backend() miner.Backend        { return fakeBackend{} }
-func (r *fakeRT) Apply() error                  { r.applied++; return nil }
-func (r *fakeRT) Restart()                      {}
-func (r *fakeRT) MinerUptime() time.Duration    { return time.Minute }
+func (r *fakeRT) Backend() miner.Backend     { return fakeBackend{} }
+func (r *fakeRT) Apply() error               { r.applied++; return nil }
+func (r *fakeRT) Restart()                   {}
+func (r *fakeRT) MinerUptime() time.Duration { return time.Minute }
 
 func setup(t *testing.T) (*Server, *fakeRT, http.Handler) {
 	st, err := config.Load(filepath.Join(t.TempDir(), "c.json"))

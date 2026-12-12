@@ -38,7 +38,7 @@ func serve(c net.Conn) {
 	}
 	for sc.Scan() {
 		var req struct {
-			ID     any   `json:"id"`
+			ID     any    `json:"id"`
 			Method string `json:"method"`
 		}
 		if json.Unmarshal(sc.Bytes(), &req) != nil {
