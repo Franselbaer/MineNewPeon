@@ -1,0 +1,140 @@
+// minenewpeon: Daemon mit Weboberfläche, der einen Miner überwacht.
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"flag"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/Franselbaer/MineNewPeon/internal/config"
+	"github.com/Franselbaer/MineNewPeon/internal/miner"
+	"github.com/Franselbaer/MineNewPeon/internal/stats"
+	"github.com/Franselbaer/MineNewPeon/internal/web"
+)
+
+var version = "dev"
+
+type runtime struct {
+	mu  sync.Mutex
+	cfg *config.Store
+	b   miner.Backend
+	sup miner.Supervisor
+	dir string
+}
+
+func (r *runtime) Backend() miner.Backend     { r.mu.Lock(); defer r.mu.Unlock(); return r.b }
+func (r *runtime) Restart()                   { r.sup.Restart() }
+func (r *runtime) MinerUptime() time.Duration { return r.sup.Uptime() }
+
+func (r *runtime) Apply() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := r.cfg.Get()
+	b, err := miner.New(c, r.dir)
+	if err != nil {
+		return err
+	}
+	argv, err := b.Prepare(c)
+	if err != nil {
+		return err
+	}
+	r.b = b
+	r.sup.Start(argv)
+	return nil
+}
+
+func main() {
+	confPath := flag.String("config", "/etc/minenewpeon/config.json", "Konfigurationsdatei")
+	showVersion := flag.Bool("version", false, "Version ausgeben")
+	flag.Parse()
+	if *showVersion {
+		println(version)
+		return
+	}
+	store, err := config.Load(*confPath)
+	if err != nil {
+		log.Fatalf("Konfiguration: %v", err)
+	}
+	cfg := store.Get()
+	if err := os.MkdirAll(cfg.StateDir, 0o750); err != nil {
+		log.Fatal(err)
+	}
+	if cfg.PasswordHash == "" {
+		pw := randomPassword()
+		h, err := web.HashPassword(pw)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := store.Update(func(c *config.Config) { c.PasswordHash = h }); err != nil {
+			log.Fatal(err)
+		}
+		// Erststart: Passwort nur in eine Datei, nicht ins Log. Der Benutzer ändert es unter Settings.
+		pwFile := filepath.Join(cfg.StateDir, "initial-password")
+		if err := os.WriteFile(pwFile, []byte(pw+"\n"), 0o600); err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("Erststart: Anfangspasswort steht in %s", pwFile)
+	}
+	rt := &runtime{cfg: store, dir: filepath.Join(cfg.StateDir, "run")}
+	if err := rt.Apply(); err != nil {
+		log.Fatalf("Miner: %v", err)
+	}
+	st := stats.New()
+	statsFile := filepath.Join(cfg.StateDir, "stats.json")
+	_ = st.Load(statsFile)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go sample(ctx, rt, st, statsFile)
+
+	srv := &http.Server{Addr: cfg.Listen, Handler: (&web.Server{Cfg: store, RT: rt, Stats: st, Version: version}).Handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-ctx.Done()
+		sc, c := context.WithTimeout(context.Background(), 5*time.Second)
+		defer c()
+		_ = srv.Shutdown(sc)
+	}()
+	log.Printf("minenewpeon %s lauscht auf %s", version, cfg.Listen)
+	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
+	_ = st.Save(statsFile)
+	rt.sup.Stop()
+}
+
+func sample(ctx context.Context, rt *runtime, st *stats.Store, file string) {
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+	saved := time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-tick.C:
+			c, cancel := context.WithTimeout(ctx, 5*time.Second)
+			if sum, err := rt.Backend().Summary(c); err == nil {
+				st.Add(now, sum.MHS)
+			}
+			cancel()
+			if now.Sub(saved) > 10*time.Minute {
+				_ = st.Save(file)
+				saved = now
+			}
+		}
+	}
+}
+
+func randomPassword() string {
+	b := make([]byte, 9)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}

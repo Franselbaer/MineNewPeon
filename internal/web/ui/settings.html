@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MineNewPeon Settings</title><link rel="stylesheet" href="style.css"></head><body>
+<nav><b>MineNewPeon</b><a href="/">Status</a><a href="pools.html">Pools</a><a href="settings.html">Settings</a></nav>
+<main><h1>Settings</h1>
+<form id="s"><h3>General</h3>
+<p>Timezone <input name="timezone" placeholder="Europe/Berlin"></p>
+<h3>Mining</h3>
+<p>Expected devices <input name="expected_devices" type="number" min="0"></p>
+<p>Expected hashrate (MH/s) <input name="expected_mhs" type="number" min="0" step="any"></p>
+<button>Save</button> <span id="msg1"></span></form>
+<form id="p"><h3>Password</h3>
+<p><input name="password" type="password" placeholder="New password (min. 8)" autocomplete="new-password"></p>
+<p><input name="repeat" type="password" placeholder="Repeat password" autocomplete="new-password"></p>
+<button>Save</button> <span id="msg2"></span></form></main>
+<script src="settings.js"></script></body></html>

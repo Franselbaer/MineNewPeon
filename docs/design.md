@@ -45,6 +45,51 @@ type Backend interface {
 - Andere Miner (z. B. cpuminer-opt, xmrig) bekommen je einen eigenen Adapter hinter derselben Schnittstelle.
 - Wahl des Backends in `/etc/minenewpeon/config.json` (`"miner": "bfgminer"`).
 
+### Miner per Weboberfläche wählen und nachinstallieren
+
+Das Image enthält nur den Daemon. Unter "Miner" wählt man einen Eintrag aus dem Katalog
+(`internal/miner/catalog.go`); der Daemon lädt das Paket für die eigene Architektur, prüft die
+SHA-256-Summe, entpackt es nach `/var/lib/minenewpeon/miners/<id>/<version>/` (Datenpartition) und stellt das Backend um.
+Die Pakete baut die Pipeline aus dem Quellcode (BFGMiner 5.5.0, bei Bedarf XMRig) und
+veröffentlicht sie samt `catalog.json` mit Prüfsummen als Release-Dateien.
+XMRig (GPL-3.0, CPU-Miner, eingebaute Spendengebühr) ist optional.
+
+### Protokolle: Stratum V1 und V2
+
+BFGMiner und cgminer sprechen nur Stratum V1. Für Pools mit Stratum V2 (`stratum2+tcp://`) schaltet der
+Daemon den Translator-Proxy der Stratum Reference Implementation (Katalogeintrag `sv2-translator`)
+vor den Miner: Miner -> `127.0.0.1` (V1) -> Proxy -> Pool (V2). Neue Protokolle kommen so als Katalogeintrag
+oder Adapter dazu, ohne den Rest zu ändern.
+
+#### Miner-Versionen direkt aus dem Fork laden
+
+- Das Image enthält BFGMiner in der Version, die beim Image-Bau aktuell war (schreibgeschützt in der Wurzel unter `/opt/minenewpeon/miners/bfgminer/<version>/`).
+- Unter "Miner" fragt die Weboberfläche die Releases von `Franselbaer/bfgminer` ab (GitHub-API), zeigt Versionen mit
+  Datum und Änderungsnotizen und markiert die installierte.
+- "Installieren" lädt das Paket `bfgminer-<version>-linux-<arch>.tar.gz` für die eigene Architektur
+  (amd64, arm64, armhf) samt `SHA256SUMS`, prüft die Summe, entpackt in ein neues Versionsverzeichnis,
+  schaltet den Symlink `current` auf der Datenpartition um und startet den Miner neu. Schlägt der Start fehl (API nach 60 s nicht erreichbar),
+  schaltet der Daemon automatisch auf die vorherige Version zurück.
+- Prüfsummen aus demselben Release schützen vor beschädigten Downloads, nicht vor einem manipulierten Release.
+  Dafür kommt später eine Signatur (Schlüssel im Image fest hinterlegt), bis dahin ist der Fork-Besitzer die Vertrauensbasis.
+- Das Laden geschieht nur auf Knopfdruck, nie automatisch. Ohne Internet läuft die mitgelieferte Version weiter.
+
+### Aktuell bleiben (Bitcoin-Protokolländerungen, Post-Quantum u. a.)
+
+Bitcoin wird sich in den nächsten Jahren mehrfach ändern. Deshalb gilt:
+
+- Jeder Miner wird in der Pipeline aus dem Quellcode gebaut, nie als fremdes Binärpaket übernommen.
+  Pro Miner gibt es `miners/<id>/source.env` (Upstream-URL, Tag oder Commit) und `miners/<id>/patches/*.patch`.
+  BFGMiner 5.5.0 ist der Startpunkt; nötige Änderungen (Protokoll, Compiler, Bibliotheken) kommen als Patch
+  oder als Fork-Commit in dieses Repo und laufen durch dieselben Tests.
+- Eine geplante Pipeline (wöchentlich) prüft Upstream auf neue Tags und Commits der Miner und der
+  Stratum-V2-Komponenten und öffnet dafür einen Pull Request mit angehobenem Stand. Test grün, merge, Release.
+- Jedes Release veröffentlicht Pakete je Architektur und `catalog.json` mit Prüfsummen.
+- Der Daemon prüft den Katalog, zeigt "Update verfügbar" und installiert Miner-Updates auf Knopfdruck (mit
+  Rückfall auf die vorherige Version, wenn der Funktionstest nach dem Update fehlschlägt).
+- Der Funktionstest läuft gegen einen Mock-Pool. Neue Protokollfeatures bekommen dort einen Testfall,
+  bevor der Miner angepasst wird.
+
 ## Image
 
 Basis: Raspberry Pi OS Lite (Debian, arm64 und armhf) mit guter USB-Treiber-Unterstützung.
@@ -52,6 +97,17 @@ Erzeugt in der Pipeline (pi-gen oder Rootfs-Overlay), enthält: BFGMiner 5.5.0, 
 systemd-Dienste, Erststart-Setup (Hostname, Passwort). Kein lokaler Build.
 
 ## Pipeline (GitHub Actions)
+
+Gestufte Kette, damit nicht dauernd alles läuft:
+
+| Anlass | Läuft |
+|---|---|
+| Push auf `feature/*`, `bug/*` | Go prüfen |
+| PR nach `dev`, Push auf `dev` | Go prüfen, Funktionstest mit echtem BFGMiner |
+| PR nach `main`, Push auf `main` | wie `dev` |
+| Tag `vX.Y.Z` (Release von `main`) | wie `dev`, dazu Binärdateien, Release und Raspberry-Pi-Images |
+
+Die Pi-Images werden nur beim Release gebaut (Workflow `image.yml`, Basis Raspberry Pi OS Lite).
 
 1. `go vet`, `go test` mit Race-Detektor, Lint.
 2. Cross-Build `linux/arm`, `linux/arm64`, `linux/amd64`.
@@ -66,3 +122,67 @@ systemd-Dienste, Erststart-Setup (Hostname, Passwort). Kein lokaler Build.
 
 - Stick-/Geräte-Erkennung ohne Hardware nur über Mock/`--benchmark` testbar, echte USB-Geräte nicht in der CI.
 - Raspberry-Pi-1-Unterstützung (armv6) nur, wenn BFGMiner dort sauber baut.
+
+## Versionierung und Releases
+
+SemVer. Ein Tag `vX.Y.Z` löst `release.yml` aus: Tests, Binärdateien (amd64, arm64, arm) mit `SHA256SUMS`
+und ein GitHub-Release mit generierten Notizen. Tags mit Suffix (`v0.1.0-rc1`) werden Vorabversionen.
+Solange das Projekt vor 1.0 steht, gilt 0.y.z: neue Funktionen erhöhen y, Fehlerbehebungen z.
+Der Branch-Ablauf entspricht dem des OSERP-Forks: `feature/*` und `bug/*` -> PR nach `dev` -> PR nach `main` -> Tag.
+
+## BFGMiner-Fork
+
+Der Dockerfile-Build liest `BFGMINER_REPO` und `BFGMINER_TAG`. Ein Fork `Franselbaer/bfgminer` ändert nur diese
+beiden Werte. Änderungen am Miner passieren dort auf Branches mit eigenen Tags (`bfgminer-5.5.0-mnp.1`) und
+laufen durch denselben Funktionstest.
+
+## Versionierung und Releases
+
+SemVer. Ein Tag `vX.Y.Z` löst `release.yml` aus: Tests, Binärdateien (amd64, arm64, arm) mit `SHA256SUMS`
+und ein GitHub-Release mit generierten Notizen. Tags mit Suffix (`v0.1.0-rc1`) werden Vorabversionen.
+Solange das Projekt vor 1.0 steht, gilt 0.y.z: neue Funktionen erhöhen y, Fehlerbehebungen z.
+Der Branch-Ablauf entspricht dem des OSERP-Forks: `feature/*` und `bug/*`, PR nach `dev`, PR nach `main`, Tag.
+
+## BFGMiner-Fork
+
+Der Dockerfile-Build liest `BFGMINER_REPO` und `BFGMINER_TAG`. Ein Fork `Franselbaer/bfgminer` ändert nur diese
+beiden Werte. Änderungen am Miner passieren dort auf Branches mit eigenen Tags (`bfgminer-5.5.0-mnp.1`) und
+laufen durch denselben Funktionstest.
+
+## HTTPS für die lokale Weboberfläche
+
+Chrome warnt bei HTTPS mit unbekannter CA nur und blockiert reines HTTP zunehmend. Entscheidung (Martin, 12.12.2026):
+Eigene lokale CA genügt, kein Let's Encrypt.
+
+- Beim ersten Start erzeugt der Daemon eine CA und ein Serverzertifikat (Go-Standardbibliothek) für
+  `<hostname>.local`, `minenewpeon.local` und die aktuelle IP. HTTP leitet auf HTTPS um.
+- Die CA-Datei steht in der Oberfläche zum Import bereit, mit Anleitung je Betriebssystem.
+  Ohne Import zeigt der Browser eine Warnung, die man einmal bestätigen kann.
+- Namensliste (SAN), vor dem Ausstellen ermittelt:
+  - Hostname des Systems und `minenewpeon.local`
+  - der Name, den der Pi per DHCP bekommen hat (aus dem Lease des Netzwerkdienstes, je nach Image systemd-networkd,
+    NetworkManager oder dhcpcd; ersatzweise Rückwärtsauflösung der eigenen IP), auch mit der Domain aus dem Lease
+  - alle lokalen IP-Adressen (v4 und v6, ohne Link-Local-Zwang)
+- Der Daemon prüft die Liste bei jedem Start des Dienstes (also nach jedem Reboot) und danach einmal täglich. Zusätzlich löst ein Verbindungsaufbau mit einem Namen
+  oder einer IP, die nicht im Zertifikat steht, sofort eine Neuprüfung aus (höchstens alle 5 Minuten). So kostet die
+  Prüfung im Leerlauf nichts, und ein DHCP-Wechsel der IP wird beim nächsten Aufruf behoben. Weicht die Liste ab oder läuft
+  das Zertifikat in weniger als 30 Tagen ab, stellt er ein neues aus und lädt es ohne Neustart (`tls.Config.GetCertificate`).
+  Die CA bleibt gleich, einmal importieren genügt.
+- HTTP-only bleibt als bewusster Schalter für Testumgebungen.
+- Das Passwort der Oberfläche (Basic Auth) setzt HTTPS voraus, sonst läuft es im Klartext durchs Netz.
+
+## SD-Karte schonen (Image)
+
+Ziel (Martin, 12.12.2026): keine Karte darf durch unser System nach einem Jahr kaputt sein. Wie lange eine bestimmte
+Karte hält, muss nicht bekannt sein. Verzögerte Schreibvorgänge im Minutenbereich sind in Ordnung.
+
+- **Wurzel schreibgeschützt** (`ro`), `/etc` und `/var` als tmpfs-Overlay. Ein Stromausfall kann das System nicht beschädigen.
+- **Kleine Datenpartition** (ext4, `noatime,commit=600`) für `/var/lib/minenewpeon`: Konfiguration, Statistik, Zertifikate,
+  nachinstallierte Miner-Versionen. Sie wird beim ersten Start auf die Kartengröße erweitert.
+- **Logs im RAM**: `journald` mit `Storage=volatile` und kleiner Obergrenze, `/tmp` und `/var/tmp` als tmpfs, kein Swap
+  (bei Bedarf `zram`). Schreibintensive Systemdienste (apt-Timer, Man-Indexer) aus.
+- **Daemon**: Statistik im RAM, Sicherung alle 10 bis 30 Minuten (einstellbar) und beim sauberen Beenden.
+  Konfiguration nur bei Änderung, dann sofort mit `fsync`. Zertifikate nur bei Neuausstellung.
+- **Systemupdates** kommen über neue Images, nicht über `apt` auf dem Gerät. Miner-Updates gehen auf die Datenpartition.
+- **Richtwert**: unter 500 MB Schreibmenge pro Tag auf der Karte. Gemessen wird die Menge mit `/proc/diskstats` nach
+  einer Stunde Laufzeit und das Ergebnis in der Doku festgehalten.
