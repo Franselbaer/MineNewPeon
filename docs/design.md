@@ -121,7 +121,8 @@ Die Pi-Images werden nur beim Release gebaut (Workflow `image.yml`, Basis Raspbe
 ## Offene Punkte
 
 - Stick-/Geräte-Erkennung ohne Hardware nur über Mock/`--benchmark` testbar, echte USB-Geräte nicht in der CI.
-- Raspberry-Pi-1-Unterstützung (armv6) nur, wenn BFGMiner dort sauber baut.
+- Raspberry-Pi-1-Unterstützung (armv6) ist Ziel, kein Kann: Solche Miner entstehen meist aus alten Teilen zum Spaß, deshalb
+  soll möglichst viel alte Hardware laufen.
 
 ## Versionierung und Releases
 
@@ -194,7 +195,8 @@ Karte hält, muss nicht bekannt sein. Verzögerte Schreibvorgänge im Minutenber
 - **arm64-Image**: Pi 3, 4, 5, Zero 2 (64 Bit).
 - **armhf-Image**: Pi 2 und neuer im 32-Bit-Betrieb. Der BFGMiner-Build des Forks entsteht auf Debian-armhf (armv7).
 - **Pi 1 und Pi Zero (armv6)** sind vorerst nicht unterstützt. Dafür müsste BFGMiner in einer Raspberry-Pi-OS-armhf-Umgebung
-  (armv6-Baseline) gebaut werden. Offen: Martin fragen, ob das Ziel-Gerät ein Pi 1 oder Zero ist.
+  (armv6-Baseline) gebaut werden. Das ist als Folgeaufgabe fest eingeplant, weil alte Hardware ausdrücklich unterstützt werden soll
+  (Daemon mit `GOARM=6`, BFGMiner mit armv6-Flags, eigenes Image). Bei Entscheidungen schwache Geräte mitdenken: wenig RAM, wenig CPU, langsame Karten.
 
 ## Image-Bau (`image.yml`)
 

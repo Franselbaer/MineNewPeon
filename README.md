@@ -17,7 +17,7 @@ Wie man es installiert, steht in der [Installationsanleitung](docs/install.md).
 4. Pi mit Netzwerkkabel und Miner-Sticks starten, im Browser `https://minenewpeon.local` öffnen
    (die Zertifikatswarnung bestätigen, siehe Anleitung), Pool eintragen, fertig.
 
-Raspberry Pi 1 und Zero (ARMv6) werden noch nicht unterstützt.
+Raspberry Pi 1 und Zero (ARMv6) werden noch nicht unterstützt, sind aber als Ziel fest eingeplant: Möglichst viel alte Hardware soll laufen.
 
 ## Was es kann (und was noch fehlt)
 
