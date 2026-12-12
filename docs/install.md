@@ -129,5 +129,6 @@ startet dort nicht, weil es die Pi-Firmware zum Booten braucht.
 - Stratum-V2-Pools werden noch nicht unterstützt (BFGMiner spricht nur V1).
 - Kein WLAN, kein SSH im Image. Geplant: SSH schaltet sich erst nach der Passwortänderung in der Weboberfläche ein und
   nutzt dieses Passwort, danach ist WLAN-Einrichtung vorgesehen.
-- Pi 1 und Zero (ARMv6) fehlen.
+- Pi 1 und Zero (ARMv6) fehlen. Der Pi Zero ist zusätzlich durch den Ablauf beim ersten Start (Ethernet mit DHCP) vorerst
+  nicht nutzbar, weil er keinen Ethernet-Anschluss hat. Das wird später gesondert angeschaut.
 - Releases sind noch nicht signiert.
