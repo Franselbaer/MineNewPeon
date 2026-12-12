@@ -1,6 +1,19 @@
 const $ = s => document.querySelector(s);
 // Full-screen overlay while saving (slow devices take a few seconds).
-const busy = t => { $('#busytext').textContent = t; $('#busylink').hidden = true; $('#busy').hidden = false; };
+// Running clock in the overlay during an update: red for the first two minutes, then green.
+let clockTimer = null;
+const startClock = () => {
+  const el = $('#busyclock'), t0 = Date.now();
+  el.hidden = false;
+  const tick = () => {
+    const s = Math.floor((Date.now() - t0) / 1000);
+    el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    el.className = 'clock ' + (s < 120 ? 'red' : 'green');
+  };
+  clearInterval(clockTimer); tick(); clockTimer = setInterval(tick, 1000);
+};
+const stopClock = () => { clearInterval(clockTimer); $('#busyclock').hidden = true; };
+const busy = t => { $('#busytext').textContent = t; $('#busylink').hidden = true; $('#busy').hidden = false; stopClock(); };
 const signedOut = () => {
   $('#busytext').textContent = 'Password saved. You are signed out and will be asked to sign in with the new password.';
   $('#busylink').hidden = false;
@@ -84,9 +97,10 @@ async function startUpdate(tag, explicit) {
 
 function pollUpdate(tag) {
   let restarting = false, down = false;
+  startClock();
   // The device answers again after the restart: the daemon starts with the status "idle", which a running update never has.
   const finished = () => {
-    $('#busytext').textContent = 'The device is back. Reloading...'; $('#busylink').hidden = true;
+    $('#busytext').textContent = 'The device is back. Reloading...'; $('#busylink').hidden = true; stopClock();
     setTimeout(() => location.reload(), 1500);
   };
   const poll = async () => {
@@ -97,7 +111,7 @@ function pollUpdate(tag) {
       if (r.status === 401) { finished(); return; } // back, but the browser has to sign in again
       const u = await r.json();
       const st = u.status || {};
-      if (st.state === 'error') { $('#busy').hidden = true; $('#umsg').textContent = 'Update failed: ' + st.message; return; }
+      if (st.state === 'error') { stopClock(); $('#busy').hidden = true; $('#umsg').textContent = 'Update failed: ' + st.message; return; }
       if (st.state === 'idle' || down) { finished(); return; }
       if (st.state === 'restarting') restarting = true;
       $('#busytext').textContent = (stateText[st.state] || 'Working...') + ' Do not unplug the device.';
