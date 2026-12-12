@@ -168,7 +168,10 @@ Eigene lokale CA genügt, kein Let's Encrypt.
   Prüfung im Leerlauf nichts, und ein DHCP-Wechsel der IP wird beim nächsten Aufruf behoben. Weicht die Liste ab oder läuft
   das Zertifikat in weniger als 30 Tagen ab, stellt er ein neues aus und lädt es ohne Neustart (`tls.Config.GetCertificate`).
   Die CA bleibt gleich, einmal importieren genügt.
-- HTTP-only bleibt als bewusster Schalter für Testumgebungen.
+- Konfiguration: `listen_tls` (Standard `:443`), `http_redirect` (Standard `true`, HTTP auf `listen` antwortet mit 308 auf
+  `https://<Host>/`) und `tls_enabled` (Standard `true`). Zusätzlich steht `localhost` in der Namensliste.
+  Die CA gibt es unter `/ca.pem` ohne Anmeldung, die Anleitung auf der Seite `https.html`.
+- HTTP-only bleibt als bewusster Schalter für Testumgebungen (`tls_enabled: false`).
 - Das Passwort der Oberfläche (Basic Auth) setzt HTTPS voraus, sonst läuft es im Klartext durchs Netz.
 
 ## SD-Karte schonen (Image)

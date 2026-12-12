@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -34,6 +35,8 @@ type Server struct {
 	RT      Runtime
 	Stats   *stats.Store
 	Version string
+	// CAFile ist die öffentliche CA-Datei (nur das Zertifikat), die /ca.pem ausliefert.
+	CAFile string
 }
 
 type Status struct {
@@ -58,12 +61,18 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/password", s.setPassword)
 	mux.HandleFunc("POST /api/action/{name}", s.action)
 	mux.HandleFunc("GET /graph/{tier}", s.graph)
+	mux.HandleFunc("GET /ca.pem", s.caPEM)
 	mux.Handle("GET /", http.FileServerFS(mustSub()))
 	return s.guard(mux)
 }
 
 func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Die CA-Datei braucht man vor dem Vertrauen, also ohne Anmeldung.
+		if r.Method == http.MethodGet && r.URL.Path == "/ca.pem" {
+			next.ServeHTTP(w, r)
+			return
+		}
 		hash := s.Cfg.Get().PasswordHash
 		if hash != "" {
 			_, pw, ok := r.BasicAuth()
@@ -85,6 +94,26 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) caPEM(w http.ResponseWriter, r *http.Request) {
+	if s.CAFile == "" {
+		http.NotFound(w, r)
+		return
+	}
+	b, err := os.ReadFile(s.CAFile)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	// Sicherung: nie einen privaten Schlüssel ausliefern.
+	if strings.Contains(string(b), "PRIVATE KEY") {
+		http.Error(w, "ungültige CA-Datei", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-pem-file")
+	w.Header().Set("Content-Disposition", `attachment; filename="minenewpeon-ca.pem"`)
+	_, _ = w.Write(b)
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
