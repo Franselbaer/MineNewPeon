@@ -35,6 +35,8 @@ type TLSControl interface {
 	// Dropped zählt Namen und Adressen, die wegen der CA-Beschränkung nicht im Zertifikat stehen.
 	Dropped() int
 	RegenerateCA() error
+	// Info liefert den SHA-256-Fingerabdruck der CA und die Ablaufdaten von CA und Serverzertifikat.
+	Info() (fingerprint string, caExpires, serverExpires time.Time)
 }
 
 type Server struct {
@@ -71,6 +73,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /graph/{tier}", s.graph)
 	mux.HandleFunc("GET /ca.pem", s.caPEM)
 	mux.HandleFunc("GET /api/tls", s.tlsStatus)
+	mux.HandleFunc("GET /api/tls/info", s.tlsInfo)
 	mux.HandleFunc("POST /api/tls/regenerate-ca", s.tlsRegenerate)
 	mux.Handle("GET /", http.FileServerFS(mustSub()))
 	return s.guard(mux)
@@ -78,8 +81,8 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Die CA-Datei braucht man vor dem Vertrauen, also ohne Anmeldung.
-		if r.Method == http.MethodGet && r.URL.Path == "/ca.pem" {
+		// Die CA-Datei braucht man vor dem Vertrauen, also ohne Anmeldung, aber nur über HTTPS.
+		if r.Method == http.MethodGet && r.URL.Path == "/ca.pem" && r.TLS != nil {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -107,7 +110,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 }
 
 func (s *Server) caPEM(w http.ResponseWriter, r *http.Request) {
-	if s.CAFile == "" {
+	if s.CAFile == "" || r.TLS == nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -132,6 +135,15 @@ func (s *Server) tlsStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"enabled": true, "dropped": s.TLS.Dropped()})
+}
+
+func (s *Server) tlsInfo(w http.ResponseWriter, r *http.Request) {
+	if s.TLS == nil {
+		writeJSON(w, map[string]any{"enabled": false})
+		return
+	}
+	fp, caExp, srvExp := s.TLS.Info()
+	writeJSON(w, map[string]any{"enabled": true, "fingerprint": fp, "ca_expires": caExp.Format(time.RFC3339), "server_expires": srvExp.Format(time.RFC3339)})
 }
 
 func (s *Server) tlsRegenerate(w http.ResponseWriter, r *http.Request) {

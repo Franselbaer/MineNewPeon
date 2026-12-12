@@ -3,6 +3,10 @@ const $ = s => document.querySelector(s);
   const t = await (await fetch('/api/tls')).json();
   if (!t.enabled) return;
   $('#regen').hidden = false;
+  const i = await (await fetch('/api/tls/info')).json();
+  $('#fp').textContent = i.fingerprint || 'n/a';
+  $('#caexp').textContent = (i.ca_expires || '').slice(0, 10);
+  $('#srvexp').textContent = (i.server_expires || '').slice(0, 10);
   $('#notice').hidden = !(t.dropped > 0);
 })();
 $('#regen').onclick = async () => {

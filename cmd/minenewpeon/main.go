@@ -118,6 +118,8 @@ func main() {
 		}
 		ws.CAFile = mgr.CAPath()
 		ws.TLS = mgr
+		fp, _, _ := mgr.Info()
+		log.Printf("CA-Fingerabdruck (SHA-256): %s", fp)
 		tick := time.NewTicker(24 * time.Hour)
 		defer tick.Stop()
 		go mgr.Run(ctx, tick.C)

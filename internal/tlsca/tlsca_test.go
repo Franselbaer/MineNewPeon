@@ -323,3 +323,31 @@ func TestRegenerateCA(t *testing.T) {
 		t.Fatalf("ca.key Rechte: %v %v", err, st)
 	}
 }
+
+func TestFingerprint(t *testing.T) {
+	m, _, _ := newTest(t)
+	b, err := os.ReadFile(m.CAPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	blk, _ := pem.Decode(b)
+	want := fingerprint(blk.Bytes)
+	fp, caExp, srvExp := m.Info()
+	if fp != want || len(fp) != 95 || fp[2] != ':' {
+		t.Fatalf("Info: %q, erwartet %q", fp, want)
+	}
+	if !caExp.After(srvExp) || srvExp.IsZero() {
+		t.Fatalf("Ablaufdaten: %v %v", caExp, srvExp)
+	}
+	f, err := os.ReadFile(filepath.Join(m.Dir, "ca.fingerprint"))
+	if err != nil || strings.TrimSpace(string(f)) != want {
+		t.Fatalf("ca.fingerprint: %q %v", f, err)
+	}
+	if err := m.RegenerateCA(); err != nil {
+		t.Fatal(err)
+	}
+	f, _ = os.ReadFile(filepath.Join(m.Dir, "ca.fingerprint"))
+	if fp2, _, _ := m.Info(); fp2 == want || strings.TrimSpace(string(f)) != fp2 {
+		t.Fatal("Fingerabdruck nach Neuerzeugung nicht aktualisiert")
+	}
+}

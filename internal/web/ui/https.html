@@ -5,7 +5,9 @@
 <div id="notice" class="alert" hidden>Some names or addresses of this device are outside the range this CA may certify, so they are missing from the certificate (for example after the router assigned a new network name). The device keeps working. To include them, regenerate the CA below.</div>
 <p>This device encrypts the web interface with its own local certificate authority (CA). Browsers do not know this CA yet, so they show a warning. Import the CA certificate once on each computer and the warning goes away. The CA stays the same when the device renews its own certificate.</p>
 <p><a href="/ca.pem" download="minenewpeon-ca.pem"><b>Download CA certificate (minenewpeon-ca.pem)</b></a></p>
+<div class="alert"><b>Verify before you trust.</b> Download the file only the first time and only over a trusted network (your home or office network), never over public Wi-Fi. Before importing, compare the SHA-256 fingerprint of the downloaded file with the one shown here:<br><code id="fp">loading...</code><br><small>CA valid until <span id="caexp">-</span>, server certificate valid until <span id="srvexp">-</span>.</small></div>
 <p>The file contains only the public certificate, never a private key. Without the import you can also confirm the browser warning once and continue.</p>
+<p>Check the fingerprint on macOS and Linux with <code>openssl x509 -in minenewpeon-ca.pem -noout -fingerprint -sha256</code>. On Windows open the file (double-click), go to the <i>Details</i> tab and read the <i>Thumbprint</i> or SHA-256 fingerprint. Do not use <code>certutil -hashfile</code>, it hashes the file and gives a different value.</p>
 <h3>macOS</h3>
 <ol><li>Double-click the file. Keychain Access opens. Add it to the <i>login</i> keychain.</li>
 <li>Open the certificate "MineNewPeon Local CA", expand <i>Trust</i> and set <i>When using this certificate</i> to <i>Always Trust</i>.</li>

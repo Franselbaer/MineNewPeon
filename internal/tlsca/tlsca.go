@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -178,6 +179,9 @@ func (m *Manager) Init() error {
 	if err := m.loadOrCreateCA(); err != nil {
 		return err
 	}
+	if err := m.ensureFingerprint(); err != nil {
+		return err
+	}
 	_, err := m.refreshLocked()
 	return err
 }
@@ -340,7 +344,39 @@ func (m *Manager) createCA() error {
 		return err
 	}
 	m.ca, m.caKey = cert, key
-	return nil
+	return writeFile(filepath.Join(m.Dir, "ca.fingerprint"), []byte(fingerprint(der)+"\n"), 0o644)
+}
+
+// ensureFingerprint legt ca.fingerprint an, falls die Datei fehlt.
+func (m *Manager) ensureFingerprint() error {
+	p := filepath.Join(m.Dir, "ca.fingerprint")
+	if _, err := os.Stat(p); err == nil {
+		return nil
+	}
+	return writeFile(p, []byte(fingerprint(m.ca.Raw)+"\n"), 0o644)
+}
+
+// fingerprint liefert den SHA-256-Fingerabdruck des DER-Zertifikats wie openssl ihn zeigt (Hex, Doppelpunkte).
+func fingerprint(der []byte) string {
+	sum := sha256.Sum256(der)
+	parts := make([]string, len(sum))
+	for i, b := range sum {
+		parts[i] = fmt.Sprintf("%02X", b)
+	}
+	return strings.Join(parts, ":")
+}
+
+// Info liefert den Fingerabdruck der CA und die Ablaufdaten von CA und Serverzertifikat.
+func (m *Manager) Info() (fp string, caExpires, serverExpires time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.ca == nil {
+		return "", time.Time{}, time.Time{}
+	}
+	if m.leaf != nil {
+		serverExpires = m.leaf.NotAfter
+	}
+	return fingerprint(m.ca.Raw), m.ca.NotAfter, serverExpires
 }
 
 func loadCA(certPath, keyPath string) (*x509.Certificate, *ecdsa.PrivateKey, error) {
