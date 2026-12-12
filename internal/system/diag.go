@@ -154,3 +154,6 @@ func mounts() string {
 	}
 	return strings.Join(out, "\n")
 }
+
+// Redact removes every line that mentions a password.
+func Redact(s string) string { return redact(s) }

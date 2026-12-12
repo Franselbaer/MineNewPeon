@@ -31,6 +31,7 @@ func (r *fakeRT) Backend() miner.Backend     { return fakeBackend{} }
 func (r *fakeRT) Apply() error               { r.applied++; return nil }
 func (r *fakeRT) Restart()                   {}
 func (r *fakeRT) MinerUptime() time.Duration { return time.Minute }
+func (r *fakeRT) MinerOutput(n int) string   { return "pool 0 alive" }
 
 func setup(t *testing.T) (*Server, *fakeRT, http.Handler) {
 	st, err := config.Load(filepath.Join(t.TempDir(), "c.json"))

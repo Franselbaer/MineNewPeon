@@ -32,6 +32,8 @@ type Runtime interface {
 	Apply() error
 	Restart()
 	MinerUptime() time.Duration
+	// MinerOutput returns the last n lines the miner printed.
+	MinerOutput(n int) string
 }
 
 // TLSControl ist die Verbindung zum Zertifikat (nil, wenn HTTPS aus ist).
@@ -157,7 +159,9 @@ func defaultGate(r *http.Request) int {
 
 // diag liefert Diagnoseangaben (Kernel, USB, Treiber, udev, Log) für die Seite "Diagnostics".
 func (s *Server) diag(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{"sections": system.Diagnostics("/var/log/minenewpeon.log")})
+	secs := system.Diagnostics("/var/log/minenewpeon.log")
+	secs = append(secs, system.Section{Title: "Miner output (last 60 lines)", Text: system.Redact(s.RT.MinerOutput(60))})
+	writeJSON(w, map[string]any{"sections": secs})
 }
 
 func (s *Server) tlsInfo(w http.ResponseWriter, r *http.Request) {
