@@ -163,7 +163,7 @@ Eigene lokale CA genügt, kein Let's Encrypt.
   - der Name, den der Pi per DHCP bekommen hat (aus dem Lease des Netzwerkdienstes, je nach Image systemd-networkd,
     NetworkManager oder dhcpcd; ersatzweise Rückwärtsauflösung der eigenen IP), auch mit der Domain aus dem Lease
   - alle lokalen IP-Adressen (v4 und v6, ohne Link-Local-Zwang)
-- Der Daemon prüft die Liste beim Start und danach einmal täglich. Zusätzlich löst ein Verbindungsaufbau mit einem Namen
+- Der Daemon prüft die Liste bei jedem Start des Dienstes (also nach jedem Reboot) und danach einmal täglich. Zusätzlich löst ein Verbindungsaufbau mit einem Namen
   oder einer IP, die nicht im Zertifikat steht, sofort eine Neuprüfung aus (höchstens alle 5 Minuten). So kostet die
   Prüfung im Leerlauf nichts, und ein DHCP-Wechsel der IP wird beim nächsten Aufruf behoben. Weicht die Liste ab oder läuft
   das Zertifikat in weniger als 30 Tagen ab, stellt er ein neues aus und lädt es ohne Neustart (`tls.Config.GetCertificate`).
