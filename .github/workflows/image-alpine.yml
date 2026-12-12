@@ -3,9 +3,16 @@ name: Image Alpine
 # Prototyp: schlankes Alpine-Image für Raspberry Pi 1 (ARMv6). Manuell oder bei Release-Tags.
 on:
   workflow_dispatch:
+  # Pull requests only when the image itself changes (build script, overlay, boot test, this workflow).
+  pull_request:
+    branches: [dev, main]
+    paths: ['image/alpine/**', '.github/workflows/image-alpine.yml']
   push:
-    branches: ['feature/alpine**', 'bug/alpine**']
     tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+concurrency:
+  group: image-alpine-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
