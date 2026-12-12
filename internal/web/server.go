@@ -293,15 +293,15 @@ type minerRelease struct {
 }
 
 type minerVersionsOut struct {
-	Arch         string         `json:"arch"`
-	Current      string         `json:"current"`
-	Bundled      bool           `json:"bundled"`
-	Installed    []string       `json:"installed"`
-	Available    []minerRelease `json:"available"`
-	ReleasesErr  string         `json:"releases_error,omitempty"`
-	SigEnforced  bool           `json:"signature_enforced"`
-	Status       installer.Status `json:"status"`
-	Repo         string         `json:"repo"`
+	Arch        string           `json:"arch"`
+	Current     string           `json:"current"`
+	Bundled     bool             `json:"bundled"`
+	Installed   []string         `json:"installed"`
+	Available   []minerRelease   `json:"available"`
+	ReleasesErr string           `json:"releases_error,omitempty"`
+	SigEnforced bool             `json:"signature_enforced"`
+	Status      installer.Status `json:"status"`
+	Repo        string           `json:"repo"`
 }
 
 func (s *Server) minerVersions(w http.ResponseWriter, r *http.Request) {

@@ -104,7 +104,7 @@ func newFixture(t *testing.T, pkgs map[string][]byte, sign bool, badSum bool) *f
 	mux.HandleFunc("/repos/o/r/releases", func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(rels) })
 	f.m = &Manager{
 		APIBase: f.srv.URL, Repo: "o/r", Dir: filepath.Join(t.TempDir(), "bfgminer"), Arch: "amd64",
-		AllowURL: func(u *url.URL) bool { return u.Host == strings.TrimPrefix(f.srv.URL, "http://") },
+		AllowURL:    func(u *url.URL) bool { return u.Host == strings.TrimPrefix(f.srv.URL, "http://") },
 		HealthyWait: time.Second,
 	}
 	return f
@@ -160,10 +160,10 @@ func TestChecksumMismatchRejected(t *testing.T) {
 
 func TestUnsafeArchivesRejected(t *testing.T) {
 	cases := map[string][]entry{
-		"Pfad nach oben":   {{name: "opt/bfgminer/../../evil", body: "x", mode: 0o644}},
-		"fremder Pfad":     {{name: "etc/passwd", body: "x", mode: 0o644}},
-		"absoluter Link":   {{name: "opt/bfgminer/bin/x", typ: tar.TypeSymlink, link: "/etc/passwd"}},
-		"Link nach außen":  {{name: "opt/bfgminer/bin/x", typ: tar.TypeSymlink, link: "../../../etc/passwd"}},
+		"Pfad nach oben":  {{name: "opt/bfgminer/../../evil", body: "x", mode: 0o644}},
+		"fremder Pfad":    {{name: "etc/passwd", body: "x", mode: 0o644}},
+		"absoluter Link":  {{name: "opt/bfgminer/bin/x", typ: tar.TypeSymlink, link: "/etc/passwd"}},
+		"Link nach außen": {{name: "opt/bfgminer/bin/x", typ: tar.TypeSymlink, link: "../../../etc/passwd"}},
 		"Linkkette nach außen": {
 			{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o755},
 			{name: "opt/bfgminer/sub/a", typ: tar.TypeSymlink, link: ".."},
