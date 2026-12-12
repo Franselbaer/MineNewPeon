@@ -127,7 +127,7 @@ flowchart LR
 
 Es wird nichts lokal installiert oder gebaut. Alles läuft in GitHub Actions (Go-Prüfung, Funktionstest im Container mit
 BFGMiner 5.5.0 aus dem Quellcode, Mock-Pool unter `tools/mockpool`). Der Test begrenzt sich selbst auf höchstens
-170 Sekunden und einen CPU-Kern.
+280 Sekunden und einen CPU-Kern.
 
 ## Lizenz
 

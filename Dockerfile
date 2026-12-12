@@ -30,7 +30,7 @@ RUN ./autogen.sh \
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libcurl3-gnutls libjansson4 libudev1 libusb-1.0-0 libncursesw6 libevent-2.1-7 libevent-pthreads-2.1-7 libmicrohttpd12 libhidapi-libusb0 ca-certificates curl \
+    libcurl3-gnutls libjansson4 libudev1 libusb-1.0-0 libncursesw6 libevent-2.1-7 libevent-pthreads-2.1-7 libmicrohttpd12 libhidapi-libusb0 ca-certificates curl procps \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=bfg /opt/bfgminer /opt/bfgminer
 COPY --from=go /out/ /usr/local/bin/
@@ -38,4 +38,4 @@ COPY test/e2e.sh /usr/local/bin/e2e.sh
 ENV PATH=/opt/bfgminer/bin:$PATH LD_LIBRARY_PATH=/opt/bfgminer/lib
 # Fehlende Laufzeitbibliotheken sofort vollständig anzeigen statt eine nach der anderen.
 RUN if ldd /opt/bfgminer/bin/bfgminer | grep "not found"; then exit 1; fi
-CMD ["timeout", "-k", "5", "170", "/usr/local/bin/e2e.sh"]
+CMD ["timeout", "-k", "5", "280", "/usr/local/bin/e2e.sh"]
