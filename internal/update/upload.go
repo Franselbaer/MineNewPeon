@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"github.com/Franselbaer/MineNewPeon/internal/verify"
 )
@@ -77,7 +78,17 @@ func (m *Manager) InstallStaged(path, name string, sums, sig []byte) (err error)
 		if err := verify.VerifySums(sums, sig, m.Keys); err != nil {
 			return fmt.Errorf("signature invalid: %w", err)
 		}
-		if err := verify.CheckSum(sums, filepath.Base(name), sum); err != nil {
+		// The file name comes from the browser. A validly signed package for another architecture or an older
+		// version must not pass, so the name has to match this device and the version must not go backwards.
+		base := filepath.Base(name)
+		tag, ok := m.tagFromName(base)
+		if !ok {
+			return fmt.Errorf("the file name must be minenewpeon-<version>-alpine-%s.apkovl.tar.gz (this device is %s)", m.Arch, m.Arch)
+		}
+		if _, cur := parseTag(m.Current); cur && Newer(m.Current, tag) {
+			return fmt.Errorf("%s is older than the installed %s; downgrades are not accepted with signatures enforced", tag, m.Current)
+		}
+		if err := verify.CheckSum(sums, base, sum); err != nil {
 			return fmt.Errorf("checksum does not match the signed list: %w", err)
 		}
 	}
@@ -93,4 +104,14 @@ func (m *Manager) InstallStaged(path, name string, sums, sig []byte) (err error)
 	}
 	m.set("restarting", "", "The device is restarting")
 	return m.Restart()
+}
+
+// tagFromName returns the version in a package name for this device's architecture.
+func (m *Manager) tagFromName(name string) (string, bool) {
+	re := regexp.MustCompile(`^minenewpeon-(v[0-9]+\.[0-9]+\.[0-9]+)-alpine-` + regexp.QuoteMeta(m.Arch) + `\.apkovl\.tar\.gz$`)
+	g := re.FindStringSubmatch(name)
+	if g == nil {
+		return "", false
+	}
+	return g[1], true
 }

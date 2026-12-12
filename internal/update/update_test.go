@@ -294,3 +294,28 @@ func TestUploadRejectsBadArchive(t *testing.T) {
 		t.Fatal("boot partition must stay untouched")
 	}
 }
+
+func TestUploadRejectsOtherArchAndDowngrade(t *testing.T) {
+	pkg := apkovl(t, goodFiles...)
+	s := sha256.Sum256(pkg)
+	try := func(name, current string) (*fixture, error) {
+		f := newFixture(t, "v0.2.0", current, nil, "")
+		sums := []byte(hex.EncodeToString(s[:]) + "  " + name + "\n")
+		return f, f.m.InstallStaged(stage(t, f, pkg), name, sums, f.sig(sums))
+	}
+	// validly signed, but built for another architecture
+	if f, err := try("minenewpeon-v0.2.0-alpine-armv7.apkovl.tar.gz", "v0.1.6"); err == nil || f.restarts != 0 {
+		t.Fatal("package for another architecture must be rejected")
+	}
+	// validly signed, but older than the installed version
+	if f, err := try("minenewpeon-v0.1.0-alpine-armv6.apkovl.tar.gz", "v0.1.6"); err == nil || f.restarts != 0 {
+		t.Fatal("downgrade must be rejected")
+	}
+	// same version (reinstall) and a newer one are fine
+	if f, err := try("minenewpeon-v0.1.6-alpine-armv6.apkovl.tar.gz", "v0.1.6"); err != nil || f.restarts != 1 {
+		t.Fatalf("reinstall of the same version: %v", err)
+	}
+	if f, err := try("minenewpeon-v0.3.0-alpine-armv6.apkovl.tar.gz", "v0.1.6"); err != nil || f.restarts != 1 {
+		t.Fatalf("newer version: %v", err)
+	}
+}
