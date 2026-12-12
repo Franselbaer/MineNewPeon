@@ -5,6 +5,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/Franselbaer/MineNewPeon/internal/poollist"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
 	"github.com/Franselbaer/MineNewPeon/internal/system"
+	"github.com/Franselbaer/MineNewPeon/internal/update"
 )
 
 //go:embed ui/*
@@ -45,6 +47,8 @@ type Server struct {
 	TLS     TLSControl
 	// Miners lädt und verwaltet Miner-Versionen (kann nil sein, dann ist die Seite "Miner" leer).
 	Miners *installer.Manager
+	// Update tauscht auf dem Alpine-Image die Boot-Konfiguration gegen eine neue Version (kann nil sein).
+	Update *update.Manager
 
 	auth authCache
 }
@@ -78,6 +82,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /graph/{tier}", s.graph)
 	mux.HandleFunc("GET /api/tls/info", s.tlsInfo)
 	mux.HandleFunc("GET /api/diag", s.diag)
+	mux.HandleFunc("GET /api/update", s.updateInfo)
+	mux.HandleFunc("POST /api/update/install", s.updateInstall)
 	mux.Handle("GET /", cacheStatic(http.FileServerFS(mustSub())))
 	return s.guard(mux)
 }
@@ -475,4 +481,54 @@ func (s *Server) minerInstall(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) minerActivate(w http.ResponseWriter, r *http.Request) {
 	s.minerAction(w, r, func(ctx context.Context, tag string) error { return s.Miners.Activate(ctx, tag) })
+}
+
+type updateOut struct {
+	update.Info
+	Status update.Status `json:"status"`
+	Err    string        `json:"error,omitempty"`
+}
+
+// updateInfo meldet, ob eine neuere Version da ist, und den Stand eines laufenden Updates.
+func (s *Server) updateInfo(w http.ResponseWriter, r *http.Request) {
+	if s.Update == nil {
+		http.Error(w, "Update nicht aktiv", http.StatusNotFound)
+		return
+	}
+	out := updateOut{Status: s.Update.Status()}
+	if s.Update.Busy() { // während des Updates keine zweite Abfrage starten
+		out.Info = update.Info{Current: s.Update.Current, Supported: true}
+		writeJSON(w, out)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	info, err := s.Update.Check(ctx)
+	out.Info = info
+	if err != nil {
+		out.Err = err.Error()
+	}
+	writeJSON(w, out)
+}
+
+// updateInstall startet das Update im Hintergrund. Der Fortschritt steht unter GET /api/update.
+func (s *Server) updateInstall(w http.ResponseWriter, r *http.Request) {
+	if s.Update == nil {
+		http.Error(w, "Update nicht aktiv", http.StatusNotFound)
+		return
+	}
+	if s.Update.Busy() {
+		http.Error(w, "ein Update läuft bereits", http.StatusConflict)
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		if err := s.Update.Install(ctx); err != nil {
+			log.Printf("update: %v", err)
+		}
+	}()
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusAccepted)
+	_, _ = w.Write([]byte(`{"state":"started"}`))
 }

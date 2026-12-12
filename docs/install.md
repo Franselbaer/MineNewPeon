@@ -149,3 +149,20 @@ startet dort nicht, weil es die Pi-Firmware zum Booten braucht.
 - Der Pi Zero fehlt vorerst: er ist durch den Ablauf beim ersten Start (Ethernet mit DHCP) vorerst
   nicht nutzbar, weil er keinen Ethernet-Anschluss hat. Das wird später gesondert angeschaut.
 - Releases sind noch nicht signiert.
+
+## Update ohne Datenverlust
+
+Ab der Version, die diese Funktion enthält, aktualisiert sich das Gerät über die Weboberfläche (**Settings**, Abschnitt
+**Software update**). Passwort, Pools und Einstellungen bleiben erhalten, weil nur die Konfigurationsdatei auf der
+Boot-Partition (`minenewpeon.apkovl.tar.gz`: Daemon, BFGMiner, Systemeinstellungen) ausgetauscht wird, nie die
+Datenpartition.
+
+Ablauf: neueste Version abfragen, Datei laden, SHA-256 prüfen, Inhalt prüfen, Boot-Partition kurz beschreibbar
+einhängen, neue Datei unter einem Hilfsnamen schreiben, die alte als `minenewpeon.apkovl.tar.gz.bak` sichern,
+umbenennen, wieder schreibgeschützt einhängen, neu starten. Bei Stromausfall vor dem Umbenennen bleibt die alte Datei
+unverändert. Bootet das Gerät nach einem Update nicht richtig, SD-Karte an einen PC stecken und die `.bak`-Datei
+wieder in `minenewpeon.apkovl.tar.gz` umbenennen.
+
+Grenzen: Kernel, Firmware und das Alpine-Grundsystem ändert dieser Weg nicht, dafür braucht es weiterhin ein neues
+Image (dabei geht die Datenpartition verloren). Die Prüfsumme stammt aus demselben Release wie die Datei, sie schützt
+vor Übertragungsfehlern, noch nicht vor einem manipulierten Release. Die Signatur kommt später.

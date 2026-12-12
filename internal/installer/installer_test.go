@@ -20,6 +20,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Franselbaer/MineNewPeon/internal/fetch"
 )
 
 type entry struct {
@@ -254,7 +256,7 @@ func TestValidationAndHelpers(t *testing.T) {
 	if ArchName("arm") != "armhf" || ArchName("arm64") != "arm64" || ArchName("amd64") != "amd64" {
 		t.Fatal("Architekturnamen")
 	}
-	if defaultAllow(mustURL("http://github.com/x")) || defaultAllow(mustURL("https://evil.example/x")) || !defaultAllow(mustURL("https://objects.githubusercontent.com/x")) {
+	if fetch.DefaultAllow(mustURL("http://github.com/x")) || fetch.DefaultAllow(mustURL("https://evil.example/x")) || !fetch.DefaultAllow(mustURL("https://objects.githubusercontent.com/x")) {
 		t.Fatal("URL-Liste")
 	}
 	d := t.TempDir()
