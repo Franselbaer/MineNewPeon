@@ -10,6 +10,8 @@ Wie man es installiert, steht in der [Installationsanleitung](docs/install.md).
 
 ## Schnellstart
 
+Hinweis: Der Raspberry Pi 1 wird unterstützt, ist aber langsam. Der Start dauert mehrere Minuten und die Oberfläche braucht Geduld (Einzelheiten in der Installationsanleitung).
+
 1. Aus den [Releases](https://github.com/Franselbaer/MineNewPeon/releases) das Image laden:
    `alpine-armv6` für den Raspberry Pi 1. Images für Pi 2 bis 5 folgen.
 2. Mit dem [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (Eintrag "Eigenes Image verwenden") auf eine SD-Karte oder einen USB-Stick schreiben.
