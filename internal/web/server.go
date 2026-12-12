@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -30,13 +29,10 @@ type Runtime interface {
 	MinerUptime() time.Duration
 }
 
-// TLSControl ist die Verbindung zur lokalen CA (nil, wenn HTTPS aus ist).
+// TLSControl ist die Verbindung zum Zertifikat (nil, wenn HTTPS aus ist).
 type TLSControl interface {
-	// Dropped zählt Namen und Adressen, die wegen der CA-Beschränkung nicht im Zertifikat stehen.
-	Dropped() int
-	RegenerateCA() error
-	// Info liefert den SHA-256-Fingerabdruck der CA und die Ablaufdaten von CA und Serverzertifikat.
-	Info() (fingerprint string, caExpires, serverExpires time.Time)
+	// Info liefert den SHA-256-Fingerabdruck, das Ablaufdatum und die Namen und Adressen des Zertifikats.
+	Info() (fingerprint string, expires time.Time, names []string)
 }
 
 type Server struct {
@@ -44,9 +40,7 @@ type Server struct {
 	RT      Runtime
 	Stats   *stats.Store
 	Version string
-	// CAFile ist die öffentliche CA-Datei (nur das Zertifikat), die /ca.pem ausliefert.
-	CAFile string
-	TLS    TLSControl
+	TLS     TLSControl
 }
 
 type Status struct {
@@ -71,21 +65,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/password", s.setPassword)
 	mux.HandleFunc("POST /api/action/{name}", s.action)
 	mux.HandleFunc("GET /graph/{tier}", s.graph)
-	mux.HandleFunc("GET /ca.pem", s.caPEM)
-	mux.HandleFunc("GET /api/tls", s.tlsStatus)
 	mux.HandleFunc("GET /api/tls/info", s.tlsInfo)
-	mux.HandleFunc("POST /api/tls/regenerate-ca", s.tlsRegenerate)
 	mux.Handle("GET /", http.FileServerFS(mustSub()))
 	return s.guard(mux)
 }
 
 func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Die CA-Datei braucht man vor dem Vertrauen, also ohne Anmeldung, aber nur über HTTPS.
-		if r.Method == http.MethodGet && r.URL.Path == "/ca.pem" && r.TLS != nil {
-			next.ServeHTTP(w, r)
-			return
-		}
 		hash := s.Cfg.Get().PasswordHash
 		if hash != "" {
 			_, pw, ok := r.BasicAuth()
@@ -109,53 +95,13 @@ func (s *Server) guard(next http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) caPEM(w http.ResponseWriter, r *http.Request) {
-	if s.CAFile == "" || r.TLS == nil {
-		http.NotFound(w, r)
-		return
-	}
-	b, err := os.ReadFile(s.CAFile)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	// Sicherung: nie einen privaten Schlüssel ausliefern.
-	if strings.Contains(string(b), "PRIVATE KEY") {
-		http.Error(w, "ungültige CA-Datei", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "application/x-pem-file")
-	w.Header().Set("Content-Disposition", `attachment; filename="minenewpeon-ca.pem"`)
-	_, _ = w.Write(b)
-}
-
-func (s *Server) tlsStatus(w http.ResponseWriter, r *http.Request) {
-	if s.TLS == nil {
-		writeJSON(w, map[string]any{"enabled": false, "dropped": 0})
-		return
-	}
-	writeJSON(w, map[string]any{"enabled": true, "dropped": s.TLS.Dropped()})
-}
-
 func (s *Server) tlsInfo(w http.ResponseWriter, r *http.Request) {
 	if s.TLS == nil {
 		writeJSON(w, map[string]any{"enabled": false})
 		return
 	}
-	fp, caExp, srvExp := s.TLS.Info()
-	writeJSON(w, map[string]any{"enabled": true, "fingerprint": fp, "ca_expires": caExp.Format(time.RFC3339), "server_expires": srvExp.Format(time.RFC3339)})
-}
-
-func (s *Server) tlsRegenerate(w http.ResponseWriter, r *http.Request) {
-	if s.TLS == nil {
-		http.Error(w, "HTTPS ist nicht aktiv", http.StatusConflict)
-		return
-	}
-	if err := s.TLS.RegenerateCA(); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	writeJSON(w, map[string]bool{"ok": true})
+	fp, exp, names := s.TLS.Info()
+	writeJSON(w, map[string]any{"enabled": true, "fingerprint": fp, "expires": exp.Format(time.RFC3339), "names": names})
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

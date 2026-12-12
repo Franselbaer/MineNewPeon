@@ -1,4 +1,4 @@
-// Package tlsca verwaltet eine lokale CA und das Serverzertifikat der Weboberfläche.
+// Package tlsca verwaltet das selbstsignierte Serverzertifikat der Weboberfläche.
 package tlsca
 
 import (
@@ -24,59 +24,17 @@ import (
 	"time"
 )
 
-// Das Serverzertifikat wird erneuert, wenn es in weniger als 30 Tagen abläuft.
+// Das Zertifikat wird erneuert, wenn es in weniger als 30 Tagen abläuft.
 const renewBefore = 30 * 24 * time.Hour
 
 // Ein Verbindungsaufbau mit unbekanntem Namen oder unbekannter Adresse löst höchstens alle 5 Minuten eine Neuprüfung aus.
 const sniInterval = 5 * time.Minute
 
-const serverValidity = 90 * 24 * time.Hour
+const validity = 365 * 24 * time.Hour
 
-const caValidity = 5 * 365 * 24 * time.Hour
-
-// baseDomains und baseRanges begrenzen, wofür die CA Zertifikate ausstellen darf (kritische Name Constraints).
-// Ein gestohlener CA-Schlüssel taugt damit nicht für beliebige Webseiten.
-var baseDomains = []string{"local", "localhost", "lan", "home.arpa", "fritz.box", "internal", "home", "localdomain"}
-
-var baseRanges = []string{"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10"}
-
-func permittedRanges() []*net.IPNet {
-	var out []*net.IPNet
-	for _, c := range baseRanges {
-		if _, n, err := net.ParseCIDR(c); err == nil {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
-func permittedDNS(name string, domains []string) bool {
-	if len(domains) == 0 {
-		return true
-	}
-	for _, d := range domains {
-		if name == d || strings.HasSuffix(name, "."+d) {
-			return true
-		}
-	}
-	return false
-}
-
-func permittedIP(ip net.IP, ranges []*net.IPNet) bool {
-	if len(ranges) == 0 {
-		return true
-	}
-	for _, r := range ranges {
-		if r.Contains(ip) {
-			return true
-		}
-	}
-	return false
-}
-
-// Manager hält die CA und das aktuelle Serverzertifikat.
+// Manager hält den Schlüssel und das aktuelle selbstsignierte Zertifikat.
 type Manager struct {
-	// Dir enthält ca.pem, ca.key, server.pem und server.key.
+	// Dir enthält server.key, server.pem und server.fingerprint.
 	Dir string
 	// SANs liefert die gewünschten Namen und IP-Adressen (Standard: SystemNames).
 	SANs func() ([]string, []net.IP)
@@ -84,21 +42,16 @@ type Manager struct {
 	Now func() time.Time
 
 	mu      sync.Mutex
-	ca      *x509.Certificate
-	caKey   *ecdsa.PrivateKey
+	key     *ecdsa.PrivateKey
 	cert    *tls.Certificate
 	leaf    *x509.Certificate
 	lastSNI time.Time
-	dropped int
 }
 
 // New legt einen Manager für das Verzeichnis dir an.
 func New(dir string) *Manager {
 	return &Manager{Dir: dir, SANs: SystemNames, Now: time.Now}
 }
-
-// CAPath ist der Pfad der öffentlichen CA-Datei.
-func (m *Manager) CAPath() string { return filepath.Join(m.Dir, "ca.pem") }
 
 func (m *Manager) now() time.Time {
 	if m.Now == nil {
@@ -107,83 +60,30 @@ func (m *Manager) now() time.Time {
 	return m.Now()
 }
 
-func (m *Manager) rawSans() ([]string, []net.IP) {
+func (m *Manager) sans() ([]string, []net.IP) {
 	f := m.SANs
 	if f == nil {
 		f = SystemNames
 	}
-	return normalize(f())
-}
-
-// sans liefert die gewünschten Namen und Adressen ohne die, die außerhalb der CA-Beschränkung liegen.
-func (m *Manager) sans() ([]string, []net.IP) {
-	rawDNS, rawIPs := m.rawSans()
-	var dns []string
-	var ips []net.IP
-	drop := 0
-	for _, n := range rawDNS {
-		if permittedDNS(n, m.ca.PermittedDNSDomains) {
-			dns = append(dns, n)
-		} else {
-			drop++
-		}
-	}
-	for _, ip := range rawIPs {
-		if permittedIP(ip, m.ca.PermittedIPRanges) {
-			ips = append(ips, ip)
-		} else {
-			drop++
-		}
-	}
-	if drop != m.dropped && drop > 0 {
-		log.Printf("TLS: %d Name(n) oder Adresse(n) liegen außerhalb der CA-Beschränkung und fehlen im Zertifikat; CA auf der Seite HTTPS neu erzeugen", drop)
-	}
-	m.dropped = drop
+	dns, ips := normalize(f())
 	if len(dns) == 0 && len(ips) == 0 {
 		dns = []string{"minenewpeon.local"}
 	}
 	return dns, ips
 }
 
-// Dropped liefert die Zahl der Namen und Adressen, die wegen der CA-Beschränkung nicht im Zertifikat stehen.
-func (m *Manager) Dropped() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.dropped
-}
-
-// RegenerateCA erzeugt eine neue CA (mit den aktuellen Namen in der Beschränkung) und stellt das Zertifikat neu aus.
-// Die CA muss danach in den Browsern neu importiert werden.
-func (m *Manager) RegenerateCA() error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if err := os.MkdirAll(m.Dir, 0o750); err != nil {
-		return err
-	}
-	if err := m.createCA(); err != nil {
-		return err
-	}
-	m.cert, m.leaf = nil, nil
-	_ = os.Remove(filepath.Join(m.Dir, "server.pem"))
-	_, err := m.refreshLocked()
-	return err
-}
-
-// Init lädt oder erzeugt die CA und prüft das Serverzertifikat (Prüfung beim Start).
+// Init lädt Schlüssel und Zertifikat oder erzeugt sie und prüft die SAN-Liste (Prüfung beim Start).
 func (m *Manager) Init() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := os.MkdirAll(m.Dir, 0o750); err != nil {
 		return err
 	}
-	if err := m.loadOrCreateCA(); err != nil {
+	m.loadKey()
+	if _, err := m.refreshLocked(); err != nil {
 		return err
 	}
-	if err := m.ensureFingerprint(); err != nil {
-		return err
-	}
-	_, err := m.refreshLocked()
-	return err
+	return m.ensureFingerprint()
 }
 
 // Refresh vergleicht die SAN-Liste und die Restlaufzeit mit dem Zertifikat und stellt bei Bedarf ein neues aus.
@@ -195,9 +95,6 @@ func (m *Manager) Refresh() (bool, error) {
 }
 
 func (m *Manager) refreshLocked() (bool, error) {
-	if m.ca == nil {
-		return false, errors.New("CA nicht geladen")
-	}
 	dns, ips := m.sans()
 	if m.cert == nil {
 		m.loadServer()
@@ -277,6 +174,30 @@ func (m *Manager) allowSNI() bool {
 	return true
 }
 
+// Info liefert den SHA-256-Fingerabdruck, das Ablaufdatum und die Namen und Adressen des Zertifikats.
+func (m *Manager) Info() (fp string, expires time.Time, names []string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.leaf == nil {
+		return "", time.Time{}, nil
+	}
+	names = slices.Clone(m.leaf.DNSNames)
+	for _, ip := range m.leaf.IPAddresses {
+		names = append(names, ip.String())
+	}
+	return fingerprint(m.leaf.Raw), m.leaf.NotAfter, names
+}
+
+// fingerprint liefert den SHA-256-Fingerabdruck des DER-Zertifikats wie openssl ihn zeigt (Hex, Doppelpunkte).
+func fingerprint(der []byte) string {
+	sum := sha256.Sum256(der)
+	parts := make([]string, len(sum))
+	for i, b := range sum {
+		parts[i] = fmt.Sprintf("%02X", b)
+	}
+	return strings.Join(parts, ":")
+}
+
 // sansMatch vergleicht die Namen und Adressen im Zertifikat mit den gewünschten.
 func sansMatch(leaf *x509.Certificate, dns []string, ips []net.IP) bool {
 	a, b := slices.Clone(leaf.DNSNames), slices.Clone(dns)
@@ -294,142 +215,68 @@ func ipStrings(ips []net.IP) []string {
 	return out
 }
 
-func (m *Manager) loadOrCreateCA() error {
-	cert, key, err := loadCA(m.CAPath(), filepath.Join(m.Dir, "ca.key"))
-	if err == nil {
-		m.ca, m.caKey = cert, key
-		return nil
+// loadKey lädt den vorhandenen Schlüssel (fehlt er, entsteht beim Ausstellen ein neuer).
+func (m *Manager) loadKey() {
+	b, err := os.ReadFile(filepath.Join(m.Dir, "server.key"))
+	if err != nil {
+		return
 	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("CA laden: %w", err)
+	blk, _ := pem.Decode(b)
+	if blk == nil {
+		return
 	}
-	return m.createCA()
+	if key, err := x509.ParseECPrivateKey(blk.Bytes); err == nil {
+		m.key = key
+	}
 }
 
-func (m *Manager) createCA() error {
-	certPath, keyPath := m.CAPath(), filepath.Join(m.Dir, "ca.key")
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return err
-	}
-	serial, err := newSerial()
-	if err != nil {
-		return err
-	}
-	now := m.now()
-	domains := slices.Clone(baseDomains)
-	names, _ := m.rawSans()
-	for _, n := range names {
-		if !slices.Contains(domains, n) {
-			domains = append(domains, n)
-		}
-	}
-	tmpl := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "MineNewPeon Local CA"}, NotBefore: now.Add(-time.Hour), NotAfter: now.Add(caValidity), KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign, BasicConstraintsValid: true, IsCA: true, MaxPathLen: 0, MaxPathLenZero: true, PermittedDNSDomainsCritical: true, PermittedDNSDomains: domains, PermittedIPRanges: permittedRanges()}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	if err != nil {
-		return err
-	}
-	cert, err := x509.ParseCertificate(der)
-	if err != nil {
-		return err
-	}
-	keyDER, err := x509.MarshalECPrivateKey(key)
-	if err != nil {
-		return err
-	}
-	if err := writeFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
-		return err
-	}
-	if err := writeFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644); err != nil {
-		return err
-	}
-	m.ca, m.caKey = cert, key
-	return writeFile(filepath.Join(m.Dir, "ca.fingerprint"), []byte(fingerprint(der)+"\n"), 0o644)
-}
-
-// ensureFingerprint legt ca.fingerprint an, falls die Datei fehlt.
-func (m *Manager) ensureFingerprint() error {
-	p := filepath.Join(m.Dir, "ca.fingerprint")
-	if _, err := os.Stat(p); err == nil {
-		return nil
-	}
-	return writeFile(p, []byte(fingerprint(m.ca.Raw)+"\n"), 0o644)
-}
-
-// fingerprint liefert den SHA-256-Fingerabdruck des DER-Zertifikats wie openssl ihn zeigt (Hex, Doppelpunkte).
-func fingerprint(der []byte) string {
-	sum := sha256.Sum256(der)
-	parts := make([]string, len(sum))
-	for i, b := range sum {
-		parts[i] = fmt.Sprintf("%02X", b)
-	}
-	return strings.Join(parts, ":")
-}
-
-// Info liefert den Fingerabdruck der CA und die Ablaufdaten von CA und Serverzertifikat.
-func (m *Manager) Info() (fp string, caExpires, serverExpires time.Time) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.ca == nil {
-		return "", time.Time{}, time.Time{}
-	}
-	if m.leaf != nil {
-		serverExpires = m.leaf.NotAfter
-	}
-	return fingerprint(m.ca.Raw), m.ca.NotAfter, serverExpires
-}
-
-func loadCA(certPath, keyPath string) (*x509.Certificate, *ecdsa.PrivateKey, error) {
-	cb, err := os.ReadFile(certPath)
-	if err != nil {
-		return nil, nil, err
-	}
-	kb, err := os.ReadFile(keyPath)
-	if err != nil {
-		return nil, nil, err
-	}
-	cp, _ := pem.Decode(cb)
-	kp, _ := pem.Decode(kb)
-	if cp == nil || kp == nil {
-		return nil, nil, errors.New("kein PEM in CA-Dateien")
-	}
-	cert, err := x509.ParseCertificate(cp.Bytes)
-	if err != nil {
-		return nil, nil, err
-	}
-	key, err := x509.ParseECPrivateKey(kp.Bytes)
-	if err != nil {
-		return nil, nil, err
-	}
-	return cert, key, nil
-}
-
-// loadServer lädt ein vorhandenes Serverzertifikat, sofern die CA es signiert hat.
+// loadServer lädt ein vorhandenes Zertifikat, sofern es zum Schlüssel passt.
 func (m *Manager) loadServer() {
-	c, err := tls.LoadX509KeyPair(filepath.Join(m.Dir, "server.pem"), filepath.Join(m.Dir, "server.key"))
+	if m.key == nil {
+		return
+	}
+	b, err := os.ReadFile(filepath.Join(m.Dir, "server.pem"))
 	if err != nil {
 		return
 	}
-	leaf, err := x509.ParseCertificate(c.Certificate[0])
-	if err != nil || leaf.CheckSignatureFrom(m.ca) != nil {
+	blk, _ := pem.Decode(b)
+	if blk == nil {
 		return
 	}
-	c.Leaf = leaf
-	m.cert, m.leaf = &c, leaf
+	leaf, err := x509.ParseCertificate(blk.Bytes)
+	if err != nil {
+		return
+	}
+	pub, ok := leaf.PublicKey.(*ecdsa.PublicKey)
+	if !ok || !pub.Equal(&m.key.PublicKey) {
+		return
+	}
+	m.cert = &tls.Certificate{Certificate: [][]byte{leaf.Raw}, PrivateKey: m.key, Leaf: leaf}
+	m.leaf = leaf
 }
 
 func (m *Manager) issueLocked(dns []string, ips []net.IP) error {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return err
+	if m.key == nil {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			return err
+		}
+		keyDER, err := x509.MarshalECPrivateKey(key)
+		if err != nil {
+			return err
+		}
+		if err := writeFile(filepath.Join(m.Dir, "server.key"), pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
+			return err
+		}
+		m.key = key
 	}
-	serial, err := newSerial()
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
 	if err != nil {
 		return err
 	}
 	now := m.now()
-	tmpl := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "MineNewPeon"}, NotBefore: now.Add(-time.Hour), NotAfter: now.Add(serverValidity), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, DNSNames: dns, IPAddresses: ips}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, m.ca, &key.PublicKey, m.caKey)
+	tmpl := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "MineNewPeon"}, NotBefore: now.Add(-time.Hour), NotAfter: now.Add(validity), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true, DNSNames: dns, IPAddresses: ips}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &m.key.PublicKey, m.key)
 	if err != nil {
 		return err
 	}
@@ -437,23 +284,21 @@ func (m *Manager) issueLocked(dns []string, ips []net.IP) error {
 	if err != nil {
 		return err
 	}
-	keyDER, err := x509.MarshalECPrivateKey(key)
-	if err != nil {
-		return err
-	}
-	if err := writeFile(filepath.Join(m.Dir, "server.key"), pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
-		return err
-	}
 	if err := writeFile(filepath.Join(m.Dir, "server.pem"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644); err != nil {
 		return err
 	}
-	m.cert = &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}
+	m.cert = &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: m.key, Leaf: leaf}
 	m.leaf = leaf
-	return nil
+	return writeFile(filepath.Join(m.Dir, "server.fingerprint"), []byte(fingerprint(der)+"\n"), 0o644)
 }
 
-func newSerial() (*big.Int, error) {
-	return rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
+// ensureFingerprint legt server.fingerprint an, falls die Datei fehlt.
+func (m *Manager) ensureFingerprint() error {
+	p := filepath.Join(m.Dir, "server.fingerprint")
+	if _, err := os.Stat(p); err == nil || m.leaf == nil {
+		return nil
+	}
+	return writeFile(p, []byte(fingerprint(m.leaf.Raw)+"\n"), 0o644)
 }
 
 // writeFile schreibt die Datei und setzt die Rechte auch dann, wenn sie schon existierte.

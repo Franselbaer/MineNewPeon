@@ -59,7 +59,7 @@ PW=$(cat "$T/state-cpu/initial-password")
 wait_for "CPU-Gerät erscheint" "api http://127.0.0.1:8081/api/status | grep -q '\"Name\":\"CPU'" 60
 wait_for "CPU-Miner liefert angenommene Shares" "api http://127.0.0.1:8081/api/status | grep -Eq '\"Accepted\":[1-9]'" 90
 
-# --- HTTPS: eigene CA, Redirect von HTTP ---
+# --- HTTPS: selbstsigniertes Zertifikat, Redirect von HTTP ---
 pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
 cat >"$T/config-tls.json" <<JSON
 {"listen":"127.0.0.1:8082","listen_tls":"127.0.0.1:8443","state_dir":"$T/state-tls",
@@ -69,8 +69,9 @@ JSON
 minenewpeon -config "$T/config-tls.json" >"$T/daemon-tls.log" 2>&1 &
 wait_for "TLS-Initialpasswort" "test -s $T/state-tls/initial-password" 15
 PW=$(cat "$T/state-tls/initial-password")
-wait_for "HTTPS mit eigener CA antwortet" "curl -sS --max-time 10 --fail-with-body --cacert $T/state-tls/tls/ca.pem -u admin:$PW https://localhost:8443/" 20
+wait_for "HTTPS antwortet" "curl -sS --max-time 10 --fail-with-body -k -u admin:$PW https://localhost:8443/" 20
 test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8082/)" = 308 || fail "HTTP leitet nicht per 308 um"
-curl -sS --max-time 10 --cacert "$T/state-tls/tls/ca.pem" https://localhost:8443/ca.pem | grep -q 'BEGIN CERTIFICATE' || fail "ca.pem ohne Anmeldung nicht abrufbar"
+curl -sSk --max-time 10 -u "admin:$PW" https://localhost:8443/api/tls/info | grep -q fingerprint || fail "api/tls/info ohne Fingerabdruck"
+test -s "$T/state-tls/tls/server.fingerprint" || fail "server.fingerprint fehlt"
 echo "ok: HTTPS und Redirect"
 echo "ALLE FUNKTIONSTESTS BESTANDEN"

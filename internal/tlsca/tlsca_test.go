@@ -2,12 +2,9 @@ package tlsca
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
-	"math/big"
 	"net"
 	"os"
 	"path/filepath"
@@ -67,17 +64,11 @@ func TestIssueAndVerify(t *testing.T) {
 	if len(leaf.IPAddresses) != 1 || !leaf.IPAddresses[0].Equal(net.ParseIP("192.168.1.5")) {
 		t.Fatalf("IPAddresses: %v", leaf.IPAddresses)
 	}
-	if d := leaf.NotAfter.Sub(clk.t); d < 89*24*time.Hour || d > 91*24*time.Hour {
+	if d := leaf.NotAfter.Sub(clk.t); d < 364*24*time.Hour || d > 366*24*time.Hour {
 		t.Fatalf("Laufzeit: %v", d)
 	}
-	b, err := os.ReadFile(m.CAPath())
-	if err != nil {
-		t.Fatal(err)
-	}
 	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(b) {
-		t.Fatal("ca.pem nicht lesbar")
-	}
+	pool.AddCert(leaf)
 	for _, host := range []string{"pi.local", "minenewpeon.local", "192.168.1.5"} {
 		if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: host, CurrentTime: clk.t}); err != nil {
 			t.Fatalf("Verify %s: %v", host, err)
@@ -86,18 +77,12 @@ func TestIssueAndVerify(t *testing.T) {
 	if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "fremd.local", CurrentTime: clk.t}); err == nil {
 		t.Fatal("fremder Name darf nicht passen")
 	}
-	if !m.ca.IsCA || m.ca.NotAfter.Sub(clk.t) > 6*365*24*time.Hour || !m.ca.MaxPathLenZero || m.ca.MaxPathLen != 0 || !m.ca.PermittedDNSDomainsCritical || len(m.ca.PermittedIPRanges) == 0 {
-		t.Fatal("CA unpassend")
-	}
-	if strings.Contains(string(b), "PRIVATE KEY") {
-		t.Fatal("ca.pem enthält einen Schlüssel")
-	}
 }
 
 func TestRenewOnSANChange(t *testing.T) {
 	m, src, _ := newTest(t)
 	first := current(t, m, "pi.local")
-	caBefore, _ := os.ReadFile(m.CAPath())
+	keyBefore, _ := os.ReadFile(filepath.Join(m.Dir, "server.key"))
 	if renewed, err := m.Refresh(); err != nil || renewed {
 		t.Fatalf("unverändert: renewed=%v err=%v", renewed, err)
 	}
@@ -110,9 +95,9 @@ func TestRenewOnSANChange(t *testing.T) {
 	if second.SerialNumber.Cmp(first.SerialNumber) == 0 || !second.IPAddresses[0].Equal(net.ParseIP("192.168.1.99")) {
 		t.Fatal("Zertifikat nicht ausgetauscht")
 	}
-	caAfter, _ := os.ReadFile(m.CAPath())
-	if string(caBefore) != string(caAfter) {
-		t.Fatal("CA hat sich geändert")
+	keyAfter, _ := os.ReadFile(filepath.Join(m.Dir, "server.key"))
+	if string(keyBefore) != string(keyAfter) {
+		t.Fatal("Schlüssel muss bei Neuausstellung bleiben")
 	}
 	if renewed, _ := m.Refresh(); renewed {
 		t.Fatal("zweite Prüfung darf nicht erneuern")
@@ -122,7 +107,7 @@ func TestRenewOnSANChange(t *testing.T) {
 func TestRenewOnExpiry(t *testing.T) {
 	m, _, clk := newTest(t)
 	first := current(t, m, "pi.local")
-	clk.t = clk.t.Add(59 * 24 * time.Hour)
+	clk.t = clk.t.Add(334 * 24 * time.Hour)
 	if renewed, _ := m.Refresh(); renewed {
 		t.Fatal("bei 31 Tagen Restlaufzeit keine Erneuerung")
 	}
@@ -173,7 +158,7 @@ func TestSNIRateLimit(t *testing.T) {
 
 func TestKeyPermissions(t *testing.T) {
 	m, _, _ := newTest(t)
-	for _, f := range []string{"ca.key", "server.key"} {
+	for _, f := range []string{"server.key"} {
 		st, err := os.Stat(filepath.Join(m.Dir, f))
 		if err != nil {
 			t.Fatal(err)
@@ -196,11 +181,6 @@ func TestReuseOnRestart(t *testing.T) {
 	second := current(t, m2, "pi.local")
 	if first.SerialNumber.Cmp(second.SerialNumber) != 0 {
 		t.Fatal("Zertifikat wurde ohne Anlass neu ausgestellt")
-	}
-	b, _ := os.ReadFile(m.CAPath())
-	blk, _ := pem.Decode(b)
-	if blk == nil || m2.ca.SerialNumber.Cmp(m.ca.SerialNumber) != 0 {
-		t.Fatal("CA wurde neu erzeugt")
 	}
 }
 
@@ -251,103 +231,23 @@ func TestNames(t *testing.T) {
 	}
 }
 
-func TestConstraintsDropForeignNames(t *testing.T) {
-	m, src, clk := newTest(t)
-	src.dns = append(src.dns, "example.com", "host.fritz.box")
-	src.ips = append(src.ips, net.ParseIP("8.8.8.8"), net.ParseIP("10.1.2.3"))
-	renewed, err := m.Refresh()
-	if err != nil || !renewed {
-		t.Fatalf("renewed=%v err=%v", renewed, err)
-	}
-	leaf := current(t, m, "pi.local")
-	if slices.Contains(leaf.DNSNames, "example.com") || !slices.Contains(leaf.DNSNames, "host.fritz.box") {
-		t.Fatalf("DNSNames: %v", leaf.DNSNames)
-	}
-	for _, ip := range leaf.IPAddresses {
-		if ip.Equal(net.ParseIP("8.8.8.8")) {
-			t.Fatal("8.8.8.8 darf nicht im Zertifikat stehen")
-		}
-	}
-	if len(leaf.IPAddresses) != 2 || m.Dropped() != 2 {
-		t.Fatalf("IPs %v, verworfen %d", leaf.IPAddresses, m.Dropped())
-	}
-	if renewed, _ := m.Refresh(); renewed {
-		t.Fatal("verworfene Namen dürfen keine Dauererneuerung auslösen")
-	}
-	// Die CA-Beschränkung greift auch bei einem Zertifikat, das wir absichtlich falsch ausstellen.
-	key := m.cert.PrivateKey
-	bad := &x509.Certificate{SerialNumber: big.NewInt(5), NotBefore: clk.t.Add(-time.Hour), NotAfter: clk.t.Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, DNSNames: []string{"example.com"}}
-	der, err := x509.CreateCertificate(rand.Reader, bad, m.ca, key.(*ecdsa.PrivateKey).Public(), m.caKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	badLeaf, err := x509.ParseCertificate(der)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pool := x509.NewCertPool()
-	pool.AddCert(m.ca)
-	if _, err := badLeaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "example.com", CurrentTime: clk.t}); err == nil {
-		t.Fatal("example.com muss an der Beschränkung scheitern")
-	}
-	if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "minenewpeon.local", CurrentTime: clk.t}); err != nil {
-		t.Fatalf("minenewpeon.local: %v", err)
-	}
-}
-
-func TestRegenerateCA(t *testing.T) {
-	m, src, clk := newTest(t)
-	oldCA := m.ca.SerialNumber
-	oldLeaf := current(t, m, "pi.local").SerialNumber
-	src.dns = append(src.dns, "neu.example.com")
-	if _, err := m.Refresh(); err != nil || m.Dropped() != 1 {
-		t.Fatalf("err=%v verworfen=%d", err, m.Dropped())
-	}
-	if err := m.RegenerateCA(); err != nil {
-		t.Fatal(err)
-	}
-	if m.ca.SerialNumber.Cmp(oldCA) == 0 || current(t, m, "pi.local").SerialNumber.Cmp(oldLeaf) == 0 {
-		t.Fatal("CA und Zertifikat müssen neu sein")
-	}
-	if m.Dropped() != 0 {
-		t.Fatalf("nach Neuerzeugung nichts verworfen, ist %d", m.Dropped())
-	}
-	leaf := current(t, m, "neu.example.com")
-	pool := x509.NewCertPool()
-	pool.AddCert(m.ca)
-	if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "neu.example.com", CurrentTime: clk.t}); err != nil {
-		t.Fatal(err)
-	}
-	st, err := os.Stat(filepath.Join(m.Dir, "ca.key"))
-	if err != nil || st.Mode().Perm() != 0o600 {
-		t.Fatalf("ca.key Rechte: %v %v", err, st)
-	}
-}
-
 func TestFingerprint(t *testing.T) {
 	m, _, _ := newTest(t)
-	b, err := os.ReadFile(m.CAPath())
+	b, err := os.ReadFile(filepath.Join(m.Dir, "server.pem"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	blk, _ := pem.Decode(b)
 	want := fingerprint(blk.Bytes)
-	fp, caExp, srvExp := m.Info()
+	fp, exp, names := m.Info()
 	if fp != want || len(fp) != 95 || fp[2] != ':' {
 		t.Fatalf("Info: %q, erwartet %q", fp, want)
 	}
-	if !caExp.After(srvExp) || srvExp.IsZero() {
-		t.Fatalf("Ablaufdaten: %v %v", caExp, srvExp)
+	if exp.IsZero() || !slices.Contains(names, "pi.local") || !slices.Contains(names, "192.168.1.5") {
+		t.Fatalf("Info: %v %v", exp, names)
 	}
-	f, err := os.ReadFile(filepath.Join(m.Dir, "ca.fingerprint"))
+	f, err := os.ReadFile(filepath.Join(m.Dir, "server.fingerprint"))
 	if err != nil || strings.TrimSpace(string(f)) != want {
-		t.Fatalf("ca.fingerprint: %q %v", f, err)
-	}
-	if err := m.RegenerateCA(); err != nil {
-		t.Fatal(err)
-	}
-	f, _ = os.ReadFile(filepath.Join(m.Dir, "ca.fingerprint"))
-	if fp2, _, _ := m.Info(); fp2 == want || strings.TrimSpace(string(f)) != fp2 {
-		t.Fatal("Fingerabdruck nach Neuerzeugung nicht aktualisiert")
+		t.Fatalf("server.fingerprint: %q %v", f, err)
 	}
 }
