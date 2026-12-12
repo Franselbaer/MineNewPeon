@@ -85,6 +85,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /graph/{tier}", s.graph)
 	mux.HandleFunc("GET /api/tls/info", s.tlsInfo)
 	mux.HandleFunc("GET /api/diag", s.diag)
+	mux.HandleFunc("GET /api/diag/pools", s.diagPools)
 	mux.HandleFunc("GET /api/update", s.updateInfo)
 	mux.HandleFunc("POST /api/update/install", s.updateInstall)
 	mux.HandleFunc("POST /api/update/upload", s.updateUpload)
@@ -613,4 +614,21 @@ func (s *Server) updateUpload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
 	_, _ = w.Write([]byte(`{"state":"started"}`))
+}
+
+// diagPools tests the connection to every configured pool from the device (name lookup and TCP connect per address).
+func (s *Server) diagPools(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	var secs []system.Section
+	for _, p := range s.Cfg.Get().Pools {
+		if strings.TrimSpace(p.URL) == "" {
+			continue
+		}
+		secs = append(secs, system.Section{Title: p.URL, Text: strings.Join(system.ProbePool(ctx, p.URL), "\n")})
+	}
+	if len(secs) == 0 {
+		secs = []system.Section{{Title: "Pools", Text: "No pool is configured."}}
+	}
+	writeJSON(w, map[string]any{"sections": secs})
 }
