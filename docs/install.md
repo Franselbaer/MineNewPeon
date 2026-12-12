@@ -1,6 +1,6 @@
 # Installation
 
-Stand: v0.1.3, Vorabversion. Das Image (Alpine Linux) startet in der Pipeline im Emulator (QEMU) und besteht dort die Funktionstests,
+Stand: v0.1.4, Vorabversion. Das Image (Alpine Linux) startet in der Pipeline im Emulator (QEMU) und besteht dort die Funktionstests,
 ist aber noch nicht auf echter Hardware geprüft. Erstes Ziel ist der Raspberry Pi 1.
 Rückmeldungen und Fehler bitte als Issue im Repository melden.
 
@@ -125,13 +125,15 @@ Die Beispielkonfiguration steht in `image/stage-mnp/00-install/files/config.json
 Geräte, die Oberfläche läuft trotzdem. Auf einem Mac mit Parallels geht das in einer Debian-arm64-VM; das Pi-Image selbst
 startet dort nicht, weil es die Pi-Firmware zum Booten braucht.
 
-## Bekannte Einschränkungen in v0.1.3
+## Bekannte Einschränkungen in v0.1.4
 
 - Das System läuft im Arbeitsspeicher (Alpine, "diskless"); auf die Karte geschrieben wird nur die Datenpartition `MNPDATA`
   (Konfiguration, Passwort, Zertifikat, Verlauf). Updates des Systems kommen als neues Image, nicht per `apk upgrade`.
   Der Weg, dabei die Daten zu behalten (nur die Systempartition ersetzen), ist noch nicht gebaut.
 - Der Miner startet erst, wenn mindestens ein Pool aktiv eingetragen ist. Nach einem Absturz wartet der Daemon mindestens
   10 Sekunden bis zum Neustart.
+- Die Oberfläche lädt auf dem Pi 1 spürbar langsamer als auf einem PC (700-MHz-Prozessor, HTTPS). Die Passwortprüfung wird
+  zwischengespeichert, Graphen laden einmal pro Minute und nur bei sichtbarem Tab.
 - CPU-Mining ist im BFGMiner enthalten, wird vom Daemon aber nie eingeschaltet (zu hohe Dauerlast für die Geräte).
 - Stratum-V2-Pools werden noch nicht unterstützt (BFGMiner spricht nur V1).
 - Kein WLAN, kein SSH im Image. Geplant: SSH schaltet sich erst nach der Passwortänderung in der Weboberfläche ein und

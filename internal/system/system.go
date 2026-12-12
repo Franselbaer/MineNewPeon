@@ -42,11 +42,15 @@ func Read() Info {
 	return i
 }
 
-// Power führt "reboot" oder "poweroff" über systemctl aus.
+// Power führt "reboot" oder "poweroff" aus: über systemctl (Debian/Pi OS) oder, wo es das nicht gibt
+// (Alpine mit OpenRC), über die BusyBox-Befehle gleichen Namens.
 func Power(action string) error {
 	switch action {
 	case "reboot", "poweroff":
-		return exec.Command("systemctl", action).Run()
+		if _, err := exec.LookPath("systemctl"); err == nil {
+			return exec.Command("systemctl", action).Run()
+		}
+		return exec.Command(action).Run()
 	}
 	return fmt.Errorf("unbekannte Aktion %q", action)
 }

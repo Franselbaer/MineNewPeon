@@ -4,6 +4,7 @@ const tiers = ['hour', 'day', 'week', 'month', 'year'];
 $('#graphs').innerHTML = tiers.map(t => `<img id="g-${t}" src="/graph/${t}.svg" alt="${t}" width="460">`).join('');
 const dur = s => { s = Math.floor(s); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + 'd ' : '') + (h ? h + 'h ' : '') + m + 'm ' + (s % 60) + 's'; };
 async function refresh() {
+  if (document.hidden) return; // hidden tab: no load on small devices
   try {
     const r = await fetch('/api/status'); const s = await r.json();
     $('#alerts').innerHTML = (s.alerts || []).map(a => `<div class="alert">${esc(a)}</div>`).join('') + (s.miner_error ? `<div class="alert">Miner not reachable: ${esc(s.miner_error)}</div>` : '');
@@ -16,11 +17,13 @@ async function refresh() {
     $('#devices').innerHTML = '<tr><th>Name</th><th>ID</th><th>Temp</th><th>Hash rate</th><th>Accept</th><th>Reject</th><th>Error</th><th>Utility</th></tr>' +
       (s.devices || []).map(d => `<tr><td>${esc(d.Name)}</td><td>${d.ID}</td><td>${d.Temp}</td><td>${d.MHS.toFixed(2)} MH/s</td><td>${d.Accepted}</td><td>${d.Rejected}</td><td>${d.Errors}</td><td>${d.Utility}</td></tr>`).join('');
   } catch (e) { $('#alerts').innerHTML = '<div class="alert">No connection</div>'; }
-  for (const t of tiers) $('#g-' + t).src = `/graph/${t}.svg?` + Date.now();
 }
+// Graphs change slowly: reload them once a minute, not with every status poll.
+function refreshGraphs() { if (document.hidden) return; for (const t of tiers) $('#g-' + t).src = `/graph/${t}.svg?` + Date.now(); }
 document.querySelectorAll('button[data-a]').forEach(b => b.onclick = async () => {
   if (b.dataset.a !== 'restart-miner' && !confirm(b.textContent + '?')) return;
   const r = await fetch('/api/action/' + b.dataset.a, { method: 'POST' });
   $('#msg').textContent = r.ok ? 'OK' : await r.text();
 });
-refresh(); setInterval(refresh, 15000);
+refresh(); setInterval(refresh, 15000); setInterval(refreshGraphs, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); refreshGraphs(); } });

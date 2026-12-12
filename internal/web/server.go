@@ -45,6 +45,8 @@ type Server struct {
 	TLS     TLSControl
 	// Miners lädt und verwaltet Miner-Versionen (kann nil sein, dann ist die Seite "Miner" leer).
 	Miners *installer.Manager
+
+	auth authCache
 }
 
 type Status struct {
@@ -73,8 +75,16 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/action/{name}", s.action)
 	mux.HandleFunc("GET /graph/{tier}", s.graph)
 	mux.HandleFunc("GET /api/tls/info", s.tlsInfo)
-	mux.Handle("GET /", http.FileServerFS(mustSub()))
+	mux.Handle("GET /", cacheStatic(http.FileServerFS(mustSub())))
 	return s.guard(mux)
+}
+
+// cacheStatic erlaubt dem Browser, die eingebetteten Oberflächendateien kurz zu behalten (weniger Anfragen an kleine Geräte).
+func cacheStatic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, max-age=300")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) guard(next http.Handler) http.Handler {
@@ -82,7 +92,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		hash := s.Cfg.Get().PasswordHash
 		if hash != "" {
 			_, pw, ok := r.BasicAuth()
-			if !ok || !checkPassword(hash, pw) {
+			if !ok || !s.auth.check(hash, pw) {
 				w.Header().Set("WWW-Authenticate", `Basic realm="MineNewPeon"`)
 				http.Error(w, "Anmeldung erforderlich", http.StatusUnauthorized)
 				return
