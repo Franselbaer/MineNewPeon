@@ -40,7 +40,7 @@ func TestPrepareWritesConfig(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Pools) != 1 || got.Port != "4028" || !strings.HasPrefix(got.Allow, "W:127.0.0.1") {
+	if len(got.Pools) != 1 || got.Port != "4028" || !strings.HasPrefix(got.Allow, "R:127.0.0.1") {
 		t.Fatalf("Konfig %s", raw)
 	}
 }

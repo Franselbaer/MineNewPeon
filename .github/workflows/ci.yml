@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, "feature/**", "bug/**"]
     tags: ['v*']
   pull_request:
   workflow_dispatch:

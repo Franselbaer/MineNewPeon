@@ -48,7 +48,7 @@ func (c *cgminerLike) Prepare(cfg config.Config) ([]string, error) {
 		"pools":            pools,
 		"api-listen":       true,
 		"api-port":         port,
-		"api-allow":        "W:" + host, // nur lokal, mit Schreibrechten
+		"api-allow":        "R:" + host, // nur lokal, nur lesend: der Daemon fragt nur Status ab
 		"api-network":      false,
 		"failover-only":    false,
 		"log-interval":     "5",
