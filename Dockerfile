@@ -15,10 +15,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libcurl4-gnutls-dev libjansson-dev libudev-dev libusb-1.0-0-dev uthash-dev \
     libncurses-dev libevent-dev libmicrohttpd-dev libhidapi-dev libsensors-dev \
  && rm -rf /var/lib/apt/lists/*
+ARG BFGMINER_REPO=https://github.com/luke-jr/bfgminer.git
+ARG BFGMINER_REPO=https://github.com/luke-jr/bfgminer.git
 ARG BFGMINER_TAG=bfgminer-5.5.0
 # Die Untermodule nutzen git://-URLs, die GitHub nicht mehr bedient.
 RUN git config --global url."https://github.com/".insteadOf git://github.com/ \
- && git clone --depth 1 --branch "${BFGMINER_TAG}" --recurse-submodules --shallow-submodules https://github.com/luke-jr/bfgminer.git /bfgminer
+ && git clone --depth 1 --branch "${BFGMINER_TAG}" --recurse-submodules --shallow-submodules "${BFGMINER_REPO}" /bfgminer
 WORKDIR /bfgminer
 # Quellcode von 2018: neuere Compiler brauchen -fcommon und dürfen Warnungen nicht als Fehler werten.
 RUN ./autogen.sh \

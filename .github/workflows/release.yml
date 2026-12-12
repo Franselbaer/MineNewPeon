@@ -1,0 +1,39 @@
+name: Release
+
+# Ein Tag vX.Y.Z (SemVer) erzeugt ein GitHub-Release mit Binärdateien und Prüfsummen.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release bauen
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - name: Tests
+        run: go test -race -count=1 ./...
+      - name: Binärdateien bauen
+        run: |
+          mkdir -p dist
+          v="${GITHUB_REF_NAME}"
+          for t in linux/amd64 linux/arm64 linux/arm; do
+            os=${t%/*}; arch=${t#*/}
+            GOOS=$os GOARCH=$arch GOARM=6 CGO_ENABLED=0 go build -trimpath \
+              -ldflags "-s -w -X main.version=${v}" -o "dist/minenewpeon-${v}-${os}-${arch}" ./cmd/minenewpeon
+          done
+          (cd dist && sha256sum minenewpeon-* > SHA256SUMS)
+          cat dist/SHA256SUMS
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=""
+          case "${GITHUB_REF_NAME}" in *-*) pre="--prerelease";; esac
+          gh release create "${GITHUB_REF_NAME}" dist/* --title "${GITHUB_REF_NAME}" --generate-notes $pre

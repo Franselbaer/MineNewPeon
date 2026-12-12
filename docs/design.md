@@ -98,3 +98,29 @@ systemd-Dienste, Erststart-Setup (Hostname, Passwort). Kein lokaler Build.
 
 - Stick-/Geräte-Erkennung ohne Hardware nur über Mock/`--benchmark` testbar, echte USB-Geräte nicht in der CI.
 - Raspberry-Pi-1-Unterstützung (armv6) nur, wenn BFGMiner dort sauber baut.
+
+## Versionierung und Releases
+
+SemVer. Ein Tag `vX.Y.Z` löst `release.yml` aus: Tests, Binärdateien (amd64, arm64, arm) mit `SHA256SUMS`
+und ein GitHub-Release mit generierten Notizen. Tags mit Suffix (`v0.1.0-rc1`) werden Vorabversionen.
+Solange das Projekt vor 1.0 steht, gilt 0.y.z: neue Funktionen erhöhen y, Fehlerbehebungen z.
+Der Branch-Ablauf entspricht dem des OSERP-Forks: `feature/*` und `bug/*` -> PR nach `dev` -> PR nach `main` -> Tag.
+
+## BFGMiner-Fork
+
+Der Dockerfile-Build liest `BFGMINER_REPO` und `BFGMINER_TAG`. Ein Fork `Franselbaer/bfgminer` ändert nur diese
+beiden Werte. Änderungen am Miner passieren dort auf Branches mit eigenen Tags (`bfgminer-5.5.0-mnp.1`) und
+laufen durch denselben Funktionstest.
+
+## Versionierung und Releases
+
+SemVer. Ein Tag `vX.Y.Z` löst `release.yml` aus: Tests, Binärdateien (amd64, arm64, arm) mit `SHA256SUMS`
+und ein GitHub-Release mit generierten Notizen. Tags mit Suffix (`v0.1.0-rc1`) werden Vorabversionen.
+Solange das Projekt vor 1.0 steht, gilt 0.y.z: neue Funktionen erhöhen y, Fehlerbehebungen z.
+Der Branch-Ablauf entspricht dem des OSERP-Forks: `feature/*` und `bug/*`, PR nach `dev`, PR nach `main`, Tag.
+
+## BFGMiner-Fork
+
+Der Dockerfile-Build liest `BFGMINER_REPO` und `BFGMINER_TAG`. Ein Fork `Franselbaer/bfgminer` ändert nur diese
+beiden Werte. Änderungen am Miner passieren dort auf Branches mit eigenen Tags (`bfgminer-5.5.0-mnp.1`) und
+laufen durch denselben Funktionstest.
