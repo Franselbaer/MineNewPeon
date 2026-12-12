@@ -20,7 +20,14 @@ for f in vmlinuz-lts:NETBOOT_VMLINUZ_SHA256 initramfs-lts:NETBOOT_INITRAMFS_SHA2
   [ -z "${CACHE_DIR:-}" ] || cp "$W/srv/$n" "$CACHE_DIR/netboot-$ALPINE_VER-$n"
 done
 cp "$OVL" "$W/srv/minenewpeon.apkovl.tar.gz"
-truncate -s 64M "$W/data.img"; mkfs.ext4 -q -L MNPDATA "$W/data.img"
+# Datenpartition mit vorbelegter Konfiguration: im Emulator gibt es keine USB-Miner, daher "-S noauto" (wie im e2e-Test)
+mkdir "$W/seed"
+python3 - "$HERE/overlay/etc/minenewpeon/config.json" "$W/seed/config.json" <<'PY'
+import json,sys
+c=json.load(open(sys.argv[1])); c["miner"]["args"]=["-S","noauto"]
+json.dump(c,open(sys.argv[2],"w"))
+PY
+truncate -s 64M "$W/data.img"; mkfs.ext4 -q -L MNPDATA -d "$W/seed" "$W/data.img"
 (cd "$W/srv" && python3 -m http.server 8000 --bind 127.0.0.1 >"$W/http.log" 2>&1) & HPID=$!
 
 qemu-system-arm -M virt -cpu cortex-a15 -m 512 -nographic -no-reboot \
