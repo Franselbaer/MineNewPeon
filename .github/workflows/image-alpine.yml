@@ -4,6 +4,7 @@ name: Image Alpine
 on:
   workflow_dispatch:
   push:
+    branches: ['feature/alpine**', 'bug/alpine**']
     tags: ['v[0-9]+.[0-9]+.[0-9]+*']
 
 permissions:
