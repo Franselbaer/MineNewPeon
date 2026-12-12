@@ -82,16 +82,30 @@ async function startUpdate(tag, explicit) {
 }
 
 function pollUpdate(tag) {
-  let restarting = false;
+  let restarting = false, down = false;
+  // The device answers again after the restart: the daemon starts with the status "idle", which a running update never has.
+  const finished = () => {
+    $('#busytext').textContent = 'The device is back. Reloading...'; $('#busylink').hidden = true;
+    setTimeout(() => location.reload(), 1500);
+  };
   const poll = async () => {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
     try {
-      const u = await (await fetch('/api/update')).json();
+      const r = await fetch('/api/update', { signal: ctl.signal });
+      clearTimeout(timer);
+      if (r.status === 401) { finished(); return; } // back, but the browser has to sign in again
+      const u = await r.json();
       const st = u.status || {};
       if (st.state === 'error') { $('#busy').hidden = true; $('#umsg').textContent = 'Update failed: ' + st.message; return; }
+      if (st.state === 'idle' || down) { finished(); return; }
       if (st.state === 'restarting') restarting = true;
       $('#busytext').textContent = (stateText[st.state] || 'Working...') + ' Do not unplug the device.';
     } catch (e) {
-      if (restarting) { $('#busytext').textContent = 'The device restarts and installs ' + tag + '. This takes a few minutes. Then sign in again.'; $('#busylink').hidden = false; }
+      clearTimeout(timer);
+      if (restarting) {
+        down = true;
+        $('#busytext').textContent = 'The device restarts and installs ' + tag + '. This takes a few minutes. This page continues by itself.';
+      }
     }
     setTimeout(poll, 3000);
   };
