@@ -12,7 +12,7 @@ permissions:
 
 env:
   BFGMINER_REPO: Franselbaer/bfgminer
-  BFGMINER_TAG: v5.5.2
+  BFGMINER_TAG: v5.5.4
 
 jobs:
   image:

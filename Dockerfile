@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 # Der Test nutzt denselben Fork-Stand wie die Images (Tag muss zu BFGMINER_TAG in den Image-Workflows passen).
 ARG BFGMINER_REPO=https://github.com/Franselbaer/bfgminer.git
-ARG BFGMINER_TAG=v5.5.3
+ARG BFGMINER_TAG=v5.5.4
 # Die Untermodule nutzen git://-URLs, die GitHub nicht mehr bedient.
 RUN git config --global url."https://github.com/".insteadOf git://github.com/ \
  && git clone --depth 1 --branch "${BFGMINER_TAG}" --recurse-submodules --shallow-submodules "${BFGMINER_REPO}" /bfgminer
@@ -34,7 +34,7 @@ FROM ghcr.io/franselbaer/mirror/debian@sha256:e67eeead736ff7bbe258ef088bff683635
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libcurl3-gnutls libjansson4 libudev1 libusb-1.0-0 libncursesw6 libevent-2.1-7 libevent-pthreads-2.1-7 libmicrohttpd12 libhidapi-libusb0 ca-certificates curl procps \
  && rm -rf /var/lib/apt/lists/*
-ARG BFGMINER_TAG=v5.5.3
+ARG BFGMINER_TAG=v5.5.4
 ENV EXPECT_BFG_VERSION=$BFGMINER_TAG
 COPY --from=bfg /opt/bfgminer /opt/bfgminer
 COPY --from=go /out/ /usr/local/bin/
