@@ -1,6 +1,7 @@
 const $ = s => document.querySelector(s);
 (async () => {
   const c = await (await fetch('/api/config')).json();
+  if (c.password_default) $('#defpw').hidden = false;
   const f = $('#s'); f.timezone.value = c.timezone || ''; f.expected_devices.value = c.expected_devices || 0; f.expected_mhs.value = c.expected_mhs || 0;
 })();
 $('#s').onsubmit = async e => { e.preventDefault(); const f = e.target;

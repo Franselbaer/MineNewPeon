@@ -126,3 +126,30 @@ func TestPasswordHash(t *testing.T) {
 		t.Fatal("Passwortprüfung falsch")
 	}
 }
+
+func TestDefaultGate(t *testing.T) {
+	cases := []struct {
+		method, path string
+		want         int
+	}{
+		{"POST", "/api/password", gateAllow},
+		{"GET", "/api/config", gateAllow},
+		{"GET", "/settings.html", gateAllow},
+		{"GET", "/style.css", gateAllow},
+		{"GET", "/app.js", gateAllow},
+		{"GET", "/", gateRedirect},
+		{"GET", "/index.html", gateRedirect},
+		{"GET", "/pools.html", gateRedirect},
+		{"GET", "/api/status", gateDeny},
+		{"POST", "/api/action/reboot", gateDeny},
+		{"POST", "/api/config", gateDeny},
+		{"GET", "/graph/hour.svg", gateDeny},
+		{"GET", "/api/password", gateDeny},
+	}
+	for _, c := range cases {
+		r := httptest.NewRequest(c.method, c.path, nil)
+		if got := defaultGate(r); got != c.want {
+			t.Errorf("%s %s: %d, erwartet %d", c.method, c.path, got, c.want)
+		}
+	}
+}

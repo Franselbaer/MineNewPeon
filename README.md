@@ -13,11 +13,11 @@ Wie man es installiert, steht in der [Installationsanleitung](docs/install.md).
 1. Aus den [Releases](https://github.com/Franselbaer/MineNewPeon/releases) das Image für das eigene Gerät laden:
    `armhf` für Raspberry Pi 2 und 3, `arm64` für Pi 3 (64 Bit), 4, 5 und Zero 2.
 2. Mit dem [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (Eintrag "Eigenes Image verwenden") auf eine SD-Karte oder einen USB-Stick schreiben.
-3. Optional, aber empfohlen: auf der Boot-Partition die Datei `minenewpeon-password` mit dem gewünschten Passwort anlegen (siehe Anleitung).
+3. Optional, aber empfohlen: auf der Boot-Partition die Datei `minenewpeon-password` mit dem gewünschten Passwort anlegen (siehe Anleitung). Ohne Datei gilt das Standardpasswort `minenewpeon`, die Oberfläche verlangt dann sofort ein neues.
 4. Pi mit Netzwerkkabel und Miner-Sticks starten, im Browser `https://minenewpeon.local` öffnen
    (die Zertifikatswarnung bestätigen, siehe Anleitung), Pool eintragen, fertig.
 
-Raspberry Pi 1 und Zero (ARMv6) werden noch nicht unterstützt.
+Raspberry Pi 1 und Zero (ARMv6) werden noch nicht unterstützt, sind aber als Ziel fest eingeplant: Möglichst viel alte Hardware soll laufen.
 
 ## Was es kann (und was noch fehlt)
 

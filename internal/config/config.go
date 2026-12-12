@@ -41,6 +41,11 @@ type Config struct {
 	PowerActions bool `json:"power_actions"`
 	// PasswordFile: Datei mit einem Anfangspasswort, die beim ersten Start gelesen und gelöscht wird.
 	PasswordFile string `json:"password_file"`
+	// DefaultPassword erlaubt beim ersten Start das feste Standardpasswort, wenn keine Passwortdatei vorliegt.
+	// Aus: stattdessen zufälliges Passwort in initial-password.
+	DefaultPassword bool `json:"default_password"`
+	// PasswordDefault ist wahr, solange das Standardpasswort gilt. Dann sperrt der Server alles außer der Passwortänderung.
+	PasswordDefault bool `json:"password_default"`
 	// ListenTLS ist die Adresse des HTTPS-Listeners (Standard ":443").
 	ListenTLS string `json:"listen_tls"`
 	// HTTPRedirect leitet HTTP auf "listen" per 308 auf HTTPS um (Standard true).
@@ -67,6 +72,7 @@ func Defaults() Config {
 	}
 	c.ListenTLS, c.HTTPRedirect, c.TLSEnabled = ":443", true, true
 	c.PasswordFile = "/boot/firmware/minenewpeon-password"
+	c.DefaultPassword = true
 	return c
 }
 
