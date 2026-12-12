@@ -3,6 +3,7 @@ package miner
 import (
 	"context"
 	"log"
+	"os"
 	"os/exec"
 	"sync"
 	"syscall"
@@ -16,13 +17,15 @@ type Supervisor struct {
 	op      sync.Mutex
 	mu      sync.Mutex
 	argv    []string
+	env     []string
 	cancel  context.CancelFunc
 	done    chan struct{}
 	started time.Time
 	running bool
 }
 
-func (s *Supervisor) Start(argv []string) {
+// Start startet den Miner. env ergänzt die Umgebung (z. B. LD_LIBRARY_PATH).
+func (s *Supervisor) Start(argv []string, env ...string) {
 	s.op.Lock()
 	defer s.op.Unlock()
 	s.stop()
@@ -32,15 +35,16 @@ func (s *Supervisor) Start(argv []string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	s.mu.Lock()
-	s.cancel, s.done, s.argv = cancel, done, argv
+	s.cancel, s.done, s.argv, s.env = cancel, done, argv, env
 	s.mu.Unlock()
-	go s.loop(ctx, argv, done)
+	go s.loop(ctx, argv, env, done)
 }
 
-func (s *Supervisor) loop(ctx context.Context, argv []string, done chan struct{}) {
+func (s *Supervisor) loop(ctx context.Context, argv, env []string, done chan struct{}) {
 	defer close(done)
 	for ctx.Err() == nil {
 		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Env = append(os.Environ(), env...)
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		if err := cmd.Start(); err != nil {
 			log.Printf("miner: Start fehlgeschlagen: %v", err)
@@ -94,9 +98,9 @@ func (s *Supervisor) Stop() {
 // Restart startet mit den zuletzt übergebenen Argumenten neu.
 func (s *Supervisor) Restart() {
 	s.mu.Lock()
-	argv := s.argv
+	argv, env := s.argv, s.env
 	s.mu.Unlock()
-	s.Start(argv)
+	s.Start(argv, env...)
 }
 
 func (s *Supervisor) Uptime() time.Duration {
