@@ -15,16 +15,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libcurl4-gnutls-dev libjansson-dev libudev-dev libusb-1.0-0-dev uthash-dev \
     libncurses-dev libevent-dev libmicrohttpd-dev libhidapi-dev libsensors-dev \
  && rm -rf /var/lib/apt/lists/*
-ARG BFGMINER_REPO=https://github.com/luke-jr/bfgminer.git
-ARG BFGMINER_REPO=https://github.com/luke-jr/bfgminer.git
-ARG BFGMINER_TAG=bfgminer-5.5.0
+# Der Test nutzt denselben Fork-Stand wie die Images (Tag muss zu BFGMINER_TAG in den Image-Workflows passen).
+ARG BFGMINER_REPO=https://github.com/Franselbaer/bfgminer.git
+ARG BFGMINER_TAG=v5.5.3
 # Die Untermodule nutzen git://-URLs, die GitHub nicht mehr bedient.
 RUN git config --global url."https://github.com/".insteadOf git://github.com/ \
  && git clone --depth 1 --branch "${BFGMINER_TAG}" --recurse-submodules --shallow-submodules "${BFGMINER_REPO}" /bfgminer
 WORKDIR /bfgminer
 # CPU-Mining nur in diesem Test-Image: ohne USB-Gerät ist es der einzige Weg, echte Hashrate zu testen.
 # Quellcode von 2018: neuere Compiler brauchen -fcommon und dürfen Warnungen nicht als Fehler werten.
-RUN ./autogen.sh \
+# Version aus dem Tag, damit "bfgminer --version" die Fork-Version zeigt
+RUN export BFG_VERSION="${BFGMINER_TAG#v}" \
+ && ./autogen.sh \
  && CFLAGS="-O2 -fcommon -Wno-error -Wno-deprecated-declarations" ./configure --prefix=/opt/bfgminer --disable-opencl --without-sensors --enable-cpumining \
  && make -j"$(nproc)" && make install
 
@@ -32,6 +34,8 @@ FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libcurl3-gnutls libjansson4 libudev1 libusb-1.0-0 libncursesw6 libevent-2.1-7 libevent-pthreads-2.1-7 libmicrohttpd12 libhidapi-libusb0 ca-certificates curl procps \
  && rm -rf /var/lib/apt/lists/*
+ARG BFGMINER_TAG=v5.5.3
+ENV EXPECT_BFG_VERSION=$BFGMINER_TAG
 COPY --from=bfg /opt/bfgminer /opt/bfgminer
 COPY --from=go /out/ /usr/local/bin/
 COPY test/e2e.sh /usr/local/bin/e2e.sh

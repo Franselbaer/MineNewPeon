@@ -13,7 +13,8 @@ wait_for() { # Beschreibung, Befehl, Versuche
 }
 
 timeout 20 bfgminer --version | head -1 | tee "$T/ver"
-grep -q 5.5.0 "$T/ver" || fail "BFGMiner nicht 5.5.0"
+WANT=${EXPECT_BFG_VERSION#v}
+grep -q "bfgminer $WANT" "$T/ver" || fail "BFGMiner nicht $WANT"
 
 mockpool -listen 127.0.0.1:3333 >"$T/pool.log" 2>&1 &
 mockpool -listen 127.0.0.1:3334 >"$T/pool2.log" 2>&1 &
@@ -29,7 +30,7 @@ PW=$(cat "$T/state/initial-password")
 api() { curl -sS --max-time 10 --fail-with-body -u "admin:$PW" "$@"; }
 
 wait_for "Weboberfläche antwortet" "api http://127.0.0.1:8080/" 20
-wait_for "Miner-API erreichbar (Version)" "api http://127.0.0.1:8080/api/status | grep -q '\"miner_version\":\"bfgminer 5.5.0'" 60
+wait_for "Miner-API erreichbar (Version)" "api http://127.0.0.1:8080/api/status | grep -q '\"miner_version\":\"bfgminer $WANT'" 60
 wait_for "Pool 1 ist Alive" "api http://127.0.0.1:8080/api/status | grep -q '\"Status\":\"Alive\"'" 60
 grep -q mining.authorize "$T/pool.log" || fail "Mock-Pool sah kein authorize"
 curl -s --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/status | grep -q 401 && echo "ok: ohne Login 401"
@@ -42,7 +43,7 @@ wait_for "Status zeigt Pool 2" "api http://127.0.0.1:8080/api/status | grep -q 1
 
 # Miner-Neustart per Oberfläche
 api -X POST http://127.0.0.1:8080/api/action/restart-miner >/dev/null
-wait_for "Miner nach Neustart wieder erreichbar" "api http://127.0.0.1:8080/api/status | grep -q '\"miner_version\":\"bfgminer 5.5.0'" 60
+wait_for "Miner nach Neustart wieder erreichbar" "api http://127.0.0.1:8080/api/status | grep -q '\"miner_version\":\"bfgminer $WANT'" 60
 # --- CPU-Mining: echte Hashrate und angenommene Shares, höchstens 90 s und ein Thread ---
 kill %1 %2 2>/dev/null || true
 pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
