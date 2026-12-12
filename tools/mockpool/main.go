@@ -9,14 +9,22 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"sync/atomic"
 )
 
 // diff ist die vorgegebene Share-Schwierigkeit, mit kleinen Werten findet auch ein CPU-Thread sofort Shares.
 var diff = 1.0
 
+// rejectEvery: jeder N-te eingereichte Share wird abgelehnt (0 = nie), um den Zähler "Rejected" zu prüfen.
+var (
+	rejectEvery int64
+	submits     atomic.Int64
+)
+
 func main() {
 	addr := flag.String("listen", "127.0.0.1:3333", "Adresse")
 	flag.Float64Var(&diff, "diff", 1, "Schwierigkeit, die der Pool vorgibt (klein = Shares sofort)")
+	flag.Int64Var(&rejectEvery, "reject-every", 0, "jeden N-ten Share ablehnen (0 = alle annehmen)")
 	flag.Parse()
 	l, err := net.Listen("tcp", *addr)
 	if err != nil {
@@ -61,7 +69,11 @@ func serve(c net.Conn) {
 				"01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff",
 				"ffffffff0100f2052a01000000434104", []any{}, "20000000", "1d00ffff", "5b000000", true}})
 		case "mining.submit":
-			send(map[string]any{"id": req.ID, "error": nil, "result": true})
+			if n := submits.Add(1); rejectEvery > 0 && n%rejectEvery == 0 {
+				send(map[string]any{"id": req.ID, "error": []any{23, "Low difficulty share", nil}, "result": nil})
+			} else {
+				send(map[string]any{"id": req.ID, "error": nil, "result": true})
+			}
 		default:
 			send(map[string]any{"id": req.ID, "error": []any{20, "unbekannt", nil}, "result": nil})
 		}

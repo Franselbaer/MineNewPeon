@@ -1,0 +1,30 @@
+#!/sbin/openrc-run
+name="minenewpeon"
+description="MineNewPeon daemon"
+command=/usr/local/bin/minenewpeon
+command_args="-config /var/lib/minenewpeon/config.json"
+command_background=true
+pidfile=/run/minenewpeon.pid
+output_log=/var/log/minenewpeon.log
+error_log=/var/log/minenewpeon.log
+export LD_LIBRARY_PATH=/opt/minenewpeon/miners/bfgminer/current/lib
+
+depend() {
+	need net localmount
+	after firewall
+}
+
+start_pre() {
+	# Boot-Partition ist im Diskless-Modus schreibgeschützt eingehängt; der Daemon muss die Passwortdatei löschen können.
+	if [ -e /media/mmcblk0p1/minenewpeon-password ]; then
+		mount -o remount,rw /media/mmcblk0p1 || true
+	fi
+	# /etc liegt im Diskless-Modus im RAM: die Konfiguration (Passwort-Hash, Pools) lebt auf der Datenpartition.
+	# Aus /etc kommt nur die Vorlage für den allerersten Start.
+	mountpoint -q /var/lib/minenewpeon || { eend 1 "Datenpartition MNPDATA nicht eingehängt"; return 1; }
+	[ -e /var/lib/minenewpeon/config.json ] || cp /etc/minenewpeon/config.json /var/lib/minenewpeon/config.json
+}
+
+start_post() {
+	( sleep 30; mount -o remount,ro /media/mmcblk0p1 2>/dev/null ) &
+}

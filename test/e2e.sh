@@ -46,7 +46,7 @@ wait_for "Miner nach Neustart wieder erreichbar" "api http://127.0.0.1:8080/api/
 # --- CPU-Mining: echte Hashrate und angenommene Shares, höchstens 90 s und ein Thread ---
 kill %1 %2 2>/dev/null || true
 pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
-mockpool -listen 127.0.0.1:3335 -diff 0.0005 >"$T/pool3.log" 2>&1 &
+mockpool -listen 127.0.0.1:3335 -diff 0.002 -reject-every 4 >"$T/pool3.log" 2>&1 &
 cat >"$T/config-cpu.json" <<JSON
 {"listen":"127.0.0.1:8081","tls_enabled":false,"default_password":false,"state_dir":"$T/state-cpu",
  "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4029",
@@ -57,7 +57,10 @@ minenewpeon -config "$T/config-cpu.json" >"$T/daemon-cpu.log" 2>&1 &
 wait_for "CPU-Initialpasswort" "test -s $T/state-cpu/initial-password" 15
 PW=$(cat "$T/state-cpu/initial-password")
 wait_for "CPU-Gerät erscheint" "api http://127.0.0.1:8081/api/status | grep -q '\"Name\":\"CPU'" 60
-wait_for "CPU-Miner liefert angenommene Shares" "api http://127.0.0.1:8081/api/status | grep -Eq '\"Accepted\":[1-9]'" 90
+wait_for "CPU-Miner liefert mehrere angenommene Shares" "api http://127.0.0.1:8081/api/status | grep -Eq '\"Accepted\":([3-9]|[1-9][0-9])'" 90
+wait_for "abgelehnter Share wird gezählt" "api http://127.0.0.1:8081/api/status | grep -Eq '\"Rejected\":[1-9]'" 60
+# Der Mockpool muss die Einreichungen tatsächlich bekommen haben
+test "$(grep -c 'Methode mining.submit' "$T/pool3.log")" -ge 4 || fail "Mockpool hat zu wenige Shares empfangen"
 
 # --- HTTPS: selbstsigniertes Zertifikat, Redirect von HTTP ---
 pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2

@@ -1,0 +1,51 @@
+#!/bin/bash
+# Baut ein Raspberry-Pi-Image auf Alpine Linux (Diskless-Modus): Boot-Partition mit Alpine und Overlay, Datenpartition.
+# Aufruf: image/alpine/build.sh <Ausgabe.img> <Daemon-Binary> <BFGMiner-Paket.tar.gz> <BFGMiner-Version>
+# Braucht root (sudo), losetup, mkfs.vfat, mkfs.ext4, docker mit QEMU für linux/arm/v6.
+set -euo pipefail
+OUT=$1; DAEMON=$2; BFGPKG=$3; BFGVER=$4
+ALPINE_VER=${ALPINE_VER:-3.20.3}
+ALPINE_BRANCH=v${ALPINE_VER%.*}
+HERE=$(cd "$(dirname "$0")" && pwd)
+W=$(mktemp -d); trap 'sudo umount "$W/p1" 2>/dev/null || true; sudo umount "$W/p2" 2>/dev/null || true; [ -n "${LOOP:-}" ] && sudo losetup -d "$LOOP" || true' EXIT
+
+# 1. Alpine-Rpi-Archiv laden und prüfen
+base=https://dl-cdn.alpinelinux.org/alpine/$ALPINE_BRANCH/releases/armhf
+curl -fsSL -o "$W/alpine.tar.gz" "$base/alpine-rpi-$ALPINE_VER-armhf.tar.gz"
+curl -fsSL -o "$W/alpine.sha256" "$base/alpine-rpi-$ALPINE_VER-armhf.tar.gz.sha256"
+(cd "$W" && echo "$(cut -d' ' -f1 alpine.sha256)  alpine.tar.gz" | sha256sum -c -)
+mkdir "$W/boot" && tar -xzf "$W/alpine.tar.gz" -C "$W/boot"
+
+# 2. Laufzeitbibliotheken von BFGMiner aus Alpine (ARMv6) holen, ohne musl und busybox
+deps=$(tr ' ' '\n' < <(tar -xzOf "$BFGPKG" opt/bfgminer/RUNTIME-DEPS.apk) | grep . | tr '\n' ' ')
+mkdir "$W/ov"
+docker run --rm --platform linux/arm/v6 -v "$W/ov:/out" alpine:${ALPINE_VER%.*} sh -c "
+  apk add --no-cache --root /r --initdb --no-scripts --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories $deps >/dev/null &&
+  tar -C /r --exclude=./etc --exclude=./var --exclude=./lib/apk --exclude='./lib/ld-musl*' --exclude='./lib/libc.musl*' \
+      --exclude=./bin --exclude=./sbin --exclude=./usr/bin --exclude=./usr/sbin --exclude=./usr/share -cf - . | tar -C /out -xf -"
+
+# 3. Overlay zusammenstellen
+cp -a "$HERE/overlay/." "$W/ov/"
+install -D -m 755 "$DAEMON" "$W/ov/usr/local/bin/minenewpeon"
+d="$W/ov/opt/minenewpeon/miners/bfgminer/$BFGVER"; mkdir -p "$d"
+tar -xzf "$BFGPKG" -C "$d" --strip-components=2 opt/bfgminer/bin opt/bfgminer/lib
+ln -sfn "$BFGVER" "$W/ov/opt/minenewpeon/miners/bfgminer/current"
+rl() { mkdir -p "$W/ov/etc/runlevels/$1"; shift_=$1; shift; for s in "$@"; do ln -sfn /etc/init.d/$s "$W/ov/etc/runlevels/$shift_/$s"; done; }
+rl sysinit devfs dmesg mdev hwdrivers cgroups
+rl boot modules sysctl hostname bootmisc swclock syslog localmount
+rl default networking ntpd minenewpeon
+rl shutdown mount-ro killprocs savecache
+(cd "$W/ov" && sudo tar --owner=0 --group=0 -czf "$W/boot/minenewpeon.apkovl.tar.gz" .)
+
+# 4. Image mit zwei Partitionen: Boot (FAT32) und Daten (ext4)
+boot_mb=$(( $(du -sm "$W/boot" | cut -f1) + 64 )); data_mb=128
+truncate -s $(( (boot_mb + data_mb + 4) * 1024 * 1024 )) "$OUT"
+printf 'label: dos\n1M,%sM,c\n,,L\n' "$boot_mb" | sfdisk "$OUT" >/dev/null
+LOOP=$(sudo losetup --find --show --partscan "$OUT")
+sudo mkfs.vfat -F 32 -n ALPINE "${LOOP}p1" >/dev/null
+sudo mkfs.ext4 -q -L MNPDATA "${LOOP}p2"
+mkdir "$W/p1" "$W/p2"; sudo mount "${LOOP}p1" "$W/p1"
+sudo cp -r "$W/boot/." "$W/p1/"
+sync; sudo umount "$W/p1"; sudo losetup -d "$LOOP"; LOOP=
+xz -T0 -6 -f "$OUT"
+ls -l "$OUT.xz"
