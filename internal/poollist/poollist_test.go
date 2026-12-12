@@ -21,13 +21,13 @@ func TestValidateRejects(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := map[string]func(l *List){
-		"typ fehlt":         func(l *List) { l.Pools[0].Typ = "" },
-		"typ unbekannt":     func(l *List) { l.Pools[0].Typ = "pplns" },
-		"ohne Quelle":       func(l *List) { l.Pools[0].Quellen = nil },
-		"doppelte ID":       func(l *List) { l.Pools = append(l.Pools, l.Pools[0]) },
-		"V1 mit Schema v2":  func(l *List) { l.Pools[0].StratumV1[0].URL = "stratum2+tcp://h:1" },
-		"URL ohne Port":     func(l *List) { l.Pools[0].StratumV1[0].URL = "stratum+tcp://host" },
-		"Leerzeichen":       func(l *List) { l.Pools[0].StratumV1[0].URL = "stratum+tcp://h:1 x" },
+		"typ fehlt":        func(l *List) { l.Pools[0].Typ = "" },
+		"typ unbekannt":    func(l *List) { l.Pools[0].Typ = "pplns" },
+		"ohne Quelle":      func(l *List) { l.Pools[0].Quellen = nil },
+		"doppelte ID":      func(l *List) { l.Pools = append(l.Pools, l.Pools[0]) },
+		"V1 mit Schema v2": func(l *List) { l.Pools[0].StratumV1[0].URL = "stratum2+tcp://h:1" },
+		"URL ohne Port":    func(l *List) { l.Pools[0].StratumV1[0].URL = "stratum+tcp://host" },
+		"Leerzeichen":      func(l *List) { l.Pools[0].StratumV1[0].URL = "stratum+tcp://h:1 x" },
 	}
 	for name, mut := range cases {
 		l := good
