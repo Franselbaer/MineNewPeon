@@ -88,6 +88,17 @@ func (s *Server) guard(next http.Handler) http.Handler {
 				return
 			}
 		}
+		// Standardpasswort: nur Passwortänderung und Einstellungsseite erlauben.
+		if s.Cfg.Get().PasswordDefault {
+			switch defaultGate(r) {
+			case gateRedirect:
+				http.Redirect(w, r, "/settings.html", http.StatusSeeOther)
+				return
+			case gateDeny:
+				http.Error(w, "Standardpasswort aktiv: zuerst unter Settings ein neues Passwort setzen", http.StatusForbidden)
+				return
+			}
+		}
 		// Schutz vor Fremdseiten-Aufrufen (CSRF): Änderungen nur vom eigenen Host.
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if o := r.Header.Get("Origin"); o != "" {
@@ -100,6 +111,27 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+const (
+	gateAllow = iota
+	gateRedirect
+	gateDeny
+)
+
+// defaultGate entscheidet, was bei aktivem Standardpasswort erlaubt ist: Passwortänderung, Konfiguration lesen,
+// Einstellungsseite und statische Dateien. Andere Seiten leiten auf die Einstellungen um, andere Schnittstellen sind gesperrt.
+func defaultGate(r *http.Request) int {
+	p := r.URL.Path
+	switch {
+	case p == "/api/password" && r.Method == http.MethodPost, p == "/api/config" && r.Method == http.MethodGet:
+		return gateAllow
+	case strings.HasPrefix(p, "/api/"), strings.HasPrefix(p, "/graph/"):
+		return gateDeny
+	case p == "/" || (strings.HasSuffix(p, ".html") && p != "/settings.html"):
+		return gateRedirect
+	}
+	return gateAllow
 }
 
 func (s *Server) tlsInfo(w http.ResponseWriter, r *http.Request) {
@@ -244,12 +276,16 @@ func (s *Server) setPassword(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Passwort mindestens 8 Zeichen und beide Eingaben gleich", http.StatusBadRequest)
 		return
 	}
+	if s.Cfg.Get().PasswordDefault && checkPassword(s.Cfg.Get().PasswordHash, in.Password) {
+		http.Error(w, "Das neue Passwort muss sich vom Standardpasswort unterscheiden", http.StatusBadRequest)
+		return
+	}
 	h, err := HashPassword(in.Password)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if err := s.Cfg.Update(func(c *config.Config) { c.PasswordHash = h }); err != nil {
+	if err := s.Cfg.Update(func(c *config.Config) { c.PasswordHash, c.PasswordDefault = h, false }); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

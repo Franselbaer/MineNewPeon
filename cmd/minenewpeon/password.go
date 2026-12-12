@@ -10,6 +10,10 @@ import (
 // startPasswordFile ist der Standardpfad, an dem man vor dem ersten Start ein Passwort auf der Boot-Partition ablegen kann.
 const startPasswordFile = "/boot/firmware/minenewpeon-password"
 
+// defaultPassword ist das öffentlich dokumentierte Standardpasswort. Solange es gilt, sperrt der Server alles
+// außer der Passwortänderung (siehe web.Server.guard).
+const defaultPassword = "minenewpeon"
+
 // readStartPassword liest ein vorgegebenes Anfangspasswort aus der Datei. Gibt ok=false zurück, wenn die Datei fehlt
 // oder das Passwort nicht brauchbar ist (zu kurz, zu lang, Steuerzeichen). Der Inhalt wird nie geloggt.
 func readStartPassword(path string) (pw string, ok bool) {

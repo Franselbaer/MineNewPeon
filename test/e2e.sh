@@ -18,7 +18,7 @@ grep -q 5.5.0 "$T/ver" || fail "BFGMiner nicht 5.5.0"
 mockpool -listen 127.0.0.1:3333 >"$T/pool.log" 2>&1 &
 mockpool -listen 127.0.0.1:3334 >"$T/pool2.log" 2>&1 &
 cat >"$T/config.json" <<JSON
-{"listen":"127.0.0.1:8080","tls_enabled":false,"state_dir":"$T/state",
+{"listen":"127.0.0.1:8080","tls_enabled":false,"default_password":false,"state_dir":"$T/state",
  "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4028","args":["-S","noauto"]},
  "pools":[{"url":"stratum+tcp://127.0.0.1:3333","user":"test","pass":"x","enabled":true}],
  "power_actions":false}
@@ -48,7 +48,7 @@ kill %1 %2 2>/dev/null || true
 pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
 mockpool -listen 127.0.0.1:3335 -diff 0.0005 >"$T/pool3.log" 2>&1 &
 cat >"$T/config-cpu.json" <<JSON
-{"listen":"127.0.0.1:8081","tls_enabled":false,"state_dir":"$T/state-cpu",
+{"listen":"127.0.0.1:8081","tls_enabled":false,"default_password":false,"state_dir":"$T/state-cpu",
  "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4029",
           "args":["-S","cpu:auto","--cpu-threads","1","--algo","c"]},
  "pools":[{"url":"stratum+tcp://127.0.0.1:3335","user":"cpu","pass":"x","enabled":true}]}
@@ -62,7 +62,7 @@ wait_for "CPU-Miner liefert angenommene Shares" "api http://127.0.0.1:8081/api/s
 # --- HTTPS: selbstsigniertes Zertifikat, Redirect von HTTP ---
 pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
 cat >"$T/config-tls.json" <<JSON
-{"listen":"127.0.0.1:8082","listen_tls":"127.0.0.1:8443","state_dir":"$T/state-tls",
+{"listen":"127.0.0.1:8082","listen_tls":"127.0.0.1:8443","default_password":false,"state_dir":"$T/state-tls",
  "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4030","args":["-S","noauto"]},
  "pools":[{"url":"stratum+tcp://127.0.0.1:3335","user":"tls","pass":"x","enabled":true}]}
 JSON
@@ -89,4 +89,21 @@ test ! -e "$T/start-password" || fail "Passwortdatei wurde nicht gelöscht"
 test ! -e "$T/state-pw/initial-password" || fail "initial-password darf bei vorgegebenem Passwort nicht entstehen"
 grep -q 'vorgegebenes-passwort' "$T/daemon-pw.log" && fail "Passwort steht im Log"
 echo "ok: Passwortdatei"
+
+# --- Standardpasswort: ohne Datei gilt es, die Oberfläche ist gesperrt bis zur Änderung ---
+pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
+cat >"$T/config-def.json" <<JSON
+{"listen":"127.0.0.1:8084","tls_enabled":false,"state_dir":"$T/state-def","password_file":"$T/gibt-es-nicht",
+ "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4032","args":["-S","noauto"]},
+ "pools":[{"url":"stratum+tcp://127.0.0.1:3335","user":"def","pass":"x","enabled":true}]}
+JSON
+minenewpeon -config "$T/config-def.json" >"$T/daemon-def.log" 2>&1 &
+wait_for "Standardpasswort meldet sich an" "curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeon http://127.0.0.1:8084/settings.html | grep -q 200" 20
+test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeon http://127.0.0.1:8084/api/status)" = 403 || fail "API muss bei Standardpasswort gesperrt sein"
+test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeon http://127.0.0.1:8084/)" = 303 || fail "Startseite muss auf Settings umleiten"
+test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeon -X POST -d '{"password":"minenewpeon","repeat":"minenewpeon"}' http://127.0.0.1:8084/api/password)" = 400 || fail "Standardpasswort darf nicht erneut gesetzt werden"
+curl -sS --max-time 10 --fail-with-body -u admin:minenewpeon -X POST -d '{"password":"ein-neues-passwort","repeat":"ein-neues-passwort"}' http://127.0.0.1:8084/api/password >/dev/null || fail "Passwort ändern"
+wait_for "Oberfläche nach Passwortwechsel frei" "curl -sS --max-time 10 --fail-with-body -u admin:ein-neues-passwort http://127.0.0.1:8084/api/status" 20
+test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -u admin:minenewpeon http://127.0.0.1:8084/api/status)" = 401 || fail "altes Passwort muss abgelehnt werden"
+echo "ok: Standardpasswort"
 echo "ALLE FUNKTIONSTESTS BESTANDEN"

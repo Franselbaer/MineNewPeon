@@ -53,7 +53,7 @@ Anpassungen des Imagers (WLAN, Benutzer, SSH) sind für dieses Image nicht vorge
 4. Der Browser warnt vor dem Zertifikat. Das Gerät erzeugt ein eigenes, selbst signiertes Zertifikat, deshalb ist die Warnung
    normal. Unter "Erweitert" bestätigen ("Trotzdem fortfahren"). Auf der Seite **HTTPS** steht der Fingerabdruck des
    Zertifikats; wer sichergehen will, vergleicht ihn mit dem in der Browserwarnung angezeigten.
-5. Anmeldung: Benutzername beliebig, Passwort wie unter "Anfangspasswort festlegen".
+5. Anmeldung: Benutzername beliebig, Passwort wie unter "Anfangspasswort festlegen" oder das Standardpasswort.
 
 ### Anfangspasswort festlegen
 
@@ -69,9 +69,19 @@ Beim ersten Start übernimmt der Daemon das Passwort und löscht die Datei. Das 
 Die Anmeldung nutzt nur das Passwort; als Benutzername geht ein beliebiger Name, zum Beispiel `admin`.
 Ändern kann man es später unter Settings.
 
-Fehlt die Datei oder ist das Passwort unbrauchbar (zu kurz, zu lang, Steuerzeichen), erzeugt der Daemon ein zufälliges Passwort
-und schreibt es nach `/var/lib/minenewpeon/initial-password` auf der Karte. Das ist nur über das Dateisystem der Karte
-lesbar, deshalb ist die Passwortdatei der normale Weg.
+### Ohne Passwortdatei: Standardpasswort
+
+Fehlt die Datei oder ist das Passwort unbrauchbar (zu kurz, zu lang, Steuerzeichen), gilt das Standardpasswort
+**`minenewpeon`** (Benutzername beliebig, zum Beispiel `admin`). Weil es öffentlich in dieser Anleitung steht, ist es nur
+eine Starthilfe:
+
+- Solange es gilt, ist die Oberfläche gesperrt. Nach der Anmeldung landet man auf der Seite **Settings** mit einem roten
+  Hinweis, alle anderen Seiten leiten dorthin um und die Schnittstellen antworten mit 403.
+- Erst nach dem Setzen eines neuen Passworts (mindestens 8 Zeichen, nicht wieder `minenewpeon`) wird die Oberfläche
+  freigegeben. Danach mit dem neuen Passwort neu anmelden.
+- Das Gerät sollte bis dahin nur im eigenen Netz hängen. Ein Pi mit Standardpasswort darf nicht aus dem Internet erreichbar sein.
+
+Besser ist es, die Passwortdatei zu nutzen, dann gilt das Standardpasswort nie.
 
 ## Einrichten
 
