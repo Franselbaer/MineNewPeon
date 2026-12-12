@@ -548,12 +548,32 @@ func placeLinks(dest string, links []pendingLink) error {
 	if err != nil {
 		return err
 	}
+	inside := func(p string) bool { return p == root || strings.HasPrefix(p, root+string(filepath.Separator)) }
 	for _, l := range links {
+		// Der nächste existierende Vorfahre des Link-Orts muss (nach Auflösung früher angelegter Links) innerhalb liegen,
+		// bevor irgendetwas angelegt wird.
+		anc := filepath.Dir(l.target)
+		for {
+			if _, err := os.Lstat(anc); err == nil {
+				break
+			}
+			anc = filepath.Dir(anc)
+		}
+		realAnc, err := filepath.EvalSymlinks(anc)
+		if err != nil || !inside(realAnc) {
+			return fmt.Errorf("Link %q liegt außerhalb des Pakets", l.to)
+		}
 		if err := os.MkdirAll(filepath.Dir(l.target), 0o755); err != nil {
 			return err
 		}
 		if err := os.Symlink(l.to, l.target); err != nil {
 			return fmt.Errorf("Link %q anlegen: %w", l.to, err)
+		}
+		// Sofort prüfen: das Ziel muss nach Auflösung innerhalb liegen (dabei sind weitere Links erlaubt, die später folgen,
+		// deshalb ein totes Ziel erst am Ende bewerten).
+		if real, err := filepath.EvalSymlinks(l.target); err == nil && !inside(real) {
+			_ = os.Remove(l.target)
+			return fmt.Errorf("Link %q verlässt das Paket", l.to)
 		}
 	}
 	for _, l := range links {
@@ -561,7 +581,7 @@ func placeLinks(dest string, links []pendingLink) error {
 		if err != nil {
 			return fmt.Errorf("Link %q zeigt ins Leere: %w", l.to, err)
 		}
-		if real != root && !strings.HasPrefix(real, root+string(filepath.Separator)) {
+		if !inside(real) {
 			return fmt.Errorf("Link %q verlässt das Paket", l.to)
 		}
 	}

@@ -169,6 +169,11 @@ func TestUnsafeArchivesRejected(t *testing.T) {
 			{name: "opt/bfgminer/sub/a", typ: tar.TypeSymlink, link: ".."},
 			{name: "opt/bfgminer/b", typ: tar.TypeSymlink, link: "sub/a/.."},
 		},
+		"Link durch früheren Außenlink": {
+			{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o755},
+			{name: "opt/bfgminer/a", typ: tar.TypeSymlink, link: ".."},
+			{name: "opt/bfgminer/a/x", typ: tar.TypeSymlink, link: "foo"},
+		},
 		"Link ins Leere": {
 			{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o755},
 			{name: "opt/bfgminer/lib/x", typ: tar.TypeSymlink, link: "gibtsnicht"},
