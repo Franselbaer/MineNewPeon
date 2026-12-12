@@ -148,3 +148,18 @@ Der Branch-Ablauf entspricht dem des OSERP-Forks: `feature/*` und `bug/*`, PR na
 Der Dockerfile-Build liest `BFGMINER_REPO` und `BFGMINER_TAG`. Ein Fork `Franselbaer/bfgminer` ändert nur diese
 beiden Werte. Änderungen am Miner passieren dort auf Branches mit eigenen Tags (`bfgminer-5.5.0-mnp.1`) und
 laufen durch denselben Funktionstest.
+
+## HTTPS für die lokale Weboberfläche
+
+Chrome warnt bei reinem HTTP. Der Daemon bietet deshalb HTTPS an:
+
+1. **Eigene lokale CA (Standard).** Beim ersten Start erzeugt der Daemon eine CA und ein Serverzertifikat
+   (Go-Standardbibliothek) für `<hostname>.local`, `minenewpeon.local` und die aktuelle IP. HTTP leitet auf HTTPS um.
+   Die CA-Datei steht in der Oberfläche zum Import bereit, mit Anleitung je Betriebssystem. Ohne Import zeigt der
+   Browser eine Warnung.
+2. **Let's Encrypt per DNS-01 (optional).** Eigener Name `minepeon.<domain>` zeigt auf die lokale IP, Erneuerung automatisch.
+   Braucht einen eng begrenzten DNS-API-Token (nur diese Zone), oder ein extern ausgestelltes Zertifikat, das in der
+   Oberfläche hochgeladen wird.
+
+HTTP-only bleibt als bewusster Schalter für Testumgebungen. Das Passwort der Oberfläche (Basic Auth) setzt HTTPS voraus,
+sonst läuft es im Klartext durchs Netz.
