@@ -50,7 +50,7 @@ type Backend interface {
 Das Image enthält nur den Daemon. Unter "Miner" wählt man einen Eintrag aus dem Katalog
 (`internal/miner/catalog.go`); der Daemon lädt das Paket für die eigene Architektur, prüft die
 SHA-256-Summe, entpackt es nach `/opt/minenewpeon/miners/<id>/` und stellt das Backend um.
-Die Pakete baut die Pipeline aus dem Quellcode (BFGMiner 5.5.0, cgminer, bei Bedarf XMRig) und
+Die Pakete baut die Pipeline aus dem Quellcode (BFGMiner 5.5.0, bei Bedarf XMRig) und
 veröffentlicht sie samt `catalog.json` mit Prüfsummen als Release-Dateien.
 XMRig (GPL-3.0, CPU-Miner, eingebaute Spendengebühr) ist optional.
 

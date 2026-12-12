@@ -31,11 +31,6 @@ func DefaultCatalog() []Entry {
 			Description: "Modularer Miner für ASIC- und FPGA-Geräte per USB. Standard.",
 		},
 		{
-			ID: "cgminer", Kind: "miner", Name: "cgminer", Backend: "cgminer", Binary: "bin/cgminer",
-			License: "GPL-3.0", Algorithms: "SHA-256 (ASIC, FPGA)",
-			Description: "Klassischer Miner mit derselben API wie BFGMiner.",
-		},
-		{
 			ID: "xmrig", Kind: "miner", Name: "XMRig", Backend: "xmrig", Binary: "bin/xmrig",
 			License: "GPL-3.0", Algorithms: "RandomX, CryptoNight u. a. (CPU), kein Bitcoin",
 			Description: "CPU-Miner mit eingebauter Spendengebühr (Standard 1 %). Optional.",
