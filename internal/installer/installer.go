@@ -479,10 +479,11 @@ func extract(r io.Reader, dest string) error {
 	}
 	const prefix = "opt/bfgminer/"
 	var total int64
+	var links []pendingLink
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
-			return nil
+			return placeLinks(dest, links)
 		}
 		if err != nil {
 			return err
@@ -528,21 +529,43 @@ func extract(r io.Reader, dest string) error {
 			if path.IsAbs(h.Linkname) {
 				return fmt.Errorf("absoluter Link im Paket: %q", h.Linkname)
 			}
-			resolved := path.Clean(path.Join(path.Dir(rel), h.Linkname))
-			if resolved == ".." || strings.HasPrefix(resolved, "../") {
-				return fmt.Errorf("Link verlässt das Paket: %q", h.Linkname)
-			}
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return err
-			}
-			_ = os.Remove(target)
-			if err := os.Symlink(h.Linkname, target); err != nil {
-				return err
-			}
+			// Links werden erst nach allen Dateien angelegt (siehe unten), damit nie durch einen Link geschrieben wird.
+			links = append(links, pendingLink{target: target, to: h.Linkname})
 		default:
 			// Hardlinks, Geräte und anderes werden übersprungen
 		}
 	}
+}
+
+// pendingLink ist ein Link aus dem Archiv, der erst nach allen Dateien angelegt wird.
+type pendingLink struct{ target, to string }
+
+// placeLinks legt die Links an und prüft jeden nach der Auflösung auf dem echten Dateisystem:
+// er muss auf eine existierende Stelle innerhalb von dest zeigen. Eine rein textuelle Prüfung genügt nicht,
+// weil Ketten wie "sub/a -> .." und "b -> sub/a/.." textuell innen, tatsächlich aber außen enden.
+func placeLinks(dest string, links []pendingLink) error {
+	root, err := filepath.EvalSymlinks(dest)
+	if err != nil {
+		return err
+	}
+	for _, l := range links {
+		if err := os.MkdirAll(filepath.Dir(l.target), 0o755); err != nil {
+			return err
+		}
+		if err := os.Symlink(l.to, l.target); err != nil {
+			return fmt.Errorf("Link %q anlegen: %w", l.to, err)
+		}
+	}
+	for _, l := range links {
+		real, err := filepath.EvalSymlinks(l.target)
+		if err != nil {
+			return fmt.Errorf("Link %q zeigt ins Leere: %w", l.to, err)
+		}
+		if real != root && !strings.HasPrefix(real, root+string(filepath.Separator)) {
+			return fmt.Errorf("Link %q verlässt das Paket", l.to)
+		}
+	}
+	return nil
 }
 
 // ResolveBinary wählt das Programm des Miners: nachgeladene Version, mitgelieferte Version, sonst fallback.

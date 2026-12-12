@@ -164,6 +164,15 @@ func TestUnsafeArchivesRejected(t *testing.T) {
 		"fremder Pfad":     {{name: "etc/passwd", body: "x", mode: 0o644}},
 		"absoluter Link":   {{name: "opt/bfgminer/bin/x", typ: tar.TypeSymlink, link: "/etc/passwd"}},
 		"Link nach außen":  {{name: "opt/bfgminer/bin/x", typ: tar.TypeSymlink, link: "../../../etc/passwd"}},
+		"Linkkette nach außen": {
+			{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o755},
+			{name: "opt/bfgminer/sub/a", typ: tar.TypeSymlink, link: ".."},
+			{name: "opt/bfgminer/b", typ: tar.TypeSymlink, link: "sub/a/.."},
+		},
+		"Link ins Leere": {
+			{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o755},
+			{name: "opt/bfgminer/lib/x", typ: tar.TypeSymlink, link: "gibtsnicht"},
+		},
 		"ohne bfgminer":    {{name: "opt/bfgminer/bin/other", body: "x", mode: 0o755}},
 		"nicht ausführbar": {{name: "opt/bfgminer/bin/bfgminer", body: "x", mode: 0o644}},
 	}
