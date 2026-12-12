@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,7 +67,20 @@ type Info struct {
 	SigEnforced bool   `json:"sig_enforced"` // Update wird nur mit gültiger Signatur installiert
 	Supported   bool   `json:"supported"`    // false: kein Alpine-Image mit Boot-Partition, Update nicht möglich
 	Reason      string `json:"reason,omitempty"`
+	// Versions are the last releases (newest first) that can be installed on this device, including the
+	// installed one. Older entries allow going back.
+	Versions []Version `json:"versions"`
 }
+
+// Version is one installable release.
+type Version struct {
+	Tag     string `json:"tag"`
+	Current bool   `json:"current"`
+	Notes   string `json:"notes"`
+}
+
+// keepVersions is how many releases are offered (the installed one counts).
+const keepVersions = 3
 
 type Manager struct {
 	APIBase string // https://api.github.com
@@ -184,8 +198,9 @@ func (m *Manager) bootReady() (bool, string) {
 	return true, ""
 }
 
-// latest liefert die neueste veröffentlichte Version, zu der es ein Paket für diese Architektur gibt.
-func (m *Manager) latest(ctx context.Context) (*Release, error) {
+// releases returns the installable releases for this architecture, newest first. A release is installable if it has
+// the package and the checksum list. Drafts and pre-releases are skipped.
+func (m *Manager) releases(ctx context.Context) ([]Release, error) {
 	b, err := m.fetcher().ReadAll(ctx, fmt.Sprintf("%s/repos/%s/releases?per_page=10", strings.TrimRight(m.APIBase, "/"), m.Repo), 4<<20)
 	if err != nil {
 		return nil, err
@@ -194,17 +209,24 @@ func (m *Manager) latest(ctx context.Context) (*Release, error) {
 	if err := json.Unmarshal(b, &rel); err != nil {
 		return nil, err
 	}
-	var best *Release
-	for i := range rel {
-		r := &rel[i]
-		if r.Draft || r.Prerelease || !tagRe.MatchString(r.Tag) || findAsset(*r, m.assetName(r.Tag)) == nil {
+	var out []Release
+	for _, r := range rel {
+		if r.Draft || r.Prerelease || !tagRe.MatchString(r.Tag) || findAsset(r, m.assetName(r.Tag)) == nil || findAsset(r, m.sumsName()) == nil {
 			continue
 		}
-		if best == nil || Newer(r.Tag, best.Tag) {
-			best = r
-		}
+		out = append(out, r)
 	}
-	return best, nil
+	sort.SliceStable(out, func(i, j int) bool { return Newer(out[i].Tag, out[j].Tag) })
+	return out, nil
+}
+
+// latest returns the newest installable release (nil if there is none).
+func (m *Manager) latest(ctx context.Context) (*Release, error) {
+	rels, err := m.releases(ctx)
+	if err != nil || len(rels) == 0 {
+		return nil, err
+	}
+	return &rels[0], nil
 }
 
 func findAsset(r Release, name string) *Asset {
@@ -223,13 +245,24 @@ func (m *Manager) Check(ctx context.Context) (Info, error) {
 	if !ok {
 		return info, nil
 	}
-	r, err := m.latest(ctx)
+	rels, err := m.releases(ctx)
 	if err != nil {
 		return info, err
 	}
-	if r == nil {
+	if len(rels) == 0 {
 		return info, nil
 	}
+	for i, x := range rels {
+		if i >= keepVersions {
+			break
+		}
+		notes := x.Body
+		if len(notes) > 1500 {
+			notes = notes[:1500] + "..."
+		}
+		info.Versions = append(info.Versions, Version{Tag: x.Tag, Current: x.Tag == m.Current, Notes: notes})
+	}
+	r := &rels[0]
 	info.Latest = r.Tag
 	info.Available = Newer(r.Tag, m.Current)
 	info.Notes = r.Body
@@ -239,8 +272,10 @@ func (m *Manager) Check(ctx context.Context) (Info, error) {
 	return info, nil
 }
 
-// Install lädt die neueste Version, prüft sie, tauscht die Datei auf der Boot-Partition und startet neu.
-func (m *Manager) Install(ctx context.Context) (err error) {
+// Install downloads a version, checks it, replaces the boot configuration and restarts the device.
+// wantTag is the version to install; empty means the newest one (only if it is newer than the installed one).
+// A named version must be among the last offered releases and may be older (going back).
+func (m *Manager) Install(ctx context.Context, wantTag string) (err error) {
 	if !m.mu.TryLock() {
 		return errors.New("ein Update läuft bereits")
 	}
@@ -254,13 +289,30 @@ func (m *Manager) Install(ctx context.Context) (err error) {
 	if ok, why := m.supported(); !ok {
 		return errors.New(why)
 	}
-	m.set("loading", "", "Neueste Version abfragen")
-	r, err := m.latest(ctx)
+	m.set("loading", "", "Release abfragen")
+	rels, err := m.releases(ctx)
 	if err != nil {
 		return fmt.Errorf("Release abfragen: %w", err)
 	}
-	if r == nil || !Newer(r.Tag, m.Current) {
-		return errors.New("keine neuere Version vorhanden")
+	var r *Release
+	switch {
+	case wantTag == "":
+		if len(rels) > 0 && Newer(rels[0].Tag, m.Current) {
+			r = &rels[0]
+		} else {
+			return errors.New("keine neuere Version vorhanden")
+		}
+	case wantTag == m.Current:
+		return errors.New("diese Version läuft bereits")
+	default:
+		for i := range rels {
+			if i < keepVersions && rels[i].Tag == wantTag {
+				r = &rels[i]
+			}
+		}
+		if r == nil {
+			return fmt.Errorf("Version %s steht nicht zur Auswahl", wantTag)
+		}
 	}
 	tag = r.Tag
 	pkg := findAsset(*r, m.assetName(tag))

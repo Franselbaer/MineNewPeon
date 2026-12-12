@@ -41,7 +41,7 @@ async function checkUpdate() {
     if (!r.ok) { $('#u').hidden = true; return; }
     const u = await r.json();
     const info = $('#uinfo'), btn = $('#ubtn');
-    btn.hidden = true; $('#unotes').hidden = true;
+    btn.hidden = true; $('#unotes').hidden = true; renderVersions(u);
     if (!u.supported) { info.textContent = 'Version ' + u.current + '. ' + (u.reason || 'Updates are not available here.'); return; }
     if (u.error) { info.textContent = 'Version ' + u.current + '. Could not check for updates: ' + u.error; return; }
     if (!u.available) { info.textContent = 'Version ' + u.current + '. You are up to date.'; return; }
@@ -54,10 +54,28 @@ async function checkUpdate() {
     };
   } catch (e) { $('#uinfo').textContent = 'Could not check for updates: ' + e; }
 }
-async function startUpdate(tag) {
+// Last releases (newest first) with a button to install or go back. Text only, no HTML from release notes.
+function renderVersions(u) {
+  const list = $('#uverlist'); list.textContent = '';
+  const others = (u.versions || []).filter(v => !v.current);
+  $('#uvers').hidden = !u.supported || others.length === 0;
+  const num = t => t.slice(1).split('.').map(Number);
+  const older = t => { const a = num(t), b = num(u.current); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
+  others.forEach(v => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    const back = older(v.tag);
+    b.type = 'button'; b.textContent = (back ? 'Go back to ' : 'Install ') + v.tag;
+    b.onclick = () => {
+      if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Click again: ' + (back ? 'go back to ' : 'install ') + v.tag + ' and restart'; return; }
+      startUpdate(v.tag, true);
+    };
+    li.appendChild(b); list.appendChild(li);
+  });
+}
+async function startUpdate(tag, explicit) {
   busy('Starting the update...');
   try {
-    const r = await fetch('/api/update/install', { method: 'POST' });
+    const r = await fetch('/api/update/install', explicit ? { method: 'POST', body: JSON.stringify({ tag }) } : { method: 'POST' });
     if (!r.ok) { $('#busy').hidden = true; $('#umsg').textContent = await r.text(); return; }
   } catch (e) { $('#busy').hidden = true; $('#umsg').textContent = String(e); return; }
   pollUpdate(tag);

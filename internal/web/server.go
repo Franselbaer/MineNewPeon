@@ -524,10 +524,20 @@ func (s *Server) updateInstall(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "ein Update läuft bereits", http.StatusConflict)
 		return
 	}
+	var in struct {
+		Tag string `json:"tag"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
+			http.Error(w, "invalid request", http.StatusBadRequest)
+			return
+		}
+	}
+	s.Update.MarkStarted()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 		defer cancel()
-		if err := s.Update.Install(ctx); err != nil {
+		if err := s.Update.Install(ctx, in.Tag); err != nil {
 			log.Printf("update: %v", err)
 		}
 	}()
