@@ -19,10 +19,10 @@ Auf der Seite [Releases](https://github.com/Franselbaer/MineNewPeon/releases) gi
 | `minenewpeon-<version>-armhf` | Pi 2, Pi 3 (32 Bit). Im Zweifel dieses nehmen. |
 | `minenewpeon-<version>-arm64` | Pi 3, 4, 5 und Zero 2 (64 Bit) |
 
-Neben den Images liegt `SHA256SUMS`. Vor dem Schreiben die Prüfsumme der heruntergeladenen Datei vergleichen:
+Zu jedem Image gibt es eine Datei `<Image>.sha256`. Vor dem Schreiben die Prüfsumme der heruntergeladenen Datei vergleichen:
 
 ```
-shasum -a 256 minenewpeon-<version>-armhf.img.xz     # macOS und Linux
+shasum -a 256 <Image>.img.xz     # macOS und Linux, Ergebnis mit dem Inhalt der .sha256-Datei vergleichen
 ```
 
 Ab dem Zeitpunkt, an dem Signaturschlüssel hinterlegt sind (siehe [signing.md](signing.md)), liegt auch eine Signatur dabei.

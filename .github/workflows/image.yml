@@ -64,3 +64,13 @@ jobs:
         with:
           name: image-${{ matrix.variant }}
           path: ${{ steps.pigen.outputs.image-path }}
+      - name: An das Release anhängen
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMG: ${{ steps.pigen.outputs.image-path }}
+        run: |
+          # Das Release legt release.yml parallel an; kurz warten, bis es existiert.
+          for i in $(seq 1 40); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
+          (cd "$(dirname "$IMG")" && sha256sum "$(basename "$IMG")" > "$(basename "$IMG").sha256")
+          gh release upload "$GITHUB_REF_NAME" "$IMG" "$IMG.sha256" --clobber
