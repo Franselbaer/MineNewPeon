@@ -61,6 +61,19 @@ Daemon den Translator-Proxy der Stratum Reference Implementation (Katalogeintrag
 vor den Miner: Miner -> `127.0.0.1` (V1) -> Proxy -> Pool (V2). Neue Protokolle kommen so als Katalogeintrag
 oder Adapter dazu, ohne den Rest zu ändern.
 
+#### Miner-Versionen direkt aus dem Fork laden
+
+- Das Image enthält BFGMiner in der Version, die beim Image-Bau aktuell war (`/opt/minenewpeon/miners/bfgminer/<version>/`, Symlink `current`).
+- Unter "Miner" fragt die Weboberfläche die Releases von `Franselbaer/bfgminer` ab (GitHub-API), zeigt Versionen mit
+  Datum und Änderungsnotizen und markiert die installierte.
+- "Installieren" lädt das Paket `bfgminer-<version>-linux-<arch>.tar.gz` für die eigene Architektur
+  (amd64, arm64, armhf) samt `SHA256SUMS`, prüft die Summe, entpackt in ein neues Versionsverzeichnis,
+  schaltet `current` um und startet den Miner neu. Schlägt der Start fehl (API nach 60 s nicht erreichbar),
+  schaltet der Daemon automatisch auf die vorherige Version zurück.
+- Prüfsummen aus demselben Release schützen vor beschädigten Downloads, nicht vor einem manipulierten Release.
+  Dafür kommt später eine Signatur (Schlüssel im Image fest hinterlegt), bis dahin ist der Fork-Besitzer die Vertrauensbasis.
+- Das Laden geschieht nur auf Knopfdruck, nie automatisch. Ohne Internet läuft die mitgelieferte Version weiter.
+
 ### Aktuell bleiben (Bitcoin-Protokolländerungen, Post-Quantum u. a.)
 
 Bitcoin wird sich in den nächsten Jahren mehrfach ändern. Deshalb gilt:
