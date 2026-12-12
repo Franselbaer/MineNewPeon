@@ -28,11 +28,19 @@ shasum -a 256 <Image>.img.xz     # macOS und Linux, Ergebnis mit dem Inhalt der 
 Ab dem Zeitpunkt, an dem Signaturschlüssel hinterlegt sind (siehe [signing.md](signing.md)), liegt auch eine Signatur dabei.
 Bis dahin ist die Prüfsumme nur ein Schutz gegen Übertragungsfehler, nicht gegen einen manipulierten Download.
 
-## Auf die SD-Karte schreiben
+## Auf SD-Karte oder USB-Stick schreiben
 
-1. [Raspberry Pi Imager](https://www.raspberrypi.com/software/) installieren und starten.
-2. Gerät frei lassen, bei "Betriebssystem" ganz unten "Eigenes Image verwenden" wählen und die `.img.xz`-Datei auswählen.
-3. SD-Karte wählen, schreiben, warten bis der Imager fertig meldet.
+Die Images schreibt man mit dem [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (kostenlos, für macOS, Windows und Linux).
+Er schreibt auf SD-Karten und auf USB-Sticks oder -Festplatten.
+
+1. Raspberry Pi Imager installieren und starten.
+2. Beim Gerät und beim Betriebssystem ganz unten "Eigenes Image verwenden" wählen und die heruntergeladene `.img.xz`-Datei auswählen
+   (nicht vorher entpacken, der Imager kann das).
+3. Das Ziellaufwerk wählen, schreiben, warten bis der Imager fertig meldet. Alle Daten auf dem Ziellaufwerk gehen verloren,
+   deshalb das richtige Laufwerk prüfen.
+
+Von einem USB-Stick starten nur neuere Modelle (Pi 4 und 5) ohne Weiteres; bei älteren Modellen ist die SD-Karte der
+normale Weg. Das Image ist für die Schonung von SD-Karten ausgelegt (siehe [design.md](design.md)).
 
 Anpassungen des Imagers (WLAN, Benutzer, SSH) sind für dieses Image nicht vorgesehen.
 
