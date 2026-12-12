@@ -73,7 +73,25 @@ func (c *cgminerLike) Prepare(cfg config.Config) ([]string, error) {
 		}
 	}
 	argv := []string{cfg.Miner.Binary, "--text-only", "--config", path}
-	return append(argv, cfg.Miner.Args...), nil
+	argv = append(argv, cfg.Miner.Args...)
+	if !hasScanArg(cfg.Miner.Args) {
+		// BFGMiner only finds a few devices by itself. USB serial sticks such as Block Erupter, AMU or
+		// Antminer U1 to U3 (CP210x) are only probed when told to ("-S all"); without it the list stays empty.
+		argv = append(argv, "-S", "all")
+	}
+	return argv, nil
+}
+
+// hasScanArg reports whether the user chose a device scan mode themselves (-S, --scan-serial, --scan-device, --devscan).
+func hasScanArg(args []string) bool {
+	for _, a := range args {
+		switch {
+		case a == "-S", a == "--scan-serial", a == "--scan-device", a == "--devscan",
+			strings.HasPrefix(a, "--scan-serial="), strings.HasPrefix(a, "--scan-device="), strings.HasPrefix(a, "--devscan="):
+			return true
+		}
+	}
+	return false
 }
 
 // cpuArg meldet ein Argument, das CPU-Mining einschaltet oder einstellt (-S cpu:auto, --cpu-threads, ...).
