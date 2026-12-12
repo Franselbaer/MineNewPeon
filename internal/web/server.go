@@ -75,8 +75,16 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/action/{name}", s.action)
 	mux.HandleFunc("GET /graph/{tier}", s.graph)
 	mux.HandleFunc("GET /api/tls/info", s.tlsInfo)
-	mux.Handle("GET /", http.FileServerFS(mustSub()))
+	mux.Handle("GET /", cacheStatic(http.FileServerFS(mustSub())))
 	return s.guard(mux)
+}
+
+// cacheStatic erlaubt dem Browser, die eingebetteten Oberflächendateien kurz zu behalten (weniger Anfragen an kleine Geräte).
+func cacheStatic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, max-age=300")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) guard(next http.Handler) http.Handler {
