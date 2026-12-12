@@ -60,6 +60,10 @@ async function startUpdate(tag) {
     const r = await fetch('/api/update/install', { method: 'POST' });
     if (!r.ok) { $('#busy').hidden = true; $('#umsg').textContent = await r.text(); return; }
   } catch (e) { $('#busy').hidden = true; $('#umsg').textContent = String(e); return; }
+  pollUpdate(tag);
+}
+
+function pollUpdate(tag) {
   let restarting = false;
   const poll = async () => {
     try {
@@ -75,3 +79,19 @@ async function startUpdate(tag) {
   };
   poll();
 }
+
+// Install from an uploaded file (no download). Same checks and the same progress display as the normal update.
+$('#uup').onclick = async () => {
+  const file = $('#ufile').files[0];
+  if (!file) { $('#umsg').textContent = 'Choose the update file first.'; return; }
+  const fd = new FormData();
+  if ($('#usums').files[0]) fd.append('sums', $('#usums').files[0]);
+  if ($('#usig').files[0]) fd.append('sig', $('#usig').files[0]);
+  fd.append('file', file); // the file goes last so that the checksum list and signature arrive first
+  busy('Uploading...');
+  try {
+    const r = await fetch('/api/update/upload', { method: 'POST', body: fd });
+    if (!r.ok) { $('#busy').hidden = true; $('#umsg').textContent = await r.text(); return; }
+  } catch (e) { $('#busy').hidden = true; $('#umsg').textContent = String(e); return; }
+  pollUpdate('the uploaded file');
+};
