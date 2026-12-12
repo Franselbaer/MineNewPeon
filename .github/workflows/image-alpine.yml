@@ -25,6 +25,10 @@ jobs:
         with: { go-version: '1.24', cache: false }
       - uses: docker/setup-qemu-action@v3
         with: { platforms: arm }
+      - uses: actions/cache@v4
+        with:
+          path: /home/runner/mnp-cache
+          key: alpine-${{ hashFiles('image/alpine/versions.env') }}-${{ env.BFGMINER_TAG }}
       - name: Daemon bauen (ARMv6)
         run: |
           GOOS=linux GOARCH=arm GOARM=6 CGO_ENABLED=0 go build -trimpath \
@@ -36,6 +40,8 @@ jobs:
           gh release download "$BFGMINER_TAG" -R "$BFGMINER_REPO" -p "bfgminer-*-alpine-armv6.tar.gz" -p SHA256SUMS -D /tmp/bfg
           (cd /tmp/bfg && sha256sum --ignore-missing -c SHA256SUMS)
       - name: Image bauen
+        env:
+          CACHE_DIR: /home/runner/mnp-cache
         run: |
           image/alpine/build.sh "$PWD/minenewpeon-alpine-armv6.img" /tmp/minenewpeon /tmp/bfg/bfgminer-*-alpine-armv6.tar.gz "${BFGMINER_TAG#v}"
       - uses: actions/upload-artifact@v4

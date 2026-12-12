@@ -4,27 +4,37 @@
 # Braucht root (sudo), losetup, mkfs.vfat, mkfs.ext4, docker mit QEMU für linux/arm/v6.
 set -euo pipefail
 OUT=$1; DAEMON=$2; BFGPKG=$3; BFGVER=$4
-ALPINE_VER=${ALPINE_VER:-3.20.3}
-ALPINE_BRANCH=v${ALPINE_VER%.*}
 HERE=$(cd "$(dirname "$0")" && pwd)
+. "$HERE/versions.env"
+ALPINE_BRANCH=v${ALPINE_VER%.*}
+# Optionaler Zwischenspeicher (Actions-Cache): Alpine-Archiv und Laufzeitbibliotheken
+CACHE=${CACHE_DIR:-}; [ -z "$CACHE" ] || mkdir -p "$CACHE"
 W=$(mktemp -d); trap 'sudo umount "$W/p1" 2>/dev/null || true; sudo umount "$W/p2" 2>/dev/null || true; [ -n "${LOOP:-}" ] && sudo losetup -d "$LOOP" || true' EXIT
 
-# 1. Alpine-Rpi-Archiv laden und prüfen
+# 1. Alpine-Rpi-Archiv laden (oder aus dem Zwischenspeicher) und gegen die im Repository festgelegte Prüfsumme prüfen
 base=https://dl-cdn.alpinelinux.org/alpine/$ALPINE_BRANCH/releases/armhf
-curl -fsSL -o "$W/alpine.tar.gz" "$base/alpine-rpi-$ALPINE_VER-armhf.tar.gz"
-curl -fsSL -o "$W/alpine.sha256" "$base/alpine-rpi-$ALPINE_VER-armhf.tar.gz.sha256"
-(cd "$W" && echo "$(cut -d' ' -f1 alpine.sha256)  alpine.tar.gz" | sha256sum -c -)
+if [ -n "$CACHE" ] && [ -f "$CACHE/alpine-rpi-$ALPINE_VER.tar.gz" ]; then
+  cp "$CACHE/alpine-rpi-$ALPINE_VER.tar.gz" "$W/alpine.tar.gz"
+else
+  curl -fsSL -o "$W/alpine.tar.gz" "$base/alpine-rpi-$ALPINE_VER-armhf.tar.gz"
+fi
+echo "$ALPINE_RPI_SHA256  $W/alpine.tar.gz" | sha256sum -c -
+[ -z "$CACHE" ] || cp "$W/alpine.tar.gz" "$CACHE/alpine-rpi-$ALPINE_VER.tar.gz"
 mkdir "$W/boot" && tar -xzf "$W/alpine.tar.gz" -C "$W/boot"
 
 # 2. Laufzeitbibliotheken von BFGMiner aus Alpine (ARMv6) holen, ohne musl und busybox
 deps=$(tr ' ' '\n' < <(tar -xzOf "$BFGPKG" opt/bfgminer/RUNTIME-DEPS.apk) | grep . | tr '\n' ' ')
 mkdir "$W/ov"
-docker run --rm --platform linux/arm/v6 -v "$W/ov:/out" alpine:${ALPINE_VER%.*} sh -c "
+if [ -n "$CACHE" ] && [ -f "$CACHE/deps-$(echo "$deps" | sha256sum | cut -c1-12).tar" ]; then
+  tar -xf "$CACHE/deps-$(echo "$deps" | sha256sum | cut -c1-12).tar" -C "$W/ov"
+else
+docker run --rm --platform linux/arm/v6 -v "$W/ov:/out" "$ALPINE_IMAGE" sh -c "
   apk add --no-cache --root /r --initdb --no-scripts --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories $deps >/dev/null &&
   tar -C /r --exclude=./etc --exclude=./var --exclude=./lib/apk --exclude='./lib/ld-musl*' --exclude='./lib/libc.musl*' \
       --exclude=./bin --exclude=./sbin --exclude=./usr/bin --exclude=./usr/sbin --exclude=./usr/share -cf - . | tar -C /out -xf -"
-
 sudo chown -R "$(id -u):$(id -g)" "$W/ov"
+[ -z "$CACHE" ] || tar -C "$W/ov" -cf "$CACHE/deps-$(echo "$deps" | sha256sum | cut -c1-12).tar" .
+fi
 
 # 3. Overlay zusammenstellen
 cp -a "$HERE/overlay/." "$W/ov/"
