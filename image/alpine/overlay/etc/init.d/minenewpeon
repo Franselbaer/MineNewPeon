@@ -26,5 +26,17 @@ start_pre() {
 }
 
 start_post() {
+	# Diagnose für den Starttest (Kernel-Parameter mnp.debug=1): Zustand nach 40 s auf die Konsole
+	if grep -q 'mnp.debug=1' /proc/cmdline; then
+		( sleep 40; {
+			echo "--- MNP-DEBUG"
+			ps | grep -E 'minenewpeon|bfgminer' | grep -v grep
+			tail -n 40 /var/log/minenewpeon.log
+			B=/opt/minenewpeon/miners/bfgminer/current
+			ls -l "$B" "$B/bin" 2>&1
+			"$B/bin/bfgminer" --version 2>&1 | head -5
+			echo "--- ENDE MNP-DEBUG"
+		} > /dev/console 2>&1 ) &
+	fi
 	( sleep 30; mount -o remount,ro /media/mmcblk0p1 2>/dev/null ) &
 }

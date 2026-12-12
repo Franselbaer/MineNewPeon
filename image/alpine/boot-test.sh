@@ -9,7 +9,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 W=$(mktemp -d); QPID=""; HPID=""
 cleanup() { [ -z "$QPID" ] || kill "$QPID" 2>/dev/null || true; [ -z "$HPID" ] || kill "$HPID" 2>/dev/null || true; }
 trap cleanup EXIT
-fail() { echo "FEHLER: $*" >&2; echo "--- Seriell (Ende)"; tail -n 80 "$W/serial.log" || true; exit 1; }
+fail() { echo "FEHLER: $*" >&2; echo "--- Seriell (Ende)"; tail -n 80 "$W/serial.log" || true; sed -n '/--- MNP-DEBUG/,/--- ENDE MNP-DEBUG/p' "$W/serial.log"; exit 1; }
 
 base=https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER%.*}/releases/armv7/netboot-$ALPINE_VER
 mkdir "$W/srv"
@@ -25,7 +25,7 @@ truncate -s 64M "$W/data.img"; mkfs.ext4 -q -L MNPDATA "$W/data.img"
 
 qemu-system-arm -M virt -cpu cortex-a15 -m 512 -nographic -no-reboot \
   -kernel "$W/srv/vmlinuz-lts" -initrd "$W/srv/initramfs-lts" \
-  -append "console=ttyAMA0 ip=dhcp alpine_repo=http://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER%.*}/main modloop=http://10.0.2.2:8000/modloop-lts apkovl=http://10.0.2.2:8000/minenewpeon.apkovl.tar.gz" \
+  -append "console=ttyAMA0 mnp.debug=1 ip=dhcp alpine_repo=http://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER%.*}/main modloop=http://10.0.2.2:8000/modloop-lts apkovl=http://10.0.2.2:8000/minenewpeon.apkovl.tar.gz" \
   -drive file="$W/data.img",if=none,format=raw,id=d0 -device virtio-blk-device,drive=d0 \
   -netdev user,id=n0,hostfwd=tcp::18080-:80,hostfwd=tcp::18443-:443 -device virtio-net-device,netdev=n0 \
   >"$W/serial.log" 2>&1 & QPID=$!
