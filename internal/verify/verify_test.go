@@ -90,3 +90,13 @@ func TestCheckFile(t *testing.T) {
 		t.Fatal("fehlender Eintrag muss auffallen")
 	}
 }
+
+func TestCheckSum(t *testing.T) {
+	sums := []byte("ABCDEF  paket.tar.gz\n")
+	if err := CheckSum(sums, "paket.tar.gz", "abcdef"); err != nil {
+		t.Fatal(err)
+	}
+	if CheckSum(sums, "paket.tar.gz", "abcdee") == nil || CheckSum(sums, "x", "abcdef") == nil {
+		t.Fatal("falsche Summe oder fehlender Eintrag muss auffallen")
+	}
+}

@@ -95,3 +95,19 @@ func CheckFile(sums []byte, name string, data []byte) error {
 	}
 	return nil
 }
+
+// CheckSum prüft eine bereits berechnete SHA-256-Summe (hexsum) gegen den Eintrag name in sums.
+// Gedacht für große Dateien, die beim Laden gestreamt statt im Speicher gehalten werden.
+func CheckSum(sums []byte, name, hexsum string) error {
+	sc := bufio.NewScanner(bytes.NewReader(sums))
+	for sc.Scan() {
+		f := strings.Fields(sc.Text())
+		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == name {
+			if strings.EqualFold(f[0], hexsum) {
+				return nil
+			}
+			return fmt.Errorf("Prüfsumme von %s stimmt nicht", name)
+		}
+	}
+	return fmt.Errorf("%s steht nicht in SHA256SUMS", name)
+}
