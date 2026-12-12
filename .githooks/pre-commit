@@ -1,0 +1,3 @@
+#!/bin/bash
+# Versioned git hook. Enable once per clone: git config core.hooksPath .githooks
+exec "$(git rev-parse --show-toplevel)/tools/precommit.sh"
