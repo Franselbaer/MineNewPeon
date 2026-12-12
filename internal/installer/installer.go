@@ -103,19 +103,21 @@ func PackageArch(goarch string) string {
 	return alpineArch(goarch, cpu)
 }
 
-// alpineArch wählt den Alpine-Paketnamen; cpuinfo ist der Inhalt von /proc/cpuinfo (zur Unterscheidung ARMv6/ARMv7).
+// alpineArch wählt den Alpine-Paketnamen; cpuinfo ist der Inhalt von /proc/cpuinfo. Achtung: Der Prozessor des Pi 1
+// (ARM1176, ARMv6) meldet bei "CPU architecture" den Wert 7. Verlässlich ist nur "model name" ("ARMv6-compatible ... (v6l)").
 func alpineArch(goarch, cpuinfo string) string {
 	switch goarch {
 	case "arm64":
 		return "alpine-aarch64"
 	case "arm":
-		for _, l := range strings.Split(cpuinfo, "\n") {
-			if strings.HasPrefix(l, "CPU architecture") {
-				if f := strings.Fields(strings.SplitN(l, ":", 2)[len(strings.SplitN(l, ":", 2))-1]); len(f) > 0 && f[0] == "6" {
-					return "alpine-armv6"
-				}
-				return "alpine-armv7"
+		low := strings.ToLower(cpuinfo)
+		for _, l := range strings.Split(low, "\n") {
+			if strings.HasPrefix(l, "model name") && (strings.Contains(l, "armv6") || strings.Contains(l, "(v6")) {
+				return "alpine-armv6"
 			}
+		}
+		if strings.Contains(low, "armv7") || strings.Contains(low, "(v7") {
+			return "alpine-armv7"
 		}
 		return "alpine-armv6" // unbekannt: das ältere Paket läuft auch auf neueren Geräten
 	}

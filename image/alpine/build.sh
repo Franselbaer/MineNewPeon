@@ -27,19 +27,19 @@ deps=$(tr ' ' '\n' < <(tar -xzOf "$BFGPKG" opt/bfgminer/RUNTIME-DEPS.apk) | grep
 # Gerätemanager: BFGMiner findet serielle USB-Miner über libudev (Eigenschaft ID_SERIAL), das braucht den udev-Dienst
 deps="$deps eudev udev-init-scripts udev-init-scripts-openrc"
 mkdir "$W/ov"
-if [ -n "$CACHE" ] && [ -f "$CACHE/deps-$(echo "$deps" | sha256sum | cut -c1-12).tar" ]; then
-  tar -xf "$CACHE/deps-$(echo "$deps" | sha256sum | cut -c1-12).tar" -C "$W/ov"
+if [ -n "$CACHE" ] && [ -f "$CACHE/deps-$(echo "r2 $deps" | sha256sum | cut -c1-12).tar" ]; then
+  tar -xf "$CACHE/deps-$(echo "r2 $deps" | sha256sum | cut -c1-12).tar" -C "$W/ov"
 else
 docker run --rm --platform linux/arm/v6 -v "$W/ov:/out" "$ALPINE_IMAGE" sh -c "
   apk add --no-cache --root /r --initdb --no-scripts --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories $deps >/dev/null &&
   tar -C /r --exclude=./etc --exclude=./var --exclude=./lib/apk --exclude='./lib/ld-musl*' --exclude='./lib/libc.musl*' \
       --exclude=./bin --exclude=./sbin --exclude=./usr/bin --exclude=./usr/sbin --exclude=./usr/share -cf - . | tar -C /out -xf - &&
-  cd /r && tar -cf - sbin/udevd sbin/udevadm etc/udev etc/conf.d/udev* etc/init.d/udev* lib/udev | tar -C /out -xf -"
+  cd /r && tar -cf - sbin/udevd sbin/udevadm bin/udevadm etc/udev etc/conf.d/udev* etc/init.d/udev* lib/udev | tar -C /out -xf -"
 sudo chown -R "$(id -u):$(id -g)" "$W/ov"
-[ -z "$CACHE" ] || tar -C "$W/ov" -cf "$CACHE/deps-$(echo "$deps" | sha256sum | cut -c1-12).tar" .
+[ -z "$CACHE" ] || tar -C "$W/ov" -cf "$CACHE/deps-$(echo "r2 $deps" | sha256sum | cut -c1-12).tar" .
 fi
 
-[ -x "$W/ov/sbin/udevd" ] && [ -e "$W/ov/etc/init.d/udev" ] || { echo "FEHLER: udev fehlt im Overlay"; exit 1; }
+[ -x "$W/ov/sbin/udevd" ] && [ -x "$W/ov/bin/udevadm" ] && [ -e "$W/ov/sbin/udevadm" ] && [ -e "$W/ov/etc/init.d/udev-trigger" ] || { echo "FEHLER: udev fehlt im Overlay"; exit 1; }
 # Kernelmodule für USB-Seriell-Miner müssen im Kernel des Images (modloop) vorhanden sein
 cfg=$(ls "$W"/boot/boot/config-*-rpi) || { echo "FEHLER: keine Kernelkonfiguration im Archiv"; exit 1; }
 for o in USB_SERIAL_CP210X USB_SERIAL_FTDI_SIO USB_SERIAL_CH341 USB_ACM; do

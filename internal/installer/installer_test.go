@@ -282,10 +282,13 @@ func mustURL(s string) *url.URL { u, _ := url.Parse(s); return u }
 var _ = fmt.Sprintf
 
 func TestAlpineArch(t *testing.T) {
-	if got := alpineArch("arm", "model name : ARMv6-compatible\nCPU architecture: 6\n"); got != "alpine-armv6" {
+	// echte Ausgabe eines Pi 1 (BCM2835): "CPU architecture: 7" trotz ARMv6
+	pi1 := "processor\t: 0\nmodel name\t: ARMv6-compatible processor rev 7 (v6l)\nBogoMIPS\t: 697.95\nCPU implementer\t: 0x41\nCPU architecture: 7\nHardware\t: BCM2835\n"
+	if got := alpineArch("arm", pi1); got != "alpine-armv6" {
 		t.Errorf("Pi 1: %s", got)
 	}
-	if got := alpineArch("arm", "CPU architecture: 7\n"); got != "alpine-armv7" {
+	pi2 := "processor\t: 0\nmodel name\t: ARMv7 Processor rev 5 (v7l)\nCPU architecture: 7\nHardware\t: BCM2835\n"
+	if got := alpineArch("arm", pi2); got != "alpine-armv7" {
 		t.Errorf("Pi 2: %s", got)
 	}
 	if got := alpineArch("arm64", ""); got != "alpine-aarch64" {

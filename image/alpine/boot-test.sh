@@ -54,5 +54,10 @@ curl -sk --max-time 10 -u admin:ein-neues-passwort https://127.0.0.1:18443/api/s
 echo "ok: BFGMiner läuft und antwortet"
 grep -q 'MNPDATA nicht' "$W/serial.log" && fail "Datenpartition nicht eingehängt"
 grep -aE 'Starting udev.*\[ ok \]' "$W/serial.log" >/dev/null || fail "udev ist nicht gestartet"
+# Die Startausgabe muss sauber sein: jede mit [ !! ] gemeldete Störung oder "not found" lässt den Test fehlschlagen
+if grep -aE '\[ !! \]|not found' "$W/serial.log" | grep -avE '^\[ *[0-9]+\.[0-9]+\]|fsck' >"$W/fehler.txt" && [ -s "$W/fehler.txt" ]; then
+  echo "--- Fehlermeldungen beim Start:"; cat "$W/fehler.txt"; fail "Startausgabe enthält Fehler"
+fi
+echo "ok: Startausgabe ohne Fehlermeldungen"
 echo "ok: udev gestartet"
 echo "ALPINE-STARTTEST BESTANDEN"
