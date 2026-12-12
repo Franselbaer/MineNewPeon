@@ -24,43 +24,72 @@ comments and commit messages in the fork are written in English.
 ## Does BFGMiner have to catch up with Bitcoin? (research, 2026-12-12)
 
 Short answer: for hashing through a Stratum V1 pool, no Bitcoin change since 2018 forces a code change in BFGMiner. What
-does need work is the build, the dependencies and the path to Stratum V2 pools. Sources are listed at the end of this section;
-several are news sites and aggregator pages, so details marked "reported" are not confirmed against primary sources.
+does need work is the build, the dependencies and Stratum V2. The first pass of this research was checked against primary
+sources (BIP repository, Bitcoin Core, stratumprotocol.org, ckpool, GitHub); items that stay secondary are marked.
 
 How to read it: in Stratum mode the pool builds the coinbase transaction, the Merkle branch and the block template. The miner
 only receives the pieces and hashes the 80-byte block header with SHA-256d. Consensus changes that touch transactions, scripts
 or the coinbase therefore do not reach the miner. They matter for software that builds blocks itself (getblocktemplate/solo mode
-through libblkmaker, pool software).
+through libblkmaker, pool software). The block header and the proof of work (SHA-256d) are unchanged by every BIP found.
 
-| Topic | State (as found) | Effect on BFGMiner | Action |
+| Topic | State (verified) | Effect on BFGMiner | Action |
 |---|---|---|---|
-| SegWit (BIP 141), Taproot (BIP 340/341/342) | deployed | none in Stratum mode. In getblocktemplate mode libblkmaker would need the SegWit rules of BIP 145 (not checked, the submodule was not initialised in the fork checkout) | none; the web interface does not offer solo mode through bitcoind |
-| BIP 54 Consensus Cleanup (timewarp fix, 64-byte transactions, coinbase nLockTime/nSequence rules, timestamp rule at difficulty boundaries) | specification "Complete" (reported: May 2026), active on the Bitcoin Inquisition test network, no activation parameters decided, reported earliest estimates 2027 to 2028 and open opposition by one large pool | none in Stratum mode; the pool must build compatible coinbases (some pools reported to do so already). Solo/getblocktemplate users would need the new coinbase rules | none now; watch the activation decision |
-| BIP 110 Reduced Data Temporary Softfork | status "Closed" in the BIP repository (reported: failed to win miner support); some pools list endpoint variants for it | none | none; the pool list warns that endpoint variants change |
-| BIP 360 Pay-to-Merkle-Root (post-quantum motivated output type) | Draft | none. It changes output types and wallets, not proof of work (still SHA-256d). Only the payout address a user enters at a pool might later use a new type, which the pool validates | none |
-| BIP 310 Stratum protocol extensions, "version-rolling" (AsicBoost); BIP 320 (16 bits of nVersion for general use) | both Draft | the fork sends `mining.suggest_difficulty`, `mining.suggest_target` and `mining.extranonce.subscribe`, but not `mining.configure`, so it never rolls the version. Pools stay compatible because they only offer it when asked | low priority: only AsicBoost-capable hardware gains from it, and the old USB sticks the fork serves (Icarus, Block Erupter, BES, AMU) cannot use it |
-| Stratum V2 | reported: Braiins Pool and DMND in production, ckpool reported to have gained V2 support in July 2026 (one source only), seven large pools (together reported about 75 % of hashrate) joined the working group in May 2026; many pools still V1 only | BFGMiner speaks V1 only | keep the plan: SRI translator proxy in front of BFGMiner (see design.md); the proxy is the way for old miners to reach V2 pools, so its priority rises as pools move |
-| Proof of work | unchanged, SHA-256d; no BIP found that changes it | none | none |
+| SegWit (BIP 141), Taproot (BIP 340/341/342) | deployed | none in Stratum mode. In getblocktemplate mode libblkmaker already supports the `segwit` rule (BIP 145); the library is archived, its last commit on master is from 2018-02 | none; the web interface does not offer solo mode through bitcoind |
+| BIP 54 Consensus Cleanup | `Status: Complete` since 2026-05-22 (BIP v1.0.0). Bitcoin Core PR #35793 (open since 2026-07-24) implements it for regtest only; Core master has no mainnet deployment parameters, activation "to be considered separately". Claims about activation dates and opposition by one pool could not be confirmed and are treated as rumour | none in Stratum mode. For pools and solo miners: coinbase `nLockTime` = height - 1, coinbase `nSequence` not 0xffffffff, timestamp of the first block of a retarget period at least the previous block's timestamp minus 7200 s (and the last block of a period at least the timestamp of the period's first block), 64-byte transactions invalid, legacy sigop limit. Core 29 and newer already build compatible templates | none now; watch the activation decision |
+| BIP 110 Reduced Data Temporary Softfork | `Status: Closed` since 2026-08-09 ("chain split with stalled mining"). Deployment was bit 4, 55 % threshold, mandatory signalling at height 965664. Secondary sources report only about 51 of 2016 blocks signalled | none | none |
+| BIP 360 Pay-to-Merkle-Root (post-quantum motivated output type) | Draft | none. It changes output types and wallets, not proof of work. Only the payout address entered at a pool might later use a new type, which the pool validates | none |
+| BIP 310 Stratum protocol extensions, "version-rolling" (AsicBoost); BIP 320 (16 bits of nVersion for general use) | both still Draft | the fork sends `mining.suggest_difficulty`, `mining.suggest_target` and `mining.extranonce.subscribe`, but not `mining.configure`, so it never rolls the version. `mining.configure` is opt-in; no pool was found that rejects a client which never sends it (absence of evidence only) | low priority: only AsicBoost-capable hardware gains from it, and the old USB sticks the fork serves (Icarus, Block Erupter, BES, AMU) cannot use it |
+| Stratum V2 | production per stratumprotocol.org: Braiins Pool, DMND (with miner-selected templates), CKPool (solo), several solo pools (for example Public Pool, Blitzpool) and MARA Foundation; Foundry and Luxor work in progress. ckpool announced an experimental V2 solo endpoint on 2026-07-20 and its repository contains V2 code for ckpool and ckproxy. Seven pools (AntPool, Block Inc., DMND, F2Pool, Foundry, MARA Foundation, SpiderPool) joined the working group on 2026-05-07 (primary: stratumprotocol.org); the figure "about 75 % of hashrate" is CoinDesk's own estimate from pool shares, not a statement of the working group. Joining is not deployment, and no pool has announced the end of V1 | BFGMiner speaks V1 only | see "Teaching BFGMiner Stratum V2" below |
+| Proof of work | unchanged, SHA-256d | none | none |
 
 What needs work regardless of Bitcoin:
 
 - The build: `git://` submodule URLs, `-fcommon`, warnings (already on the list above).
 - Dependencies: libusb, hidapi, libevent, jansson, curl, libudev (versions, deprecations). The code already talks `stratum+tls://` through curl.
-- Connection problems seen on a real device: the pool `stratum.kano.is:3333` answers from a PC but ends in `Connection timed out after 30003 milliseconds` on the Pi. This is not a protocol change. The Diagnostics page of MineNewPeon v0.1.10 has a pool connection test (name lookup and TCP connect per address) to narrow it down; the result decides whether BFGMiner needs a fix (for example in its connect handling) or the network does.
-- Maintenance: upstream `luke-jr/bfgminer` shows no activity in 2025 or 2026 in what could be found (a release tracker lists the last release as January 2018, version 5.5.0). The fork is therefore the only living line, which is the reason for this round.
+- Connection problems seen on a real device: the pool `stratum.kano.is:3333` answers from a PC but ends in `Connection timed out after 30003 milliseconds` on the Pi. This is not a protocol change. The Diagnostics page of MineNewPeon v0.1.10 has a pool connection test (name lookup and TCP connect per address) to narrow it down.
+- Maintenance: upstream `luke-jr/bfgminer` has its last commit on the default branch from 2021-10-26 and a last push to any branch on 2023-06-18; nothing in 2025 or 2026 (issues opened in 2026 by an automated agent are spam, not maintainer activity). The GitLab mirror is older (2015). The fork is therefore the only living line, which is the reason for this round.
 
-Recommendation: do not rewrite the miner for Bitcoin protocol news. Do (1) the build and dependency clean-up, (2) the connect
-diagnosis, (3) the V2 translator proxy, (4) optionally `mining.configure` with version rolling once suitable hardware is in use,
-(5) re-check this table when BIP 54 gets activation parameters or a new Bitcoin Core release changes the Stratum-relevant
-behaviour of pools.
+### Teaching BFGMiner Stratum V2
 
-Sources: [BIP list](https://github.com/bitcoin/bips) (headers of BIP 54, 110, 141, 145, 310, 320, 360 read directly),
+Question from the maintainer: can BFGMiner speak V2 directly instead of through a translator proxy? Technically yes, but it is
+a project of its own, not a patch. What a native client needs:
+
+- A Noise handshake (Noise_NX over secp256k1 with ElligatorSwift key exchange, ChaCha20-Poly1305, SHA-256) with a check of
+  the pool's authority signature, then encrypted framing of every message. This is the heavy part: it needs a library with the
+  ElligatorSwift module (libsecp256k1) or an own implementation, plus an AEAD implementation.
+- The mining sub-protocol with binary messages: `SetupConnection`, `OpenStandardMiningChannel`, `NewMiningJob`,
+  `SetNewPrevHash`, `SubmitSharesStandard`, `SetTarget`. For devices that only hash a header, standard channels are simpler
+  than V1: the pool sends the Merkle root, there is no coinbase or extranonce handling in the miner.
+- Mapping to BFGMiner's pool and work structures, a new pool scheme (for example `stratum2+tcp://`), and reconnect, failover
+  and error handling like the V1 code has. Job Declaration (miners choosing their own templates) is a further step and not needed to mine.
+- Tests against a mock V2 pool (the mock pool in `tools/mockpool` is V1 only) and against the Stratum Reference Implementation pool.
+
+Options, in order of effort:
+
+1. **Translator proxy** (Stratum Reference Implementation, Rust): no change to BFGMiner, works for any V1 miner, needs a
+   build for ARMv6 and some RAM on a Pi 1. Fastest path; already planned in design.md.
+2. **Port the V2 client from ckpool/ckproxy** (C, by Con Kolivas, now with V2 and a Noise implementation, last commit seen
+   2026-12-09): the language matches BFGMiner. Licence compatibility (both GPL family) and code quality must be checked first
+   before it is treated as a base; this has not been done.
+3. **Own implementation in BFGMiner** from the specification: most work, full control.
+
+Recommendation: do option 1 first so users can reach V2 pools soon, then evaluate option 2 in a time-boxed spike (can the
+handshake and one standard channel be ported and tested against the SRI test pool?). Decide on a native client after the spike.
+
+### Recommendation overall
+
+Do not rewrite the miner for Bitcoin protocol news. Do (1) the build and dependency clean-up, (2) the connect diagnosis, (3) the
+V2 translator proxy, (4) the time-boxed spike on a native V2 client, (5) optionally `mining.configure` with version rolling once
+suitable hardware is in use, (6) re-check this table when BIP 54 gets activation parameters.
+
+Sources: [BIP repository](https://github.com/bitcoin/bips) (BIP 54, 110, 141, 145, 310, 320, 360 read directly),
 [BIP 310](https://github.com/bitcoin/bips/blob/master/bip-0310.mediawiki),
-[BIP 54 on bips.dev](https://bips.dev/54), [Bitcoin Optech: consensus cleanup](https://bitcoinops.org/en/topics/consensus-cleanup-soft-fork/),
-[bitcoin-dev: BIP 54 on Bitcoin Inquisition](https://groups.google.com/g/bitcoindev/c/wOVjJoLDWfA),
-[CoinDesk: pools with 75 % of hashrate join the Stratum V2 effort](https://www.coindesk.com/markets/2026/05/11/bitcoin-mining-pools-with-75-of-btc-hashrate-join-open-standard-for-block-construction),
-[D-Central: Stratum V1 vs V2 support matrix](https://d-central.tech/data/stratum-protocol-matrix/),
-[releasealert.dev: luke-jr/bfgminer](https://releasealert.dev/github/luke-jr/bfgminer).
+[Bitcoin Core PR 35793](https://github.com/bitcoin/bitcoin/pull/35793),
+[Stratum V2 deployment status](https://stratumprotocol.org/),
+[working group news, 2026-05-07](https://stratumprotocol.org/blog/new-members/),
+[CoinDesk, 2026-05-11](https://www.coindesk.com/markets/2026/05/11/bitcoin-mining-pools-with-75-of-btc-hashrate-join-open-standard-for-block-construction),
+[ckpool](https://github.com/ckolivas/ckpool), [libblkmaker](https://github.com/bitcoin/libblkmaker),
+[luke-jr/bfgminer](https://github.com/luke-jr/bfgminer).
 
 ## Stale and discarded work on fast pool changes
 
