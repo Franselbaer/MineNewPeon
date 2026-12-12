@@ -24,6 +24,8 @@ mkdir "$W/boot" && tar -xzf "$W/alpine.tar.gz" -C "$W/boot"
 
 # 2. Laufzeitbibliotheken von BFGMiner aus Alpine (ARMv6) holen, ohne musl und busybox
 deps=$(tr ' ' '\n' < <(tar -xzOf "$BFGPKG" opt/bfgminer/RUNTIME-DEPS.apk) | grep . | tr '\n' ' ')
+# Gerätemanager: BFGMiner findet serielle USB-Miner über libudev (Eigenschaft ID_SERIAL), das braucht den udev-Dienst
+deps="$deps eudev udev-init-scripts udev-init-scripts-openrc"
 mkdir "$W/ov"
 if [ -n "$CACHE" ] && [ -f "$CACHE/deps-$(echo "$deps" | sha256sum | cut -c1-12).tar" ]; then
   tar -xf "$CACHE/deps-$(echo "$deps" | sha256sum | cut -c1-12).tar" -C "$W/ov"
@@ -31,10 +33,18 @@ else
 docker run --rm --platform linux/arm/v6 -v "$W/ov:/out" "$ALPINE_IMAGE" sh -c "
   apk add --no-cache --root /r --initdb --no-scripts --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories $deps >/dev/null &&
   tar -C /r --exclude=./etc --exclude=./var --exclude=./lib/apk --exclude='./lib/ld-musl*' --exclude='./lib/libc.musl*' \
-      --exclude=./bin --exclude=./sbin --exclude=./usr/bin --exclude=./usr/sbin --exclude=./usr/share -cf - . | tar -C /out -xf -"
+      --exclude=./bin --exclude=./sbin --exclude=./usr/bin --exclude=./usr/sbin --exclude=./usr/share -cf - . | tar -C /out -xf - &&
+  cd /r && tar -cf - sbin/udevd sbin/udevadm etc/udev etc/conf.d/udev* etc/init.d/udev* lib/udev | tar -C /out -xf -"
 sudo chown -R "$(id -u):$(id -g)" "$W/ov"
 [ -z "$CACHE" ] || tar -C "$W/ov" -cf "$CACHE/deps-$(echo "$deps" | sha256sum | cut -c1-12).tar" .
 fi
+
+[ -x "$W/ov/sbin/udevd" ] && [ -e "$W/ov/etc/init.d/udev" ] || { echo "FEHLER: udev fehlt im Overlay"; exit 1; }
+# Kernelmodule für USB-Seriell-Miner müssen im Kernel des Images (modloop) vorhanden sein
+cfg=$(ls "$W"/boot/boot/config-*-rpi) || { echo "FEHLER: keine Kernelkonfiguration im Archiv"; exit 1; }
+for o in USB_SERIAL_CP210X USB_SERIAL_FTDI_SIO USB_SERIAL_CH341 USB_ACM; do
+  grep -Eq "^CONFIG_$o=[ym]" "$cfg" || { echo "FEHLER: Kernel ohne CONFIG_$o"; exit 1; }
+done
 
 # 3. Overlay zusammenstellen
 cp -a "$HERE/overlay/." "$W/ov/"
@@ -43,9 +53,9 @@ d="$W/ov/opt/minenewpeon/miners/bfgminer/$BFGVER"; mkdir -p "$d"
 tar -xzf "$BFGPKG" -C "$d" --strip-components=2 opt/bfgminer/bin opt/bfgminer/lib
 ln -sfn "$BFGVER" "$W/ov/opt/minenewpeon/miners/bfgminer/current"
 rl() { mkdir -p "$W/ov/etc/runlevels/$1"; shift_=$1; shift; for s in "$@"; do ln -sfn /etc/init.d/$s "$W/ov/etc/runlevels/$shift_/$s"; done; }
-rl sysinit devfs dmesg mdev hwdrivers cgroups modloop
+rl sysinit devfs dmesg udev udev-trigger udev-settle cgroups modloop
 rl boot modules sysctl hostname bootmisc swclock syslog localmount
-rl default networking ntpd minenewpeon
+rl default networking ntpd udev-postmount minenewpeon
 rl shutdown mount-ro killprocs savecache
 (cd "$W/ov" && sudo tar --owner=0 --group=0 -czf "$W/boot/minenewpeon.apkovl.tar.gz" .)
 

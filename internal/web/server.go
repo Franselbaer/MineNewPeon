@@ -50,6 +50,8 @@ type Server struct {
 }
 
 type Status struct {
+	// MinerState: "no_pool" (kein aktiver Pool, Miner bewusst gestoppt) oder leer.
+	MinerState   string             `json:"miner_state,omitempty"`
 	Version      string             `json:"version"`
 	MinerVersion string             `json:"miner_version"`
 	MinerUptime  int64              `json:"miner_uptime_secs"`
@@ -75,6 +77,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/action/{name}", s.action)
 	mux.HandleFunc("GET /graph/{tier}", s.graph)
 	mux.HandleFunc("GET /api/tls/info", s.tlsInfo)
+	mux.HandleFunc("GET /api/diag", s.diag)
 	mux.Handle("GET /", cacheStatic(http.FileServerFS(mustSub())))
 	return s.guard(mux)
 }
@@ -144,6 +147,11 @@ func defaultGate(r *http.Request) int {
 	return gateAllow
 }
 
+// diag liefert Diagnoseangaben (Kernel, USB, Treiber, udev, Log) für die Seite "Diagnostics".
+func (s *Server) diag(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]any{"sections": system.Diagnostics("/var/log/minenewpeon.log")})
+}
+
 func (s *Server) tlsInfo(w http.ResponseWriter, r *http.Request) {
 	if s.TLS == nil {
 		writeJSON(w, map[string]any{"enabled": false})
@@ -158,11 +166,23 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+func anyEnabledPool(pools []config.Pool) bool {
+	for _, p := range pools {
+		if p.Enabled {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 	defer cancel()
 	cfg := s.Cfg.Get()
 	st := Status{Version: s.Version, System: system.Read(), MinerUptime: int64(s.RT.MinerUptime().Seconds()), Alerts: []string{}}
+	if !anyEnabledPool(cfg.Pools) {
+		st.MinerState = "no_pool"
+	}
 	b := s.RT.Backend()
 	var err error
 	if st.MinerVersion, err = b.Version(ctx); err == nil {
@@ -186,7 +206,7 @@ func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 	c := s.Cfg.Get()
 	if c.PasswordDefault {
 		// Bei Standardpasswort keine Pools, Benutzernamen oder Pfade herausgeben, nur was die Settings-Seite braucht.
-		writeJSON(w, map[string]any{"password_default": true})
+		writeJSON(w, map[string]any{"password_default": true, "timezone": c.Timezone})
 		return
 	}
 	c.PasswordHash = ""
@@ -282,7 +302,9 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setPassword(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Password, Repeat string }
+	// Timezone ist optional: die Ersteinrichtung setzt Passwort und Zeitzone mit einem Klick (die übrigen Schnittstellen
+	// sind bis zur Passwortänderung gesperrt).
+	var in struct{ Password, Repeat, Timezone string }
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&in); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -295,12 +317,23 @@ func (s *Server) setPassword(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Das neue Passwort muss sich vom Standardpasswort unterscheiden", http.StatusBadRequest)
 		return
 	}
+	if in.Timezone != "" {
+		if _, err := time.LoadLocation(in.Timezone); err != nil {
+			http.Error(w, "Unbekannte Zeitzone", http.StatusBadRequest)
+			return
+		}
+	}
 	h, err := HashPassword(in.Password)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if err := s.Cfg.Update(func(c *config.Config) { c.PasswordHash, c.PasswordDefault = h, false }); err != nil {
+	if err := s.Cfg.Update(func(c *config.Config) {
+		c.PasswordHash, c.PasswordDefault = h, false
+		if in.Timezone != "" {
+			c.Timezone = in.Timezone
+		}
+	}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -364,6 +397,7 @@ type minerVersionsOut struct {
 	Arch        string           `json:"arch"`
 	Current     string           `json:"current"`
 	Bundled     bool             `json:"bundled"`
+	BundledTag  string           `json:"bundled_tag,omitempty"`
 	Installed   []string         `json:"installed"`
 	Available   []minerRelease   `json:"available"`
 	ReleasesErr string           `json:"releases_error,omitempty"`
@@ -388,7 +422,7 @@ func (s *Server) minerVersions(w http.ResponseWriter, r *http.Request) {
 	for _, t := range tags {
 		have[t] = true
 	}
-	_, out.Bundled = bundledVersion()
+	out.BundledTag, out.Bundled = bundledVersion()
 	rels, err := s.Miners.Releases(ctx)
 	if err != nil {
 		out.ReleasesErr = err.Error()

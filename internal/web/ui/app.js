@@ -3,11 +3,17 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const tiers = ['hour', 'day', 'week', 'month', 'year'];
 $('#graphs').innerHTML = tiers.map(t => `<img id="g-${t}" src="/graph/${t}.svg" alt="${t}" width="460">`).join('');
 const dur = s => { s = Math.floor(s); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + 'd ' : '') + (h ? h + 'h ' : '') + m + 'm ' + (s % 60) + 's'; };
+// Friendly notes instead of raw connection errors.
+function minerNote(s) {
+  if (s.miner_state === 'no_pool') return '<div class="warn">No pool set up yet, so the miner is stopped. Add a pool on the <a href="pools.html">Pools</a> page to start mining.</div>';
+  if (s.miner_error) return `<div class="warn">The miner is starting or restarting. It restarts at most every 10 seconds, for example while the pool cannot be reached. Check the pool address on the <a href="pools.html">Pools</a> page. Details: ${esc(s.miner_error)}</div>`;
+  return '';
+}
 async function refresh() {
   if (document.hidden) return; // hidden tab: no load on small devices
   try {
     const r = await fetch('/api/status'); const s = await r.json();
-    $('#alerts').innerHTML = (s.alerts || []).map(a => `<div class="alert">${esc(a)}</div>`).join('') + (s.miner_error ? `<div class="alert">Miner not reachable: ${esc(s.miner_error)}</div>` : '');
+    $('#alerts').innerHTML = (s.alerts || []).map(a => `<div class="alert">${esc(a)}</div>`).join('') + minerNote(s);
     $('#info').innerHTML = `<tr><td>Temp</td><td id="temp">${s.system.temp_c.toFixed(1)} °C</td><td>Miner version</td><td id="minerver">${esc(s.miner_version)}</td></tr>
       <tr><td>CPU load</td><td>${s.system.load1} / ${s.system.load5} / ${s.system.load15}</td><td>Version</td><td>${esc(s.version)}</td></tr>
       <tr><td>Uptime</td><td>${dur(s.system.uptime_secs)}</td><td>Miner uptime</td><td>${dur(s.miner_uptime_secs)}</td></tr>

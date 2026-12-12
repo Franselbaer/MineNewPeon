@@ -280,3 +280,27 @@ func TestValidationAndHelpers(t *testing.T) {
 func mustURL(s string) *url.URL { u, _ := url.Parse(s); return u }
 
 var _ = fmt.Sprintf
+
+func TestAlpineArch(t *testing.T) {
+	if got := alpineArch("arm", "model name : ARMv6-compatible\nCPU architecture: 6\n"); got != "alpine-armv6" {
+		t.Errorf("Pi 1: %s", got)
+	}
+	if got := alpineArch("arm", "CPU architecture: 7\n"); got != "alpine-armv7" {
+		t.Errorf("Pi 2: %s", got)
+	}
+	if got := alpineArch("arm64", ""); got != "alpine-aarch64" {
+		t.Errorf("arm64: %s", got)
+	}
+	if got := alpineArch("arm", ""); got != "alpine-armv6" {
+		t.Errorf("unbekannt: %s", got)
+	}
+	m := &Manager{Arch: "alpine-armv6"}
+	r := Release{Tag: "v5.5.4", Assets: []Asset{{Name: "bfgminer-v5.5.4-linux-armhf.tar.gz"}, {Name: "bfgminer-v5.5.4-alpine-armv6.tar.gz"}}}
+	if a := m.pkgAsset(r); a == nil || a.Name != "bfgminer-v5.5.4-alpine-armv6.tar.gz" {
+		t.Errorf("falsches Paket: %v", a)
+	}
+	m = &Manager{Arch: "armhf"}
+	if a := m.pkgAsset(r); a == nil || a.Name != "bfgminer-v5.5.4-linux-armhf.tar.gz" {
+		t.Errorf("falsches Paket: %v", a)
+	}
+}

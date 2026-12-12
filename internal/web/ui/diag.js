@@ -1,0 +1,15 @@
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let text = '';
+async function load() {
+  $('#msg').textContent = 'Loading...';
+  try {
+    const d = await (await fetch('/api/diag')).json();
+    text = d.sections.map(s => `== ${s.title}\n${s.text}`).join('\n\n');
+    $('#out').innerHTML = d.sections.map(s => `<h3>${esc(s.title)}</h3><pre class="diag">${esc(s.text)}</pre>`).join('');
+    $('#msg').textContent = '';
+  } catch (e) { $('#msg').textContent = 'Could not load: ' + e; }
+}
+$('#reload').onclick = load;
+$('#copy').onclick = async () => { try { await navigator.clipboard.writeText(text); $('#msg').textContent = 'Copied'; } catch (e) { $('#msg').textContent = 'Copy not allowed here, select the text by hand'; } };
+load();
