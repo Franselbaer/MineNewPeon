@@ -1,5 +1,5 @@
 # Test- und Laufzeit-Image: Daemon, BFGMiner 5.5.0 aus dem Quellcode und der Mock-Pool.
-FROM golang:1.24-bookworm@sha256:1a6d4452c65dea36aac2e2d606b01b4a029ec90cc1ae53890540ce6173ea77ac AS go
+FROM ghcr.io/franselbaer/mirror/golang@sha256:1a6d4452c65dea36aac2e2d606b01b4a029ec90cc1ae53890540ce6173ea77ac AS go
 WORKDIR /src
 COPY go.mod ./
 COPY cmd ./cmd
@@ -9,7 +9,7 @@ ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/minenewpeon ./cmd/minenewpeon \
  && CGO_ENABLED=0 go build -trimpath -o /out/mockpool ./tools/mockpool
 
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS bfg
+FROM ghcr.io/franselbaer/mirror/debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS bfg
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential autoconf automake libtool pkg-config git ca-certificates yasm \
     libcurl4-gnutls-dev libjansson-dev libudev-dev libusb-1.0-0-dev uthash-dev \
@@ -30,7 +30,7 @@ RUN export BFG_VERSION="${BFGMINER_TAG#v}" \
  && CFLAGS="-O2 -fcommon -Wno-error -Wno-deprecated-declarations" ./configure --prefix=/opt/bfgminer --disable-opencl --without-sensors --enable-cpumining \
  && make -j"$(nproc)" && make install
 
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+FROM ghcr.io/franselbaer/mirror/debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libcurl3-gnutls libjansson4 libudev1 libusb-1.0-0 libncursesw6 libevent-2.1-7 libevent-pthreads-2.1-7 libmicrohttpd12 libhidapi-libusb0 ca-certificates curl procps \
  && rm -rf /var/lib/apt/lists/*
