@@ -54,3 +54,16 @@ func Power(action string) error {
 	}
 	return fmt.Errorf("unbekannte Aktion %q", action)
 }
+
+// RemountBoot hängt eine Partition (zum Beispiel die Boot-Partition des Alpine-Images) beschreibbar oder
+// schreibgeschützt neu ein.
+func RemountBoot(dir string, rw bool) error {
+	mode := "ro"
+	if rw {
+		mode = "rw"
+	}
+	if out, err := exec.Command("mount", "-o", "remount,"+mode, dir).CombinedOutput(); err != nil {
+		return fmt.Errorf("mount -o remount,%s %s: %v: %s", mode, dir, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}

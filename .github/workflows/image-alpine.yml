@@ -80,4 +80,7 @@ jobs:
           for i in $(seq 1 40); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
           f=minenewpeon-${GITHUB_REF_NAME}-alpine-armv6.img.xz
           mv minenewpeon-alpine-armv6.img.xz "$f"; sha256sum "$f" > "$f.sha256"
-          gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" --clobber
+          # Das Update über die Weboberfläche tauscht nur die Konfigurationsdatei der Boot-Partition aus
+          u=minenewpeon-${GITHUB_REF_NAME}-alpine-armv6.apkovl.tar.gz
+          cp /tmp/minenewpeon.apkovl.tar.gz "$u"; sha256sum "$u" > "$u.sha256"
+          gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" "$u" "$u.sha256" --clobber
