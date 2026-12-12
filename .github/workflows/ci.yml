@@ -50,5 +50,6 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Funktionstest
-        timeout-minutes: 8
-        run: docker run --rm minenewpeon-test:ci
+        timeout-minutes: 5
+        # Höchstens 1 CPU-Kern und 170 s (Zeitlimit im Image), damit der CPU-Miner den Runner nicht auslastet.
+        run: docker run --rm --cpus=1 minenewpeon-test:ci
