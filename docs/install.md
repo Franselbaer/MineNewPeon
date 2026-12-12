@@ -1,6 +1,6 @@
 # Installation
 
-Stand: v0.1.1, erste Vorabversion. Das Image ist in der Pipeline gebaut, aber noch nicht auf echter Hardware geprüft.
+Stand: v0.1.2, erste Vorabversion. Das Image ist in der Pipeline gebaut, aber noch nicht auf echter Hardware geprüft.
 Rückmeldungen und Fehler bitte als Issue im Repository melden.
 
 ## Was man braucht
@@ -122,7 +122,7 @@ Die Beispielkonfiguration steht in `image/stage-mnp/00-install/files/config.json
 Geräte, die Oberfläche läuft trotzdem. Auf einem Mac mit Parallels geht das in einer Debian-arm64-VM; das Pi-Image selbst
 startet dort nicht, weil es die Pi-Firmware zum Booten braucht.
 
-## Bekannte Einschränkungen in v0.1.1
+## Bekannte Einschränkungen in v0.1.2
 
 - Die Wurzel ist noch nicht schreibgeschützt und es gibt noch keine eigene Datenpartition; die Schonung der SD-Karte
   ist geplant.
