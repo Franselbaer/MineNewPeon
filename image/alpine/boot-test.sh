@@ -6,12 +6,15 @@ set -euo pipefail
 OVL=$(readlink -f "$1")
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/versions.env"
-W=$(mktemp -d); QPID=""; HPID=""
-cleanup() { [ -z "$QPID" ] || kill "$QPID" 2>/dev/null || true; [ -z "$HPID" ] || kill "$HPID" 2>/dev/null || true; }
+W=$(mktemp -d); QPID=""; HPID=""; MPID=""
+cleanup() { [ -z "$QPID" ] || kill "$QPID" 2>/dev/null || true; [ -z "$HPID" ] || kill "$HPID" 2>/dev/null || true; [ -z "$MPID" ] || kill "$MPID" 2>/dev/null || true; }
 trap cleanup EXIT
 fail() { echo "FEHLER: $*" >&2; echo "--- Seriell (Ende)"; tail -n 80 "$W/serial.log" || true; sed -n '/--- MNP-DEBUG/,/--- ENDE MNP-DEBUG/p' "$W/serial.log"; exit 1; }
 
 base=https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER%.*}/releases/armv7/netboot-$ALPINE_VER
+# Mockpool auf dem Host (aus dem Gast als 10.0.2.2 erreichbar); BFGMiner beendet sich ohne erreichbaren Pool
+[ -x "${MOCKPOOL:-}" ] || { echo "MOCKPOOL (gebautes tools/mockpool) fehlt" >&2; exit 2; }
+"$MOCKPOOL" -listen 127.0.0.1:3339 >"$W/pool.log" 2>&1 & MPID=$!
 mkdir "$W/srv"
 for f in vmlinuz-lts:NETBOOT_VMLINUZ_SHA256 initramfs-lts:NETBOOT_INITRAMFS_SHA256 modloop-lts:NETBOOT_MODLOOP_SHA256; do
   n=${f%%:*}; var=${f#*:}; want=${!var}
@@ -24,7 +27,7 @@ cp "$OVL" "$W/srv/minenewpeon.apkovl.tar.gz"
 mkdir "$W/seed"
 python3 - "$HERE/overlay/etc/minenewpeon/config.json" "$W/seed/config.json" <<'PY'
 import json,sys
-c=json.load(open(sys.argv[1])); c["miner"]["args"]=["-S","noauto"]; c["pools"]=[{"url":"stratum+tcp://127.0.0.1:9","user":"test","pass":"x","enabled":True}]
+c=json.load(open(sys.argv[1])); c["miner"]["args"]=["-S","noauto"]; c["pools"]=[{"url":"stratum+tcp://10.0.2.2:3339","user":"test","pass":"x","enabled":True}]
 json.dump(c,open(sys.argv[2],"w"))
 PY
 truncate -s 64M "$W/data.img"; mkfs.ext4 -q -L MNPDATA -d "$W/seed" "$W/data.img"

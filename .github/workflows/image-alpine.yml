@@ -59,7 +59,8 @@ jobs:
           CACHE_DIR: /home/runner/mnp-cache
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm e2fsprogs >/dev/null
-          image/alpine/boot-test.sh /tmp/minenewpeon.apkovl.tar.gz
+          go build -o /tmp/mockpool ./tools/mockpool
+          MOCKPOOL=/tmp/mockpool image/alpine/boot-test.sh /tmp/minenewpeon.apkovl.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: image-alpine-armv6
