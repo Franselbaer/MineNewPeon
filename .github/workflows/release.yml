@@ -31,6 +31,20 @@ jobs:
           done
           (cd dist && sha256sum minenewpeon-* > SHA256SUMS)
           cat dist/SHA256SUMS
+      - name: SHA256SUMS signieren (nur wenn Schlüssel hinterlegt)
+        env:
+          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::notice::RELEASE_SIGNING_KEY nicht gesetzt, Release bleibt unsigniert"
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/release-key.pem"
+          openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/release-key.pem" -in dist/SHA256SUMS -out dist/SHA256SUMS.sig
+          rm -f "$RUNNER_TEMP/release-key.pem"
+          test "$(stat -c %s dist/SHA256SUMS.sig)" = 64
+          echo "SHA256SUMS.sig erzeugt"
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
