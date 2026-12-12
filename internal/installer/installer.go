@@ -77,11 +77,12 @@ type Manager struct {
 	// HealthyWait ist die Wartezeit auf Healthy nach dem Umschalten (Standard 60 s).
 	HealthyWait time.Duration
 
-	mu sync.Mutex
-	st Status
+	mu  sync.Mutex // serialisiert Install und Activate
+	smu sync.Mutex // schützt nur st, damit Status() während eines Installs antwortet
+	st  Status
 }
 
-// GoArch übersetzt GOARCH in den Paketnamen (arm heißt bei Raspberry Pi OS armhf).
+// ArchName übersetzt GOARCH in den Paketnamen (arm heißt bei Raspberry Pi OS armhf).
 func ArchName(goarch string) string {
 	if goarch == "arm" {
 		return "armhf"
@@ -90,12 +91,23 @@ func ArchName(goarch string) string {
 }
 
 func (m *Manager) Status() Status {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	m.smu.Lock()
+	defer m.smu.Unlock()
 	return m.st
 }
 
+// Busy sagt, ob gerade ein Install oder Activate läuft.
+func (m *Manager) Busy() bool {
+	if m.mu.TryLock() {
+		m.mu.Unlock()
+		return false
+	}
+	return true
+}
+
 func (m *Manager) set(state, tag, msg string, unsigned bool) {
+	m.smu.Lock()
+	defer m.smu.Unlock()
 	m.st = Status{State: state, Tag: tag, Message: msg, Unsigned: unsigned}
 }
 

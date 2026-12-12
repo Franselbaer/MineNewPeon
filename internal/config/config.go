@@ -28,6 +28,8 @@ type Miner struct {
 type Config struct {
 	Listen          string  `json:"listen"`
 	StateDir        string  `json:"state_dir"`
+	// ReleasesRepo ist der Fork, aus dem Miner-Versionen geladen werden.
+	ReleasesRepo string `json:"releases_repo"`
 	Miner           Miner   `json:"miner"`
 	Pools           []Pool  `json:"pools"`
 	PasswordHash    string  `json:"password_hash"`
@@ -50,6 +52,7 @@ func Defaults() Config {
 	return Config{
 		Listen:   ":80",
 		StateDir: "/var/lib/minenewpeon",
+		ReleasesRepo: "Franselbaer/bfgminer",
 		Miner:    Miner{Backend: "bfgminer", Binary: "bfgminer", APIAddr: "127.0.0.1:4028"},
 		Timezone: "UTC",
 		Language: "en",

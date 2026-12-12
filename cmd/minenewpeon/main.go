@@ -11,13 +11,16 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	goruntime "runtime"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/Franselbaer/MineNewPeon/internal/config"
+	"github.com/Franselbaer/MineNewPeon/internal/installer"
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
+	"github.com/Franselbaer/MineNewPeon/internal/verify"
 	"github.com/Franselbaer/MineNewPeon/internal/web"
 )
 
@@ -39,6 +42,8 @@ func (r *runtime) Apply() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	c := r.cfg.Get()
+	// Reihenfolge: nachgeladene Version (Datenpartition), mitgelieferte Version (Image), sonst Konfiguration/PATH.
+	c.Miner.Binary = installer.ResolveBinary(minersDir(c), bundledMinersDir, c.Miner.Binary)
 	b, err := miner.New(c, r.dir)
 	if err != nil {
 		return err
@@ -48,9 +53,14 @@ func (r *runtime) Apply() error {
 		return err
 	}
 	r.b = b
-	r.sup.Start(argv)
+	r.sup.Start(argv, installer.LibEnv(argv[0])...)
 	return nil
 }
+
+// bundledMinersDir enthält die mit dem Image gelieferte BFGMiner-Version (schreibgeschützt).
+const bundledMinersDir = "/opt/minenewpeon/miners/bfgminer"
+
+func minersDir(c config.Config) string { return filepath.Join(c.StateDir, "miners", "bfgminer") }
 
 func main() {
 	confPath := flag.String("config", "/etc/minenewpeon/config.json", "Konfigurationsdatei")
@@ -96,7 +106,17 @@ func main() {
 	defer stop()
 	go sample(ctx, rt, st, statsFile)
 
-	srv := &http.Server{Addr: cfg.Listen, Handler: (&web.Server{Cfg: store, RT: rt, Stats: st, Version: version}).Handler(), ReadHeaderTimeout: 10 * time.Second}
+	keys, _ := verify.EmbeddedKeys()
+	mgr := &installer.Manager{
+		APIBase: "https://api.github.com", Repo: cfg.ReleasesRepo, Dir: minersDir(cfg),
+		Arch: installer.ArchName(goruntime.GOARCH), Keys: keys, RequireSig: verify.Enforced(),
+		Apply: rt.Apply,
+		Healthy: func(ctx context.Context) error {
+			_, err := rt.Backend().Version(ctx)
+			return err
+		},
+	}
+	srv := &http.Server{Addr: cfg.Listen, Handler: (&web.Server{Cfg: store, RT: rt, Stats: st, Version: version, Miners: mgr}).Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sc, c := context.WithTimeout(context.Background(), 5*time.Second)
