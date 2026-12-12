@@ -85,7 +85,9 @@ type Manager struct {
 	st  Status
 }
 
-func (m *Manager) fetcher() *fetch.Fetcher { return &fetch.Fetcher{Client: m.Client, AllowURL: m.AllowURL} }
+func (m *Manager) fetcher() *fetch.Fetcher {
+	return &fetch.Fetcher{Client: m.Client, AllowURL: m.AllowURL}
+}
 
 func (m *Manager) Status() Status {
 	m.smu.Lock()
