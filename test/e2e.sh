@@ -46,7 +46,7 @@ wait_for "Miner nach Neustart wieder erreichbar" "api http://127.0.0.1:8080/api/
 # --- CPU-Mining: echte Hashrate und angenommene Shares, höchstens 90 s und ein Thread ---
 kill %1 %2 2>/dev/null || true
 pkill -x minenewpeon || true; pkill -x bfgminer || true; sleep 2
-mockpool -listen 127.0.0.1:3335 -diff 0.0005 >"$T/pool3.log" 2>&1 &
+mockpool -listen 127.0.0.1:3335 -diff 0.002 >"$T/pool3.log" 2>&1 &
 cat >"$T/config-cpu.json" <<JSON
 {"listen":"127.0.0.1:8081","tls_enabled":false,"default_password":false,"state_dir":"$T/state-cpu",
  "miner":{"backend":"bfgminer","binary":"bfgminer","api_addr":"127.0.0.1:4029",
