@@ -24,8 +24,8 @@ jobs:
       matrix:
         include:
           # armhf: Pi 2 und neuer (Fork-Build ist armv7); Pi 1 und Zero (armv6) sind nicht unterstützt
-          - { variant: armhf, goarch: arm, pigen: master }
-          - { variant: arm64, goarch: arm64, pigen: arm64 }
+          - { variant: armhf, goarch: arm, pigen: bookworm }
+          - { variant: arm64, goarch: arm64, pigen: bookworm-arm64 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -47,7 +47,7 @@ jobs:
         id: pigen
         uses: usimd/pi-gen-action@v2.0.1
         with:
-          image-name: minenewpeon-${{ github.ref_name }}-${{ matrix.variant }}
+          image-name: minenewpeon-${{ github.ref_type == 'tag' && github.ref_name || 'test' }}-${{ matrix.variant }}
           stage-list: stage0 stage1 stage2 ./image/stage-mnp
           release: bookworm
           pi-gen-version: ${{ matrix.pigen }}
