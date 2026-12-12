@@ -1,0 +1,44 @@
+#!/bin/bash
+# Starttest: bootet das Overlay mit dem Alpine-Netboot-Kernel (ARMv7, QEMU virt) und prüft Dienst, Datenpartition und Weboberfläche.
+# Das prüft nicht den Raspberry-Pi-Boot selbst, aber alles darüber: OpenRC, Konfiguration auf der Datenpartition, Daemon, BFGMiner.
+# Aufruf: image/alpine/boot-test.sh <minenewpeon.apkovl.tar.gz>
+set -euo pipefail
+OVL=$(readlink -f "$1")
+HERE=$(cd "$(dirname "$0")" && pwd)
+. "$HERE/versions.env"
+W=$(mktemp -d); QPID=""; HPID=""
+cleanup() { [ -z "$QPID" ] || kill "$QPID" 2>/dev/null || true; [ -z "$HPID" ] || kill "$HPID" 2>/dev/null || true; }
+trap cleanup EXIT
+fail() { echo "FEHLER: $*" >&2; echo "--- Seriell (Ende)"; tail -n 80 "$W/serial.log" || true; exit 1; }
+
+base=https://dl-cdn.alpinelinux.org/alpine/${ALPINE_VER%.*}/releases/armv7/netboot-$ALPINE_VER
+mkdir "$W/srv"
+for f in vmlinuz-lts:NETBOOT_VMLINUZ_SHA256 initramfs-lts:NETBOOT_INITRAMFS_SHA256 modloop-lts:NETBOOT_MODLOOP_SHA256; do
+  n=${f%%:*}; want=${!f#*:}
+  [ -f "${CACHE_DIR:-/nonexistent}/netboot-$ALPINE_VER-$n" ] && cp "$CACHE_DIR/netboot-$ALPINE_VER-$n" "$W/srv/$n" || curl -fsSL -o "$W/srv/$n" "$base/$n"
+  echo "$want  $W/srv/$n" | sha256sum -c -
+  [ -z "${CACHE_DIR:-}" ] || cp "$W/srv/$n" "$CACHE_DIR/netboot-$ALPINE_VER-$n"
+done
+cp "$OVL" "$W/srv/minenewpeon.apkovl.tar.gz"
+truncate -s 64M "$W/data.img"; mkfs.ext4 -q -L MNPDATA "$W/data.img"
+(cd "$W/srv" && python3 -m http.server 8000 --bind 127.0.0.1 >"$W/http.log" 2>&1) & HPID=$!
+
+qemu-system-arm -M virt -cpu cortex-a15 -m 512 -nographic -no-reboot \
+  -kernel "$W/srv/vmlinuz-lts" -initrd "$W/srv/initramfs-lts" \
+  -append "console=ttyAMA0 ip=dhcp alpine_repo=https://dl-cdn.alpinelinux.org/alpine/${ALPINE_VER%.*}/main modloop=http://10.0.2.2:8000/modloop-lts apkovl=http://10.0.2.2:8000/minenewpeon.apkovl.tar.gz" \
+  -drive file="$W/data.img",if=none,format=raw,id=d0 -device virtio-blk-device,drive=d0 \
+  -netdev user,id=n0,hostfwd=tcp::18080-:80 -device virtio-net-device,netdev=n0 \
+  >"$W/serial.log" 2>&1 & QPID=$!
+
+code() { curl -s --max-time 10 -o /dev/null -w '%{http_code}' "$@" || true; }
+for i in $(seq 90); do [ "$(code -u admin:minenewpeon http://127.0.0.1:18080/settings.html)" = 200 ] && break; sleep 5; done
+[ "$(code -u admin:minenewpeon http://127.0.0.1:18080/settings.html)" = 200 ] || fail "Weboberfläche kommt nicht hoch"
+echo "ok: Weboberfläche mit Standardpasswort erreichbar"
+[ "$(code -u admin:minenewpeon http://127.0.0.1:18080/api/status)" = 403 ] || fail "API muss bei Standardpasswort gesperrt sein"
+echo "ok: API gesperrt bis zur Passwortänderung"
+curl -fsS --max-time 10 -u admin:minenewpeon -X POST -d '{"password":"ein-neues-passwort","repeat":"ein-neues-passwort"}' http://127.0.0.1:18080/api/password >/dev/null || fail "Passwort ändern"
+for i in $(seq 30); do curl -s --max-time 10 -u admin:ein-neues-passwort http://127.0.0.1:18080/api/status | grep -q '"miner_version":"bfgminer ' && break; sleep 3; done
+curl -s --max-time 10 -u admin:ein-neues-passwort http://127.0.0.1:18080/api/status | grep -q '"miner_version":"bfgminer ' || fail "BFGMiner antwortet nicht (ARMv6-Binary)"
+echo "ok: BFGMiner läuft und antwortet"
+grep -q 'MNPDATA nicht' "$W/serial.log" && fail "Datenpartition nicht eingehängt"
+echo "ALPINE-STARTTEST BESTANDEN"

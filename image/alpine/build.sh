@@ -49,6 +49,8 @@ rl default networking ntpd minenewpeon
 rl shutdown mount-ro killprocs savecache
 (cd "$W/ov" && sudo tar --owner=0 --group=0 -czf "$W/boot/minenewpeon.apkovl.tar.gz" .)
 
+[ -z "${APKOVL_OUT:-}" ] || cp "$W/boot/minenewpeon.apkovl.tar.gz" "$APKOVL_OUT"
+
 # 4. Image mit zwei Partitionen: Boot (FAT32) und Daten (ext4)
 boot_mb=$(( $(du -sm "$W/boot" | cut -f1) + 64 )); data_mb=128
 truncate -s $(( (boot_mb + data_mb + 4) * 1024 * 1024 )) "$OUT"

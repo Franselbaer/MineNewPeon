@@ -42,8 +42,16 @@ jobs:
       - name: Image bauen
         env:
           CACHE_DIR: /home/runner/mnp-cache
+          APKOVL_OUT: /tmp/minenewpeon.apkovl.tar.gz
         run: |
           image/alpine/build.sh "$PWD/minenewpeon-alpine-armv6.img" /tmp/minenewpeon /tmp/bfg/bfgminer-*-alpine-armv6.tar.gz "${BFGMINER_TAG#v}"
+      - name: Starttest in QEMU
+        timeout-minutes: 12
+        env:
+          CACHE_DIR: /home/runner/mnp-cache
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm e2fsprogs >/dev/null
+          image/alpine/boot-test.sh /tmp/minenewpeon.apkovl.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: image-alpine-armv6
