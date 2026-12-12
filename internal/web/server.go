@@ -45,6 +45,8 @@ type Server struct {
 	TLS     TLSControl
 	// Miners lädt und verwaltet Miner-Versionen (kann nil sein, dann ist die Seite "Miner" leer).
 	Miners *installer.Manager
+
+	auth authCache
 }
 
 type Status struct {
@@ -82,7 +84,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		hash := s.Cfg.Get().PasswordHash
 		if hash != "" {
 			_, pw, ok := r.BasicAuth()
-			if !ok || !checkPassword(hash, pw) {
+			if !ok || !s.auth.check(hash, pw) {
 				w.Header().Set("WWW-Authenticate", `Basic realm="MineNewPeon"`)
 				http.Error(w, "Anmeldung erforderlich", http.StatusUnauthorized)
 				return
