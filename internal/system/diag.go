@@ -11,15 +11,15 @@ import (
 	"time"
 )
 
-// Section ist ein Abschnitt der Diagnoseseite.
+// Section is one section of the diagnostics page.
 type Section struct {
 	Title string `json:"title"`
 	Text  string `json:"text"`
 }
 
-// Diagnostics sammelt Angaben, mit denen sich Hardware- und Startprobleme ohne Konsole eingrenzen lassen
-// (Kernelmeldungen, USB-Geräte, Treiber, udev, Speicher, Einhängepunkte, Daemon-Log). Zeilen mit "password"
-// werden entfernt.
+// Diagnostics collects data that helps to narrow down hardware and start problems without a console
+// (kernel messages, USB devices, drivers, udev, memory, mount points, daemon log). Lines with "password"
+// are removed.
 func Diagnostics(logPath string) []Section {
 	return []Section{
 		{"Kernel messages (last 60 lines)", redact(tail(runCmd("dmesg"), 60))},
@@ -27,7 +27,10 @@ func Diagnostics(logPath string) []Section {
 		{"Serial ports", serialPorts()},
 		{"Loaded kernel modules", modules()},
 		{"Device manager (udev)", udevState()},
+		{"System (uptime, load, temperature)", systemLoad()},
 		{"Memory", memInfo()},
+		{"Largest processes (resident memory)", topProcesses(6)},
+		{"Storage (usage per file system)", storage()},
 		{"Mounts", mounts()},
 		{"minenewpeon log (last 60 lines)", redact(tail(readFile(logPath), 60))},
 	}
@@ -85,7 +88,7 @@ func usbDevices() string {
 	for _, d := range dirs {
 		v, p := sysAttr(d, "idVendor"), sysAttr(d, "idProduct")
 		if v == "" {
-			continue // Schnittstellen-Einträge haben keine ID
+			continue // interface entries have no ID
 		}
 		out = append(out, fmt.Sprintf("%s  %s:%s  %s %s  driver-count=%s", filepath.Base(d), v, p, sysAttr(d, "manufacturer"), sysAttr(d, "product"), sysAttr(d, "bNumInterfaces")))
 	}
@@ -132,16 +135,6 @@ func udevState() string {
 		}
 	}
 	return "udevd is not running. BFGMiner finds serial USB miners through udev, so none will be detected."
-}
-
-func memInfo() string {
-	var out []string
-	for _, l := range strings.Split(readFile("/proc/meminfo"), "\n") {
-		if strings.HasPrefix(l, "MemTotal") || strings.HasPrefix(l, "MemAvailable") {
-			out = append(out, l)
-		}
-	}
-	return strings.Join(out, "\n")
 }
 
 func mounts() string {

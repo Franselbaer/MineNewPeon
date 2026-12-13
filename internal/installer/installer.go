@@ -1,5 +1,5 @@
-// Package installer lädt Miner-Versionen aus den Releases des Forks, prüft sie, entpackt sie sicher
-// auf die Datenpartition und schaltet zwischen Versionen um (mit automatischem Rückfall).
+// Package installer downloads miner versions from the releases of the fork, verifies them, unpacks them safely
+// onto the data partition and switches between versions (with automatic fallback).
 package installer
 
 import (
@@ -52,38 +52,38 @@ type Release struct {
 	Assets     []Asset `json:"assets"`
 }
 
-// Status beschreibt den laufenden oder letzten Vorgang für die Oberfläche.
+// Status describes the running or last operation for the web interface.
 type Status struct {
 	State    string `json:"state"` // idle, loading, verifying, installing, restarting, done, error
 	Tag      string `json:"tag"`
 	Message  string `json:"message"`
-	Unsigned bool   `json:"unsigned"` // Paket wurde ohne Signaturprüfung installiert
+	Unsigned bool   `json:"unsigned"` // package was installed without a signature check
 }
 
 type Manager struct {
 	APIBase string // z. B. https://api.github.com
 	Repo    string // Franselbaer/bfgminer
 	Dir     string // <state_dir>/miners/bfgminer
-	Arch    string // amd64, arm64 oder armhf
+	Arch    string // amd64, arm64 or armhf
 	Client  *http.Client
-	// AllowURL entscheidet, von welchen Adressen Pakete geladen werden dürfen. Standard: nur GitHub über https.
+	// AllowURL decides which addresses packages may be downloaded from. Default: GitHub over https only.
 	AllowURL func(*url.URL) bool
 	Keys     []ed25519.PublicKey
-	// RequireSig verlangt eine gültige Signatur (sonst wird unsigniert installiert und markiert).
+	// RequireSig demands a valid signature (otherwise the package is installed unsigned and marked as such).
 	RequireSig bool
-	// Apply schreibt die Miner-Konfiguration neu und startet den Miner neu.
+	// Apply rewrites the miner configuration and restarts the miner.
 	Apply func() error
-	// Healthy liefert nil, wenn der Miner nach dem Start antwortet.
+	// Healthy returns nil when the miner answers after the start.
 	Healthy func(ctx context.Context) error
-	// HealthyWait ist die Wartezeit auf Healthy nach dem Umschalten (Standard 60 s).
+	// HealthyWait is the time to wait for Healthy after switching (default 60 s).
 	HealthyWait time.Duration
 
-	mu  sync.Mutex // serialisiert Install und Activate
-	smu sync.Mutex // schützt nur st, damit Status() während eines Installs antwortet
+	mu  sync.Mutex // serialises Install and Activate
+	smu sync.Mutex // protects only st, so that Status() answers during an install
 	st  Status
 }
 
-// ArchName übersetzt GOARCH in den Paketnamen (arm heißt bei Raspberry Pi OS armhf).
+// ArchName translates GOARCH into the package name (arm is called armhf on Raspberry Pi OS).
 func ArchName(goarch string) string {
 	if goarch == "arm" {
 		return "armhf"
@@ -91,8 +91,8 @@ func ArchName(goarch string) string {
 	return goarch
 }
 
-// PackageArch bestimmt, welche BFGMiner-Pakete zum laufenden System passen: auf Alpine (musl) die Pakete
-// "alpine-<arch>", sonst "linux-<arch>" (Debian/Pi OS, glibc). Pakete der falschen Sorte starten nicht.
+// PackageArch decides which BFGMiner packages fit the running system: on Alpine (musl) the packages
+// "alpine-<arch>", otherwise "linux-<arch>" (Debian/Pi OS, glibc). Packages of the wrong kind do not start.
 func PackageArch(goarch string) string {
 	if _, err := os.Stat("/etc/alpine-release"); err != nil {
 		return ArchName(goarch)
@@ -104,8 +104,8 @@ func PackageArch(goarch string) string {
 	return alpineArch(goarch, cpu)
 }
 
-// alpineArch wählt den Alpine-Paketnamen; cpuinfo ist der Inhalt von /proc/cpuinfo. Achtung: Der Prozessor des Pi 1
-// (ARM1176, ARMv6) meldet bei "CPU architecture" den Wert 7. Verlässlich ist nur "model name" ("ARMv6-compatible ... (v6l)").
+// alpineArch chooses the Alpine package name; cpuinfo is the content of /proc/cpuinfo. Note: the processor of the Pi 1
+// (ARM1176, ARMv6) reports the value 7 for "CPU architecture". Only "model name" is reliable ("ARMv6-compatible ... (v6l)").
 func alpineArch(goarch, cpuinfo string) string {
 	switch goarch {
 	case "arm64":
@@ -120,12 +120,12 @@ func alpineArch(goarch, cpuinfo string) string {
 		if strings.Contains(low, "armv7") || strings.Contains(low, "(v7") {
 			return "alpine-armv7"
 		}
-		return "alpine-armv6" // unbekannt: das ältere Paket läuft auch auf neueren Geräten
+		return "alpine-armv6" // unknown: the older package also runs on newer devices
 	}
 	return "alpine-" + goarch
 }
 
-// pkgSuffix ist das Ende des Paketnamens für diese Architektur.
+// pkgSuffix is the end of the package name for this architecture.
 func (m *Manager) pkgSuffix() string {
 	if strings.HasPrefix(m.Arch, "alpine-") {
 		return "-" + m.Arch + ".tar.gz"
@@ -139,7 +139,7 @@ func (m *Manager) Status() Status {
 	return m.st
 }
 
-// Busy sagt, ob gerade ein Install oder Activate läuft.
+// Busy tells whether an Install or Activate is running.
 func (m *Manager) Busy() bool {
 	if m.mu.TryLock() {
 		m.mu.Unlock()
@@ -166,7 +166,7 @@ func (m *Manager) readAll(ctx context.Context, raw string, limit int64) ([]byte,
 	return m.fetcher().ReadAll(ctx, raw, limit)
 }
 
-// Releases fragt die Releases des Forks ab (neueste zuerst, höchstens 15).
+// Releases queries the releases of the fork (newest first, at most 15).
 func (m *Manager) Releases(ctx context.Context) ([]Release, error) {
 	b, err := m.readAll(ctx, fmt.Sprintf("%s/repos/%s/releases?per_page=15", strings.TrimRight(m.APIBase, "/"), m.Repo), 4<<20)
 	if err != nil {
@@ -204,7 +204,7 @@ func findAsset(r Release, name string) *Asset {
 	return nil
 }
 
-// Installed liefert die installierten Versionen (sortiert) und die aktive.
+// Installed returns the installed versions (sorted) and the active one.
 func (m *Manager) Installed() (tags []string, current string) {
 	ents, _ := os.ReadDir(m.Dir)
 	for _, e := range ents {
@@ -234,22 +234,22 @@ func (m *Manager) setLink(name, tag string) error {
 	return os.Rename(tmp, filepath.Join(m.Dir, name))
 }
 
-// Install lädt, prüft und installiert die Version tag und schaltet darauf um.
+// Install downloads, verifies and installs the version tag and switches to it.
 func (m *Manager) Install(ctx context.Context, tag string) (err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !tagRe.MatchString(tag) {
-		return errors.New("ungültiger Versionsname")
+		return errors.New("invalid version name")
 	}
 	defer func() {
 		if err != nil {
 			m.set("error", tag, err.Error(), false)
 		}
 	}()
-	m.set("loading", tag, "Release wird abgefragt", false)
+	m.set("loading", tag, "Querying the release", false)
 	rels, err := m.Releases(ctx)
 	if err != nil {
-		return fmt.Errorf("Releases abfragen: %w", err)
+		return fmt.Errorf("querying releases: %w", err)
 	}
 	var rel *Release
 	for i := range rels {
@@ -258,14 +258,14 @@ func (m *Manager) Install(ctx context.Context, tag string) (err error) {
 		}
 	}
 	if rel == nil {
-		return fmt.Errorf("Version %s nicht gefunden (für %s)", tag, m.Arch)
+		return fmt.Errorf("version %s not found (for %s)", tag, m.Arch)
 	}
 	pkg := m.pkgAsset(*rel)
 	sumsA, sigA := findAsset(*rel, "SHA256SUMS"), findAsset(*rel, "SHA256SUMS.sig")
 	if sumsA == nil {
-		return errors.New("Release enthält keine SHA256SUMS")
+		return errors.New("release contains no SHA256SUMS")
 	}
-	m.set("loading", tag, "Prüfsummen laden", false)
+	m.set("loading", tag, "Loading checksums", false)
 	sums, err := m.readAll(ctx, sumsA.URL, maxSums)
 	if err != nil {
 		return fmt.Errorf("SHA256SUMS laden: %w", err)
@@ -274,14 +274,14 @@ func (m *Manager) Install(ctx context.Context, tag string) (err error) {
 	if sigA != nil && len(m.Keys) > 0 {
 		sig, err := m.readAll(ctx, sigA.URL, 4096)
 		if err != nil {
-			return fmt.Errorf("Signatur laden: %w", err)
+			return fmt.Errorf("loading the signature: %w", err)
 		}
 		if err := verify.VerifySums(sums, sig, m.Keys); err != nil {
-			return fmt.Errorf("Signatur ungültig: %w", err)
+			return fmt.Errorf("invalid signature: %w", err)
 		}
 		unsigned = false
 	} else if m.RequireSig {
-		return errors.New("Release ist nicht signiert, Signatur ist aber vorgeschrieben")
+		return errors.New("release is not signed but a signature is required")
 	}
 
 	if err := os.MkdirAll(m.Dir, 0o755); err != nil {
@@ -305,14 +305,14 @@ func (m *Manager) Install(ctx context.Context, tag string) (err error) {
 		return fmt.Errorf("Paket laden: %w", err)
 	}
 	if n > maxPackage {
-		return errors.New("Paket zu groß")
+		return errors.New("package too large")
 	}
-	m.set("verifying", tag, "Prüfsumme prüfen", unsigned)
+	m.set("verifying", tag, "Checking checksum", unsigned)
 	if err := verify.CheckSum(sums, pkg.Name, hex.EncodeToString(h.Sum(nil))); err != nil {
 		return err
 	}
 
-	m.set("installing", tag, "Entpacken", unsigned)
+	m.set("installing", tag, "Unpacking", unsigned)
 	final := filepath.Join(m.Dir, tag)
 	stage := final + ".part"
 	_ = os.RemoveAll(stage)
@@ -321,11 +321,11 @@ func (m *Manager) Install(ctx context.Context, tag string) (err error) {
 	}
 	if err := extract(tmpf, stage); err != nil {
 		_ = os.RemoveAll(stage)
-		return fmt.Errorf("Entpacken: %w", err)
+		return fmt.Errorf("unpacking: %w", err)
 	}
 	if st, err := os.Stat(filepath.Join(stage, "bin", "bfgminer")); err != nil || st.Mode()&0o111 == 0 {
 		_ = os.RemoveAll(stage)
-		return errors.New("Paket enthält kein ausführbares bin/bfgminer")
+		return errors.New("package contains no executable bin/bfgminer")
 	}
 	_ = os.RemoveAll(final)
 	if err := os.Rename(stage, final); err != nil {
@@ -338,12 +338,12 @@ func (m *Manager) Install(ctx context.Context, tag string) (err error) {
 	return nil
 }
 
-// Activate schaltet auf eine bereits installierte Version um.
+// Activate switches to an already installed version.
 func (m *Manager) Activate(ctx context.Context, tag string) (err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !tagRe.MatchString(tag) {
-		return errors.New("ungültiger Versionsname")
+		return errors.New("invalid version name")
 	}
 	defer func() {
 		if err != nil {
@@ -351,7 +351,7 @@ func (m *Manager) Activate(ctx context.Context, tag string) (err error) {
 		}
 	}()
 	if st, e := os.Stat(filepath.Join(m.Dir, tag, "bin", "bfgminer")); e != nil || st.Mode()&0o111 == 0 {
-		return fmt.Errorf("Version %s ist nicht installiert", tag)
+		return fmt.Errorf("version %s is not installed", tag)
 	}
 	return m.activateLocked(ctx, tag, false)
 }
@@ -359,10 +359,10 @@ func (m *Manager) Activate(ctx context.Context, tag string) (err error) {
 func (m *Manager) activateLocked(ctx context.Context, tag string, unsigned bool) error {
 	prev := m.link("current")
 	if prev == tag {
-		m.set("done", tag, "Version ist bereits aktiv", unsigned)
+		m.set("done", tag, "Version is already active", unsigned)
 		return nil
 	}
-	m.set("restarting", tag, "Miner wird mit der neuen Version gestartet", unsigned)
+	m.set("restarting", tag, "Starting the miner with the new version", unsigned)
 	if err := m.setLink("current", tag); err != nil {
 		return err
 	}
@@ -370,7 +370,7 @@ func (m *Manager) activateLocked(ctx context.Context, tag string, unsigned bool)
 		_ = m.setLink("previous", prev)
 	}
 	fail := func(reason error) error {
-		// zurück auf die vorherige Version
+		// back to the previous version
 		if prev != "" {
 			_ = m.setLink("current", prev)
 		} else {
@@ -379,11 +379,11 @@ func (m *Manager) activateLocked(ctx context.Context, tag string, unsigned bool)
 		if m.Apply != nil {
 			_ = m.Apply()
 		}
-		return fmt.Errorf("%w (zurückgeschaltet auf %q)", reason, prev)
+		return fmt.Errorf("%w (switched back to %q)", reason, prev)
 	}
 	if m.Apply != nil {
 		if err := m.Apply(); err != nil {
-			return fail(fmt.Errorf("Neustart: %w", err))
+			return fail(fmt.Errorf("restart: %w", err))
 		}
 	}
 	if m.Healthy != nil {
@@ -407,14 +407,14 @@ func (m *Manager) activateLocked(ctx context.Context, tag string, unsigned bool)
 			}
 		}
 		if last != nil {
-			return fail(fmt.Errorf("Miner antwortet nicht: %w", last))
+			return fail(fmt.Errorf("miner does not answer: %w", last))
 		}
 	}
-	m.set("done", tag, "Version aktiv", unsigned)
+	m.set("done", tag, "Version active", unsigned)
 	return nil
 }
 
-// prune löscht die ältesten Versionen, behält aktive, vorherige und insgesamt höchstens keepOld.
+// prune deletes the oldest versions and keeps the active one, the previous one and at most keepOld in total.
 func (m *Manager) prune() {
 	tags, cur := m.Installed()
 	prev := m.link("previous")
@@ -441,7 +441,7 @@ func (m *Manager) prune() {
 	}
 }
 
-// extract entpackt das Paket (Pfade opt/bfgminer/...) nach dest und weist unsichere Einträge ab.
+// extract unpacks the package (paths opt/bfgminer/...) into dest and rejects unsafe entries.
 func extract(r io.Reader, dest string) error {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
@@ -468,7 +468,7 @@ func extract(r io.Reader, dest string) error {
 			continue
 		}
 		if !strings.HasPrefix(name+"/", prefix) || strings.Contains(name, "..") || path.IsAbs(name) {
-			return fmt.Errorf("unerlaubter Pfad im Paket: %q", h.Name)
+			return fmt.Errorf("path not allowed in the package: %q", h.Name)
 		}
 		rel := strings.TrimPrefix(name, prefix)
 		target := filepath.Join(dest, filepath.FromSlash(rel))
@@ -480,7 +480,7 @@ func extract(r io.Reader, dest string) error {
 		case tar.TypeReg:
 			total += h.Size
 			if total > maxUnpack {
-				return errors.New("Paket entpackt zu groß")
+				return errors.New("package too large unpacked")
 			}
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return err
@@ -502,22 +502,22 @@ func extract(r io.Reader, dest string) error {
 			}
 		case tar.TypeSymlink:
 			if path.IsAbs(h.Linkname) {
-				return fmt.Errorf("absoluter Link im Paket: %q", h.Linkname)
+				return fmt.Errorf("absolute link in the package: %q", h.Linkname)
 			}
-			// Links werden erst nach allen Dateien angelegt (siehe unten), damit nie durch einen Link geschrieben wird.
+			// Links are created only after all files (see below), so nothing is ever written through a link.
 			links = append(links, pendingLink{target: target, to: h.Linkname})
 		default:
-			// Hardlinks, Geräte und anderes werden übersprungen
+			// hard links, devices and other entries are skipped
 		}
 	}
 }
 
-// pendingLink ist ein Link aus dem Archiv, der erst nach allen Dateien angelegt wird.
+// pendingLink is a link from the archive that is created only after all files.
 type pendingLink struct{ target, to string }
 
-// placeLinks legt die Links an und prüft jeden nach der Auflösung auf dem echten Dateisystem:
-// er muss auf eine existierende Stelle innerhalb von dest zeigen. Eine rein textuelle Prüfung genügt nicht,
-// weil Ketten wie "sub/a -> .." und "b -> sub/a/.." textuell innen, tatsächlich aber außen enden.
+// placeLinks creates the links and checks each one after resolution on the real file system:
+// it must point to an existing place inside dest. A purely textual check is not enough,
+// because chains like "sub/a -> .." and "b -> sub/a/.." end up inside textually but outside in fact.
 func placeLinks(dest string, links []pendingLink) error {
 	root, err := filepath.EvalSymlinks(dest)
 	if err != nil {
@@ -525,8 +525,8 @@ func placeLinks(dest string, links []pendingLink) error {
 	}
 	inside := func(p string) bool { return p == root || strings.HasPrefix(p, root+string(filepath.Separator)) }
 	for _, l := range links {
-		// Der nächste existierende Vorfahre des Link-Orts muss (nach Auflösung früher angelegter Links) innerhalb liegen,
-		// bevor irgendetwas angelegt wird.
+		// The nearest existing ancestor of the link location must lie inside (after resolving links created earlier),
+		// before anything is created.
 		anc := filepath.Dir(l.target)
 		for {
 			if _, err := os.Lstat(anc); err == nil {
@@ -536,34 +536,34 @@ func placeLinks(dest string, links []pendingLink) error {
 		}
 		realAnc, err := filepath.EvalSymlinks(anc)
 		if err != nil || !inside(realAnc) {
-			return fmt.Errorf("Link %q liegt außerhalb des Pakets", l.to)
+			return fmt.Errorf("link %q lies outside the package", l.to)
 		}
 		if err := os.MkdirAll(filepath.Dir(l.target), 0o755); err != nil {
 			return err
 		}
 		if err := os.Symlink(l.to, l.target); err != nil {
-			return fmt.Errorf("Link %q anlegen: %w", l.to, err)
+			return fmt.Errorf("creating link %q: %w", l.to, err)
 		}
-		// Sofort prüfen: das Ziel muss nach Auflösung innerhalb liegen (dabei sind weitere Links erlaubt, die später folgen,
-		// deshalb ein totes Ziel erst am Ende bewerten).
+		// Check at once: the target must lie inside after resolution (further links that follow later are allowed,
+		// so judge a dead target only at the end).
 		if real, err := filepath.EvalSymlinks(l.target); err == nil && !inside(real) {
 			_ = os.Remove(l.target)
-			return fmt.Errorf("Link %q verlässt das Paket", l.to)
+			return fmt.Errorf("link %q leaves the package", l.to)
 		}
 	}
 	for _, l := range links {
 		real, err := filepath.EvalSymlinks(l.target)
 		if err != nil {
-			return fmt.Errorf("Link %q zeigt ins Leere: %w", l.to, err)
+			return fmt.Errorf("link %q points to nothing: %w", l.to, err)
 		}
 		if !inside(real) {
-			return fmt.Errorf("Link %q verlässt das Paket", l.to)
+			return fmt.Errorf("link %q leaves the package", l.to)
 		}
 	}
 	return nil
 }
 
-// ResolveBinary wählt das Programm des Miners: nachgeladene Version, mitgelieferte Version, sonst fallback.
+// ResolveBinary chooses the miner program: downloaded version, shipped version, otherwise fallback.
 func ResolveBinary(minersDir, bundledDir, fallback string) string {
 	for _, d := range []string{minersDir, bundledDir} {
 		if d == "" {
@@ -577,7 +577,7 @@ func ResolveBinary(minersDir, bundledDir, fallback string) string {
 	return fallback
 }
 
-// LibEnv liefert LD_LIBRARY_PATH für Pakete, die ihre Bibliotheken unter ../lib mitbringen (libbase58).
+// LibEnv returns LD_LIBRARY_PATH for packages that bring their libraries under ../lib (libbase58).
 func LibEnv(binary string) []string {
 	lib := filepath.Join(filepath.Dir(filepath.Dir(binary)), "lib")
 	if filepath.IsAbs(binary) {

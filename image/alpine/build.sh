@@ -1,52 +1,60 @@
 #!/bin/bash
-# Baut ein Raspberry-Pi-Image auf Alpine Linux (Diskless-Modus): Boot-Partition mit Alpine und Overlay, Datenpartition.
-# Aufruf: image/alpine/build.sh <Ausgabe.img> <Daemon-Binary> <BFGMiner-Paket.tar.gz> <BFGMiner-Version>
-# Braucht root (sudo), losetup, mkfs.vfat, mkfs.ext4, docker mit QEMU für linux/arm/v6.
+# Builds a Raspberry Pi image on Alpine Linux (diskless mode): boot partition with Alpine and overlay, data partition.
+# Usage: image/alpine/build.sh <armv6|armv7|aarch64> <output.img> <daemon binary> <BFGMiner package.tar.gz> <BFGMiner version>
+# Needs root (sudo), losetup, mkfs.vfat, mkfs.ext4, docker (with QEMU when the runner cannot run the architecture natively).
 set -euo pipefail
-OUT=$1; DAEMON=$2; BFGPKG=$3; BFGVER=$4
+ARCH=$1; OUT=$2; DAEMON=$3; BFGPKG=$4; BFGVER=$5
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/versions.env"
+# Alpine names the Pi 1 archive "armhf"; the container platform and the checksum differ per architecture
+case "$ARCH" in
+  armv6)   ALPINE_ARCH=armhf;   PLATFORM=linux/arm/v6; RPI_SHA256=$ALPINE_RPI_SHA256_ARMV6;;
+  armv7)   ALPINE_ARCH=armv7;   PLATFORM=linux/arm/v7; RPI_SHA256=$ALPINE_RPI_SHA256_ARMV7;;
+  aarch64) ALPINE_ARCH=aarch64; PLATFORM=linux/arm64;  RPI_SHA256=$ALPINE_RPI_SHA256_AARCH64;;
+  *) echo "ERROR: unknown architecture '$ARCH' (armv6, armv7 or aarch64)" >&2; exit 2;;
+esac
 ALPINE_BRANCH=v${ALPINE_VER%.*}
-# Optionaler Zwischenspeicher (Actions-Cache): Alpine-Archiv und Laufzeitbibliotheken
+# Optional cache (Actions cache): Alpine archive and runtime libraries
 CACHE=${CACHE_DIR:-}; [ -z "$CACHE" ] || mkdir -p "$CACHE"
 W=$(mktemp -d); trap 'sudo umount "$W/p1" 2>/dev/null || true; sudo umount "$W/p2" 2>/dev/null || true; [ -n "${LOOP:-}" ] && sudo losetup -d "$LOOP" || true' EXIT
 
-# 1. Alpine-Rpi-Archiv laden (oder aus dem Zwischenspeicher) und gegen die im Repository festgelegte Prüfsumme prüfen
-base=https://dl-cdn.alpinelinux.org/alpine/$ALPINE_BRANCH/releases/armhf
-if [ -n "$CACHE" ] && [ -f "$CACHE/alpine-rpi-$ALPINE_VER.tar.gz" ]; then
-  cp "$CACHE/alpine-rpi-$ALPINE_VER.tar.gz" "$W/alpine.tar.gz"
+# 1. Download the Alpine Rpi archive (or take it from the cache) and check it against the checksum fixed in the repository
+base=https://dl-cdn.alpinelinux.org/alpine/$ALPINE_BRANCH/releases/$ALPINE_ARCH
+if [ -n "$CACHE" ] && [ -f "$CACHE/alpine-rpi-$ALPINE_VER-$ARCH.tar.gz" ]; then
+  cp "$CACHE/alpine-rpi-$ALPINE_VER-$ARCH.tar.gz" "$W/alpine.tar.gz"
 else
-  curl -fsSL -o "$W/alpine.tar.gz" "$base/alpine-rpi-$ALPINE_VER-armhf.tar.gz"
+  curl -fsSL -o "$W/alpine.tar.gz" "$base/alpine-rpi-$ALPINE_VER-$ALPINE_ARCH.tar.gz"
 fi
-echo "$ALPINE_RPI_SHA256  $W/alpine.tar.gz" | sha256sum -c -
-[ -z "$CACHE" ] || cp "$W/alpine.tar.gz" "$CACHE/alpine-rpi-$ALPINE_VER.tar.gz"
+echo "$RPI_SHA256  $W/alpine.tar.gz" | sha256sum -c -
+[ -z "$CACHE" ] || cp "$W/alpine.tar.gz" "$CACHE/alpine-rpi-$ALPINE_VER-$ARCH.tar.gz"
 mkdir "$W/boot" && tar -xzf "$W/alpine.tar.gz" -C "$W/boot"
 
-# 2. Laufzeitbibliotheken von BFGMiner aus Alpine (ARMv6) holen, ohne musl und busybox
+# 2. Fetch the runtime libraries of BFGMiner from Alpine ($ARCH), without musl and busybox
 deps=$(tr ' ' '\n' < <(tar -xzOf "$BFGPKG" opt/bfgminer/RUNTIME-DEPS.apk) | grep . | tr '\n' ' ')
-# Gerätemanager: BFGMiner findet serielle USB-Miner über libudev (Eigenschaft ID_SERIAL), das braucht den udev-Dienst
+# Device manager: BFGMiner finds serial USB miners through libudev (property ID_SERIAL), which needs the udev service
 deps="$deps eudev udev-init-scripts udev-init-scripts-openrc"
 mkdir "$W/ov"
-if [ -n "$CACHE" ] && [ -f "$CACHE/deps-$(echo "r2 $deps" | sha256sum | cut -c1-12).tar" ]; then
-  tar -xf "$CACHE/deps-$(echo "r2 $deps" | sha256sum | cut -c1-12).tar" -C "$W/ov"
+if [ -n "$CACHE" ] && [ -f "$CACHE/deps-$(echo "r3 $ARCH $deps" | sha256sum | cut -c1-12).tar" ]; then
+  # Device nodes in the cached archive cannot be created without root and are not needed (devtmpfs provides them).
+  tar -xf "$CACHE/deps-$(echo "r3 $ARCH $deps" | sha256sum | cut -c1-12).tar" -C "$W/ov" --exclude=./dev
 else
-docker run --rm --platform linux/arm/v6 -v "$W/ov:/out" "$ALPINE_IMAGE" sh -c "
+docker run --rm --platform $PLATFORM -v "$W/ov:/out" "$ALPINE_IMAGE" sh -c "
   apk add --no-cache --root /r --initdb --no-scripts --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories $deps >/dev/null &&
   tar -C /r --exclude=./etc --exclude=./var --exclude=./lib/apk --exclude='./lib/ld-musl*' --exclude='./lib/libc.musl*' \
       --exclude=./bin --exclude=./sbin --exclude=./usr/bin --exclude=./usr/sbin --exclude=./usr/share -cf - . | tar -C /out -xf - &&
   cd /r && tar -cf - sbin/udevd sbin/udevadm bin/udevadm etc/udev etc/conf.d/udev* etc/init.d/udev* lib/udev | tar -C /out -xf -"
 sudo chown -R "$(id -u):$(id -g)" "$W/ov"
-[ -z "$CACHE" ] || tar -C "$W/ov" -cf "$CACHE/deps-$(echo "r2 $deps" | sha256sum | cut -c1-12).tar" .
+[ -z "$CACHE" ] || tar -C "$W/ov" -cf "$CACHE/deps-$(echo "r3 $ARCH $deps" | sha256sum | cut -c1-12).tar" .
 fi
 
-[ -x "$W/ov/sbin/udevd" ] && [ -x "$W/ov/bin/udevadm" ] && [ -e "$W/ov/sbin/udevadm" ] && [ -e "$W/ov/etc/init.d/udev-trigger" ] || { echo "FEHLER: udev fehlt im Overlay"; exit 1; }
-# Kernelmodule für USB-Seriell-Miner müssen im Kernel des Images (modloop) vorhanden sein
-cfg=$(ls "$W"/boot/boot/config-*-rpi) || { echo "FEHLER: keine Kernelkonfiguration im Archiv"; exit 1; }
+[ -x "$W/ov/sbin/udevd" ] && [ -x "$W/ov/bin/udevadm" ] && [ -e "$W/ov/sbin/udevadm" ] && [ -e "$W/ov/etc/init.d/udev-trigger" ] || { echo "ERROR: udev missing in the overlay"; exit 1; }
+# Kernel modules for USB serial miners must exist in the kernel of the image (modloop)
+cfg=$(ls "$W"/boot/boot/config-*-rpi) || { echo "ERROR: no kernel configuration in the archive"; exit 1; }
 for o in USB_SERIAL_CP210X USB_SERIAL_FTDI_SIO USB_SERIAL_CH341 USB_ACM; do
-  grep -Eq "^CONFIG_$o=[ym]" "$cfg" || { echo "FEHLER: Kernel ohne CONFIG_$o"; exit 1; }
+  grep -Eq "^CONFIG_$o=[ym]" "$cfg" || { echo "ERROR: kernel without CONFIG_$o"; exit 1; }
 done
 
-# 3. Overlay zusammenstellen
+# 3. Assemble the overlay
 cp -a "$HERE/overlay/." "$W/ov/"
 date +%s > "$W/ov/etc/minenewpeon/build-epoch"   # init script: a clock before this is not set yet (see start_pre)
 install -D -m 755 "$DAEMON" "$W/ov/usr/local/bin/minenewpeon"
@@ -62,7 +70,7 @@ rl shutdown mount-ro killprocs savecache
 
 [ -z "${APKOVL_OUT:-}" ] || cp "$W/boot/minenewpeon.apkovl.tar.gz" "$APKOVL_OUT"
 
-# 4. Image mit zwei Partitionen: Boot (FAT32) und Daten (ext4)
+# 4. Image with two partitions: boot (FAT32) and data (ext4)
 boot_mb=$(( $(du -sm "$W/boot" | cut -f1) + 64 )); data_mb=128
 truncate -s $(( (boot_mb + data_mb + 4) * 1024 * 1024 )) "$OUT"
 printf 'label: dos\n1M,%sM,c\n,,L\n' "$boot_mb" | sfdisk "$OUT" >/dev/null

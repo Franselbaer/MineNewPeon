@@ -1,5 +1,5 @@
-// Package verify prüft die Signatur von SHA256SUMS-Dateien (Ed25519) und die Prüfsummen von Paketen.
-// Die öffentlichen Schlüssel sind fest eingebaut (keys.txt), damit auch ohne Internet geprüft werden kann.
+// Package verify checks the signature of SHA256SUMS files (Ed25519) and the checksums of packages.
+// The public keys are built in (keys.txt), so checking also works without internet.
 package verify
 
 import (
@@ -18,7 +18,7 @@ import (
 //go:embed keys.txt
 var embeddedKeys string
 
-// ParseKeys liest öffentliche Schlüssel (base64, 32 Byte) zeilenweise. Kommentare mit # sind erlaubt.
+// ParseKeys reads public keys (base64, 32 bytes) line by line. Comments with # are allowed.
 func ParseKeys(text string) ([]ed25519.PublicKey, error) {
 	var keys []ed25519.PublicKey
 	sc := bufio.NewScanner(strings.NewReader(text))
@@ -29,39 +29,39 @@ func ParseKeys(text string) ([]ed25519.PublicKey, error) {
 		}
 		raw, err := base64.StdEncoding.DecodeString(line)
 		if err != nil || len(raw) != ed25519.PublicKeySize {
-			return nil, fmt.Errorf("Schlüssel in Zeile %d ungültig", n)
+			return nil, fmt.Errorf("invalid key in line %d", n)
 		}
 		keys = append(keys, ed25519.PublicKey(raw))
 	}
 	return keys, sc.Err()
 }
 
-// EmbeddedKeys liefert die fest eingebauten Release-Schlüssel.
+// EmbeddedKeys returns the built-in release keys.
 func EmbeddedKeys() ([]ed25519.PublicKey, error) { return ParseKeys(embeddedKeys) }
 
-// Enforced sagt, ob Schlüssel eingebaut sind. Ohne Schlüssel darf der Aufrufer die Signatur nicht verlangen
-// (Übergangszustand, bis die Schlüssel eingetragen sind) und muss das deutlich anzeigen.
+// Enforced tells whether keys are built in. Without keys the caller must not require the signature
+// (transition state until the keys are entered) and must show that clearly.
 func Enforced() bool {
 	k, err := EmbeddedKeys()
 	return err == nil && len(k) > 0
 }
 
-// decodeSig akzeptiert die rohe 64-Byte-Signatur (openssl pkeyutl) oder deren base64-Text.
+// decodeSig accepts the raw 64-byte signature (openssl pkeyutl) or its base64 text.
 func decodeSig(sig []byte) ([]byte, error) {
 	if len(sig) == ed25519.SignatureSize {
 		return sig, nil
 	}
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sig)))
 	if err != nil || len(raw) != ed25519.SignatureSize {
-		return nil, errors.New("Signatur hat ein ungültiges Format")
+		return nil, errors.New("signature has an invalid format")
 	}
 	return raw, nil
 }
 
-// VerifySums prüft, ob sums (Inhalt von SHA256SUMS) von einem der Schlüssel signiert wurde.
+// VerifySums checks whether sums (content of SHA256SUMS) was signed by one of the keys.
 func VerifySums(sums, sig []byte, keys []ed25519.PublicKey) error {
 	if len(keys) == 0 {
-		return errors.New("keine Schlüssel zum Prüfen vorhanden")
+		return errors.New("no keys available to verify with")
 	}
 	raw, err := decodeSig(sig)
 	if err != nil {
@@ -72,10 +72,10 @@ func VerifySums(sums, sig []byte, keys []ed25519.PublicKey) error {
 			return nil
 		}
 	}
-	return errors.New("Signatur passt zu keinem bekannten Schlüssel")
+	return errors.New("signature matches no known key")
 }
 
-// CheckFile prüft, ob die SHA-256-Summe von data zum Eintrag name in sums passt.
+// CheckFile checks whether the SHA-256 sum of data matches the entry name in sums.
 func CheckFile(sums []byte, name string, data []byte) error {
 	want := ""
 	sc := bufio.NewScanner(bytes.NewReader(sums))
@@ -87,17 +87,17 @@ func CheckFile(sums []byte, name string, data []byte) error {
 		}
 	}
 	if want == "" {
-		return fmt.Errorf("%s steht nicht in SHA256SUMS", name)
+		return fmt.Errorf("%s is not in SHA256SUMS", name)
 	}
 	sum := sha256.Sum256(data)
 	if hex.EncodeToString(sum[:]) != want {
-		return fmt.Errorf("Prüfsumme von %s stimmt nicht", name)
+		return fmt.Errorf("checksum of %s does not match", name)
 	}
 	return nil
 }
 
-// CheckSum prüft eine bereits berechnete SHA-256-Summe (hexsum) gegen den Eintrag name in sums.
-// Gedacht für große Dateien, die beim Laden gestreamt statt im Speicher gehalten werden.
+// CheckSum checks an already computed SHA-256 sum (hexsum) against the entry name in sums.
+// Meant for large files that are streamed while loading instead of kept in memory.
 func CheckSum(sums []byte, name, hexsum string) error {
 	sc := bufio.NewScanner(bytes.NewReader(sums))
 	for sc.Scan() {
@@ -106,8 +106,8 @@ func CheckSum(sums []byte, name, hexsum string) error {
 			if strings.EqualFold(f[0], hexsum) {
 				return nil
 			}
-			return fmt.Errorf("Prüfsumme von %s stimmt nicht", name)
+			return fmt.Errorf("checksum of %s does not match", name)
 		}
 	}
-	return fmt.Errorf("%s steht nicht in SHA256SUMS", name)
+	return fmt.Errorf("%s is not in SHA256SUMS", name)
 }

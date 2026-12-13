@@ -39,16 +39,16 @@ func (fakeTLS) Info() (string, time.Time, []string) {
 func TestTLSInfo(t *testing.T) {
 	s, _, h := setup(t)
 	if w := do(h, "GET", "/api/tls/info", "", "", nil); w.Code != http.StatusUnauthorized {
-		t.Fatalf("ohne Anmeldung: %d", w.Code)
+		t.Fatalf("without sign-in: %d", w.Code)
 	}
 	if w := do(h, "GET", "/api/tls/info", "", "geheimgeheim", nil); !strings.Contains(w.Body.String(), `"enabled":false`) {
-		t.Fatalf("ohne TLS: %s", w.Body.String())
+		t.Fatalf("without TLS: %s", w.Body.String())
 	}
 	s.TLS = fakeTLS{}
 	w := do(h, "GET", "/api/tls/info", "", "geheimgeheim", nil)
 	for _, want := range []string{`"fingerprint":"AA:BB"`, "2027-03-04", `"pi.local"`, `"192.168.1.5"`} {
 		if !strings.Contains(w.Body.String(), want) {
-			t.Fatalf("Info ohne %s: %s", want, w.Body.String())
+			t.Fatalf("Info without %s: %s", want, w.Body.String())
 		}
 	}
 }

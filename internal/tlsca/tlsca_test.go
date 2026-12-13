@@ -65,7 +65,7 @@ func TestIssueAndVerify(t *testing.T) {
 		t.Fatalf("IPAddresses: %v", leaf.IPAddresses)
 	}
 	if d := leaf.NotAfter.Sub(clk.t); d < 364*24*time.Hour || d > 366*24*time.Hour {
-		t.Fatalf("Laufzeit: %v", d)
+		t.Fatalf("lifetime: %v", d)
 	}
 	pool := x509.NewCertPool()
 	pool.AddCert(leaf)
@@ -75,7 +75,7 @@ func TestIssueAndVerify(t *testing.T) {
 		}
 	}
 	if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "fremd.local", CurrentTime: clk.t}); err == nil {
-		t.Fatal("fremder Name darf nicht passen")
+		t.Fatal("a foreign name must not match")
 	}
 }
 
@@ -84,23 +84,23 @@ func TestRenewOnSANChange(t *testing.T) {
 	first := current(t, m, "pi.local")
 	keyBefore, _ := os.ReadFile(filepath.Join(m.Dir, "server.key"))
 	if renewed, err := m.Refresh(); err != nil || renewed {
-		t.Fatalf("unverändert: renewed=%v err=%v", renewed, err)
+		t.Fatalf("unchanged: renewed=%v err=%v", renewed, err)
 	}
 	src.ips = []net.IP{net.ParseIP("192.168.1.99")}
 	renewed, err := m.Refresh()
 	if err != nil || !renewed {
-		t.Fatalf("geänderte IP: renewed=%v err=%v", renewed, err)
+		t.Fatalf("changed IP: renewed=%v err=%v", renewed, err)
 	}
 	second := current(t, m, "pi.local")
 	if second.SerialNumber.Cmp(first.SerialNumber) == 0 || !second.IPAddresses[0].Equal(net.ParseIP("192.168.1.99")) {
-		t.Fatal("Zertifikat nicht ausgetauscht")
+		t.Fatal("certificate not replaced")
 	}
 	keyAfter, _ := os.ReadFile(filepath.Join(m.Dir, "server.key"))
 	if string(keyBefore) != string(keyAfter) {
-		t.Fatal("Schlüssel muss bei Neuausstellung bleiben")
+		t.Fatal("the key must stay on reissue")
 	}
 	if renewed, _ := m.Refresh(); renewed {
-		t.Fatal("zweite Prüfung darf nicht erneuern")
+		t.Fatal("the second check must not renew")
 	}
 }
 
@@ -109,50 +109,50 @@ func TestRenewOnExpiry(t *testing.T) {
 	first := current(t, m, "pi.local")
 	clk.t = clk.t.Add(334 * 24 * time.Hour)
 	if renewed, _ := m.Refresh(); renewed {
-		t.Fatal("bei 31 Tagen Restlaufzeit keine Erneuerung")
+		t.Fatal("no renewal with 31 days left")
 	}
 	clk.t = clk.t.Add(2 * 24 * time.Hour)
 	renewed, err := m.Refresh()
 	if err != nil || !renewed {
-		t.Fatalf("bei 29 Tagen Restlaufzeit Erneuerung erwartet: renewed=%v err=%v", renewed, err)
+		t.Fatalf("renewal expected with 29 days left: renewed=%v err=%v", renewed, err)
 	}
 	second := current(t, m, "pi.local")
 	if !second.NotAfter.After(first.NotAfter) {
-		t.Fatal("neues Zertifikat läuft nicht länger")
+		t.Fatal("the new certificate does not last longer")
 	}
 }
 
 func TestSNIRateLimit(t *testing.T) {
 	m, src, clk := newTest(t)
-	hello := &tls.ClientHelloInfo{ServerName: "neu.local"}
+	hello := &tls.ClientHelloInfo{ServerName: "new.local"}
 	base := src.calls
 	_, _ = m.GetCertificate(hello)
 	if src.calls != base+1 {
-		t.Fatalf("erster Aufruf soll prüfen: %d", src.calls-base)
+		t.Fatalf("the first call must check: %d", src.calls-base)
 	}
 	_, _ = m.GetCertificate(hello)
 	clk.t = clk.t.Add(4 * time.Minute)
 	_, _ = m.GetCertificate(hello)
 	if src.calls != base+1 {
-		t.Fatalf("innerhalb von 5 Minuten keine Prüfung: %d", src.calls-base)
+		t.Fatalf("no check within 5 minutes: %d", src.calls-base)
 	}
-	src.dns = append(src.dns, "neu.local")
+	src.dns = append(src.dns, "new.local")
 	clk.t = clk.t.Add(time.Minute)
 	c, err := m.GetCertificate(hello)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if src.calls != base+2 {
-		t.Fatalf("nach 5 Minuten Prüfung erwartet: %d", src.calls-base)
+		t.Fatalf("check expected after 5 minutes: %d", src.calls-base)
 	}
-	if c.Leaf == nil || !slices.Contains(c.Leaf.DNSNames, "neu.local") {
-		t.Fatal("neuer Name fehlt im Zertifikat")
+	if c.Leaf == nil || !slices.Contains(c.Leaf.DNSNames, "new.local") {
+		t.Fatal("the new name is missing in the certificate")
 	}
-	// Bekannter Name löst keine Prüfung aus.
+	// A known name triggers no check.
 	clk.t = clk.t.Add(time.Hour)
 	_, _ = m.GetCertificate(&tls.ClientHelloInfo{ServerName: "PI.local"})
 	if src.calls != base+2 {
-		t.Fatal("bekannter Name darf nicht prüfen")
+		t.Fatal("a known name must not check")
 	}
 }
 
@@ -164,7 +164,7 @@ func TestKeyPermissions(t *testing.T) {
 			t.Fatal(err)
 		}
 		if st.Mode().Perm() != 0o600 {
-			t.Fatalf("%s hat Rechte %o", f, st.Mode().Perm())
+			t.Fatalf("%s has permissions %o", f, st.Mode().Perm())
 		}
 	}
 }
@@ -180,7 +180,7 @@ func TestReuseOnRestart(t *testing.T) {
 	}
 	second := current(t, m2, "pi.local")
 	if first.SerialNumber.Cmp(second.SerialNumber) != 0 {
-		t.Fatal("Zertifikat wurde ohne Anlass neu ausgestellt")
+		t.Fatal("certificate was reissued without reason")
 	}
 }
 
@@ -192,9 +192,9 @@ func TestRunDaily(t *testing.T) {
 	go func() { m.Run(ctx, tick); close(done) }()
 	src.dns = append(src.dns, "tag.local")
 	tick <- time.Time{}
-	tick <- time.Time{} // kommt erst an, wenn die erste Prüfung fertig ist
+	tick <- time.Time{} // arrives only when the first check is finished
 	if !slices.Contains(current(t, m, "").DNSNames, "tag.local") {
-		t.Fatal("Tagesprüfung hat nicht erneuert")
+		t.Fatal("the daily check did not renew")
 	}
 	cancel()
 	<-done
@@ -217,7 +217,7 @@ func TestNames(t *testing.T) {
 		&net.IPNet{IP: net.ParseIP("fe80::1"), Mask: net.CIDRMask(64, 128)},
 		&net.IPNet{IP: net.ParseIP("::1"), Mask: net.CIDRMask(128, 128)},
 	}
-	dns, ips := Names("MyPi", []string{sd, nm, filepath.Join(dir, "fehlt")}, addrs)
+	dns, ips := Names("MyPi", []string{sd, nm, filepath.Join(dir, "missing")}, addrs)
 	want := []string{"mypi", "minenewpeon.local", "localhost", "mypi.local", "pi4", "pi4.fritz.box"}
 	if !slices.Equal(dns, want) {
 		t.Fatalf("Namen: %v", dns)
@@ -227,7 +227,7 @@ func TestNames(t *testing.T) {
 	}
 	dns, _ = Names("bad_name!", nil, nil)
 	if !slices.Equal(dns, []string{"minenewpeon.local", "localhost"}) {
-		t.Fatalf("ungültiger Hostname nicht verworfen: %v", dns)
+		t.Fatalf("invalid host name not dropped: %v", dns)
 	}
 }
 
@@ -241,7 +241,7 @@ func TestFingerprint(t *testing.T) {
 	want := fingerprint(blk.Bytes)
 	fp, exp, names := m.Info()
 	if fp != want || len(fp) != 95 || fp[2] != ':' {
-		t.Fatalf("Info: %q, erwartet %q", fp, want)
+		t.Fatalf("Info: %q, expected %q", fp, want)
 	}
 	if exp.IsZero() || !slices.Contains(names, "pi.local") || !slices.Contains(names, "192.168.1.5") {
 		t.Fatalf("Info: %v %v", exp, names)

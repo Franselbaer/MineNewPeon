@@ -1,4 +1,4 @@
-// minenewpeon: Daemon mit Weboberfläche, der einen Miner überwacht.
+// minenewpeon: daemon with a web interface that supervises a miner.
 package main
 
 import (
@@ -17,7 +17,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
-	_ "time/tzdata" // Zeitzonen-Daten einbetten: Alpine bringt keine mit
+	_ "time/tzdata" // embed the time zone data: Alpine ships none
 
 	"github.com/Franselbaer/MineNewPeon/internal/config"
 	"github.com/Franselbaer/MineNewPeon/internal/installer"
@@ -49,7 +49,7 @@ func (r *runtime) Apply() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	c := r.cfg.Get()
-	// Reihenfolge: nachgeladene Version (Datenpartition), mitgelieferte Version (Image), sonst Konfiguration/PATH.
+	// Order: downloaded version (data partition), shipped version (image), otherwise configuration/PATH.
 	c.Miner.Binary = installer.ResolveBinary(minersDir(c), bundledMinersDir, c.Miner.Binary)
 	b, err := miner.New(c, r.dir)
 	if err != nil {
@@ -60,11 +60,11 @@ func (r *runtime) Apply() error {
 		return err
 	}
 	r.b = b
-	// BFGMiner beendet sich ohne Pool sofort (Status 1). Ohne aktiven Pool wird er daher nicht gestartet,
-	// sonst läuft eine nutzlose Neustartschleife (auf kleinen Geräten spürbare Last).
+	// BFGMiner exits at once without a pool (status 1). So it is not started without an active pool,
+	// otherwise a useless restart loop runs (noticeable load on small devices).
 	if !hasEnabledPool(c) {
 		r.sup.Stop()
-		log.Printf("miner: kein aktiver Pool eingetragen, Miner wird nicht gestartet")
+		log.Printf("miner: no active pool configured, miner is not started")
 		return nil
 	}
 	r.sup.Start(argv, installer.LibEnv(argv[0])...)
@@ -80,8 +80,8 @@ func hasEnabledPool(c config.Config) bool {
 	return false
 }
 
-// bundledMinersDir enthält die mit dem Image gelieferte BFGMiner-Version (schreibgeschützt).
-// bootDir ist die Boot-Partition des Alpine-Images (schreibgeschützt eingehängt, enthält die apkovl-Datei).
+// bundledMinersDir contains the BFGMiner version shipped with the image (read-only).
+// bootDir is the boot partition of the Alpine image (mounted read-only, contains the apkovl file).
 const bootDir = "/media/mmcblk0p1"
 
 const bundledMinersDir = "/opt/minenewpeon/miners/bfgminer"
@@ -89,8 +89,8 @@ const bundledMinersDir = "/opt/minenewpeon/miners/bfgminer"
 func minersDir(c config.Config) string { return filepath.Join(c.StateDir, "miners", "bfgminer") }
 
 func main() {
-	confPath := flag.String("config", "/etc/minenewpeon/config.json", "Konfigurationsdatei")
-	showVersion := flag.Bool("version", false, "Version ausgeben")
+	confPath := flag.String("config", "/etc/minenewpeon/config.json", "configuration file")
+	showVersion := flag.Bool("version", false, "print the version")
 	flag.Parse()
 	if *showVersion {
 		println(version)
@@ -98,14 +98,14 @@ func main() {
 	}
 	store, err := config.Load(*confPath)
 	if err != nil {
-		log.Fatalf("Konfiguration: %v", err)
+		log.Fatalf("configuration: %v", err)
 	}
 	cfg := store.Get()
 	if err := os.MkdirAll(cfg.StateDir, 0o750); err != nil {
 		log.Fatal(err)
 	}
 	if cfg.PasswordHash == "" {
-		// Ein vor dem ersten Start auf die Boot-Partition gelegtes Passwort hat Vorrang vor einem zufälligen.
+		// A password placed on the boot partition before the first start takes precedence over a random one.
 		pw, fromFile := readStartPassword(cfg.PasswordFile)
 		useDefault := !fromFile && cfg.DefaultPassword
 		switch {
@@ -124,16 +124,16 @@ func main() {
 		switch {
 		case fromFile:
 			removeStartPassword(cfg.PasswordFile)
-			log.Printf("Erststart: Passwort aus %s übernommen", cfg.PasswordFile)
+			log.Printf("first start: password taken from %s", cfg.PasswordFile)
 		case useDefault:
-			log.Printf("Erststart: Standardpasswort gesetzt, die Oberfläche verlangt die Änderung")
+			log.Printf("first start: default password set, the interface demands a change")
 		default:
-			// Passwort nur in eine Datei, nicht ins Log. Der Benutzer ändert es unter Settings.
+			// Password into a file only, not into the log. The user changes it under Settings.
 			pwFile := filepath.Join(cfg.StateDir, "initial-password")
 			if err := os.WriteFile(pwFile, []byte(pw+"\n"), 0o600); err != nil {
 				log.Fatal(err)
 			}
-			log.Printf("Erststart: Anfangspasswort steht in %s", pwFile)
+			log.Printf("first start: initial password is in %s", pwFile)
 		}
 	}
 	rt := &runtime{cfg: store, dir: filepath.Join(cfg.StateDir, "run")}
@@ -161,13 +161,13 @@ func main() {
 	upd := &update.Manager{
 		APIBase: "https://api.github.com", Repo: "Franselbaer/MineNewPeon", Current: version,
 		Arch: strings.TrimPrefix(installer.PackageArch(goruntime.GOARCH), "alpine-"),
-		Keys: keys, RequireSig: verify.Enforced(),
+		Keys: keys, RequireSig: verify.Enforced(), CacheTTL: 10 * time.Minute,
 		BootDir: bootDir, WorkDir: filepath.Join(cfg.StateDir, "update"),
 		Remount: func(rw bool) error { return system.RemountBoot(bootDir, rw) },
 		Restart: func() error { return system.Power("reboot") },
 	}
 	if !strings.HasPrefix(installer.PackageArch(goruntime.GOARCH), "alpine-") {
-		upd.Arch = "" // nur das Alpine-Image kennt diesen Updateweg
+		upd.Arch = "" // only the Alpine image knows this update path
 	}
 	ws := &web.Server{Cfg: store, RT: rt, Stats: st, Version: version, Miners: miners, Update: upd}
 	var servers []*http.Server
@@ -189,7 +189,7 @@ func main() {
 		}
 		ws.TLS = mgr
 		fp, _, _ := mgr.Info()
-		log.Printf("TLS-Zertifikat, Fingerabdruck (SHA-256): %s", fp)
+		log.Printf("TLS certificate, fingerprint (SHA-256): %s", fp)
 		tick := time.NewTicker(24 * time.Hour)
 		defer tick.Stop()
 		go mgr.Run(ctx, tick.C)
@@ -204,10 +204,10 @@ func main() {
 			ReadHeaderTimeout: 10 * time.Second,
 			TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: mgr.GetCertificate},
 		}, true)
-		log.Printf("minenewpeon %s lauscht auf %s (HTTP) und %s (HTTPS)", version, cfg.Listen, cfg.ListenTLS)
+		log.Printf("minenewpeon %s listening on %s (HTTP) and %s (HTTPS)", version, cfg.Listen, cfg.ListenTLS)
 	} else {
 		serve(&http.Server{Addr: cfg.Listen, Handler: ws.Handler(), ReadHeaderTimeout: 10 * time.Second}, false)
-		log.Printf("minenewpeon %s lauscht auf %s (nur HTTP)", version, cfg.Listen)
+		log.Printf("minenewpeon %s listening on %s (HTTP only)", version, cfg.Listen)
 	}
 	select {
 	case <-ctx.Done():

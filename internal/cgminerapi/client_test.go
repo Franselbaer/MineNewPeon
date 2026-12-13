@@ -38,12 +38,12 @@ func TestCall(t *testing.T) {
 		t.Fatalf("rows %v %v", rows, err)
 	}
 	if Float(rows[0], "MHS av") != 12.5 || Float(rows[0], "Accepted") != 3 {
-		t.Fatalf("Werte falsch: %v", rows[0])
+		t.Fatalf("wrong values: %v", rows[0])
 	}
 }
 
 func TestCallEmpty(t *testing.T) {
 	if _, err := (Client{Addr: fake(t, "")}).Call(context.Background(), "summary"); err == nil {
-		t.Fatal("leere Antwort muss Fehler sein")
+		t.Fatal("an empty answer must be an error")
 	}
 }
