@@ -13,8 +13,9 @@ the pipeline, and the image is boot-tested in an emulator. How to install it: se
 Note: the Raspberry Pi 1 is supported but slow. Booting takes several minutes and the web interface needs patience
 (details in the installation guide).
 
-1. Download the image from the [releases](https://github.com/Franselbaer/MineNewPeon/releases):
-   `alpine-armv6` for the Raspberry Pi 1. Images for the Pi 2 to 5 will follow.
+1. Download the image for your model from the [releases](https://github.com/Franselbaer/MineNewPeon/releases):
+   `alpine-armv6` for the Raspberry Pi 1, `alpine-armv7` for the Pi 2 and 3 (32-bit), `alpine-aarch64` for the Pi 3, 4 and 5 (64-bit).
+   The installation guide has the full table.
 2. Write it to an SD card or USB stick with the [Raspberry Pi Imager](https://www.raspberrypi.com/software/) ("Use custom").
 3. Optional but recommended: on the drive `ALPINE` (boot partition) create the file `minenewpeon-password` with the password
    you want (see the guide). Without the file the default password `minenewpeon` applies and the interface asks for a new one at once.
@@ -30,7 +31,7 @@ Note: the Raspberry Pi 1 is supported but slow. Booting takes several minutes an
 | First setup on one page (password and time zone, default time zone Europe/Berlin) | built |
 | BFGMiner as the default miner, supervised and restarted, scans all serial ports so USB sticks are found | built |
 | Pools: priority by order, switch on and off, suggestions for slow miners (solo and shared) | built |
-| Diagnostics page: kernel messages, USB devices, drivers, miner output, pool connection test | built |
+| Diagnostics page: kernel messages, USB devices, drivers, memory, storage and RAM file systems, largest processes, miner output, pool connection test | built |
 | Update from the web interface without losing settings (download or upload, last three versions, go back) | built |
 | Functional test in the pipeline: real BFGMiner 5.5.0, mock pool, CPU mining with a time limit | built |
 | BFGMiner fork with packages for amd64, arm64, armhf and Alpine (armv6, armv7, aarch64) | built |
@@ -38,6 +39,7 @@ Note: the Raspberry Pi 1 is supported but slow. Booting takes several minutes an
 | HTTPS with a self-signed certificate that follows the DHCP name and IP | built |
 | Signed releases (Ed25519 over SHA256SUMS) | prepared, no key yet |
 | Alpine image for the Pi 1 (ARMv6, about 70 MB, system in RAM, data partition), boot test in an emulator | built, runs on hardware |
+| Alpine images for the Pi 2 and 3 (ARMv7) and the Pi 3, 4 and 5 (AArch64), same layout, boot test in an emulator | built, not yet tried on hardware |
 | Images for the Pi 2 to 5 (armv7, aarch64) | planned, BFGMiner packages are built |
 | Monitoring: versioned REST API with token, `/metrics`, SNMP, MQTT, ntfy | planned |
 | Translated web interface (German, English, Spanish, French) | planned |

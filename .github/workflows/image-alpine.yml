@@ -1,6 +1,7 @@
 name: Image Alpine
 
-# Slim Alpine image for the Raspberry Pi 1 (ARMv6). By hand, on pull requests that touch image/alpine, and on release tags.
+# Slim Alpine images for the Raspberry Pi: armv6 (Pi 1, Zero), armv7 (Pi 2, 3, 32-bit), aarch64 (Pi 3, 4, 5, 64-bit).
+# By hand, on pull requests that touch image/alpine, and on release tags.
 on:
   workflow_dispatch:
   # Pull requests only when the image itself changes (build script, overlay, boot test, this workflow).
@@ -23,8 +24,15 @@ env:
 
 jobs:
   image:
-    name: Image (Alpine, armv6)
-    # ARM runner: the ARMv6 container (runtime libraries) and the boot test run without QEMU binfmt
+    name: Image (Alpine, ${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: armv6,   platform: linux/arm/v6, goarch: arm,   goarm: 6 }
+          - { arch: armv7,   platform: linux/arm/v7, goarch: arm,   goarm: 7 }
+          - { arch: aarch64, platform: linux/arm64,  goarch: arm64, goarm: '' }
+    # ARM runner: the container for the runtime libraries and the boot test run without QEMU binfmt
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -34,14 +42,14 @@ jobs:
         run: |
           assets=$(gh release view "$BFGMINER_TAG" -R "$BFGMINER_REPO" --json assets --jq '.assets[].name') \
             || { echo "::error::release $BFGMINER_TAG is missing in $BFGMINER_REPO (not built yet or wrong tag)"; exit 1; }
-          echo "$assets" | grep -Eq '^bfgminer-.*-alpine-armv6\.tar\.gz$' \
-            || { echo "::error::release $BFGMINER_TAG has no package '^bfgminer-.*-alpine-armv6\.tar\.gz$'"; echo "$assets"; exit 1; }
+          echo "$assets" | grep -Eq '^bfgminer-.*-alpine-${{ matrix.arch }}\.tar\.gz$' \
+            || { echo "::error::release $BFGMINER_TAG has no package '^bfgminer-.*-alpine-${{ matrix.arch }}\.tar\.gz$'"; echo "$assets"; exit 1; }
       - uses: actions/checkout@v4
       # Not every ARM runner can run 32-bit ARM (AArch32). Try first, otherwise install QEMU.
       - name: Is 32-bit ARM possible natively?
         id: arm32
         continue-on-error: true
-        run: docker run --rm --platform linux/arm/v6 ghcr.io/franselbaer/mirror/alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc true
+        run: docker run --rm --platform ${{ matrix.platform }} ghcr.io/franselbaer/mirror/alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc true
       - uses: docker/setup-qemu-action@v3
         if: steps.arm32.outcome == 'failure'
         with: { platforms: arm }
@@ -50,23 +58,23 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: /home/runner/mnp-cache
-          key: alpine-${{ hashFiles('image/alpine/versions.env') }}-${{ env.BFGMINER_TAG }}
-      - name: Daemon bauen (ARMv6)
+          key: alpine-${{ matrix.arch }}-${{ hashFiles('image/alpine/versions.env') }}-${{ env.BFGMINER_TAG }}
+      - name: Build the daemon (${{ matrix.arch }})
         run: |
-          GOOS=linux GOARCH=arm GOARM=6 CGO_ENABLED=0 go build -trimpath \
+          GOOS=linux GOARCH=${{ matrix.goarch }} GOARM=${{ matrix.goarm }} CGO_ENABLED=0 go build -trimpath \
             -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o /tmp/minenewpeon ./cmd/minenewpeon
-      - name: Download and check BFGMiner (Alpine, ARMv6) from the fork
+      - name: Download and check BFGMiner (Alpine, ${{ matrix.arch }}) from the fork
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "$BFGMINER_TAG" -R "$BFGMINER_REPO" -p "bfgminer-*-alpine-armv6.tar.gz" -p SHA256SUMS -D /tmp/bfg
+          gh release download "$BFGMINER_TAG" -R "$BFGMINER_REPO" -p "bfgminer-*-alpine-${{ matrix.arch }}.tar.gz" -p SHA256SUMS -D /tmp/bfg
           (cd /tmp/bfg && sha256sum --ignore-missing -c SHA256SUMS)
-      - name: Image bauen
+      - name: Build the image
         env:
           CACHE_DIR: /home/runner/mnp-cache
           APKOVL_OUT: /tmp/minenewpeon.apkovl.tar.gz
         run: |
-          image/alpine/build.sh "$PWD/minenewpeon-alpine-armv6.img" /tmp/minenewpeon /tmp/bfg/bfgminer-*-alpine-armv6.tar.gz "${BFGMINER_TAG#v}"
+          image/alpine/build.sh ${{ matrix.arch }} "$PWD/minenewpeon-alpine-${{ matrix.arch }}.img" /tmp/minenewpeon /tmp/bfg/bfgminer-*-alpine-${{ matrix.arch }}.tar.gz "${BFGMINER_TAG#v}"
       - name: Boot test in QEMU
         timeout-minutes: 12
         env:
@@ -74,11 +82,11 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm e2fsprogs >/dev/null
           go build -o /tmp/mockpool ./tools/mockpool
-          MOCKPOOL=/tmp/mockpool image/alpine/boot-test.sh /tmp/minenewpeon.apkovl.tar.gz
+          MOCKPOOL=/tmp/mockpool image/alpine/boot-test.sh ${{ matrix.arch }} /tmp/minenewpeon.apkovl.tar.gz
       - uses: actions/upload-artifact@v4
         with:
-          name: image-alpine-armv6
-          path: minenewpeon-alpine-armv6.img.xz
+          name: image-alpine-${{ matrix.arch }}
+          path: minenewpeon-alpine-${{ matrix.arch }}.img.xz
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -86,21 +94,21 @@ jobs:
           SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           for i in $(seq 1 40); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
-          f=minenewpeon-${GITHUB_REF_NAME}-alpine-armv6.img.xz
-          mv minenewpeon-alpine-armv6.img.xz "$f"; sha256sum "$f" > "$f.sha256"
+          f=minenewpeon-${GITHUB_REF_NAME}-alpine-${{ matrix.arch }}.img.xz
+          mv minenewpeon-alpine-${{ matrix.arch }}.img.xz "$f"; sha256sum "$f" > "$f.sha256"
           # The update through the web interface replaces only the overlay file of the boot partition.
           # The checksum file is signed with the release key (if set).
-          u=minenewpeon-${GITHUB_REF_NAME}-alpine-armv6.apkovl.tar.gz
-          cp /tmp/minenewpeon.apkovl.tar.gz "$u"; sha256sum "$u" > SHA256SUMS-alpine-armv6
+          u=minenewpeon-${GITHUB_REF_NAME}-alpine-${{ matrix.arch }}.apkovl.tar.gz
+          cp /tmp/minenewpeon.apkovl.tar.gz "$u"; sha256sum "$u" > SHA256SUMS-alpine-${{ matrix.arch }}
           extra=""
           if [ -n "$SIGNING_KEY" ]; then
             umask 077
             printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/release-key.pem"
-            openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/release-key.pem" -in SHA256SUMS-alpine-armv6 -out SHA256SUMS-alpine-armv6.sig
+            openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/release-key.pem" -in SHA256SUMS-alpine-${{ matrix.arch }} -out SHA256SUMS-alpine-${{ matrix.arch }}.sig
             rm -f "$RUNNER_TEMP/release-key.pem"
-            test "$(stat -c %s SHA256SUMS-alpine-armv6.sig)" = 64
-            extra=SHA256SUMS-alpine-armv6.sig
+            test "$(stat -c %s SHA256SUMS-alpine-${{ matrix.arch }}.sig)" = 64
+            extra=SHA256SUMS-alpine-${{ matrix.arch }}.sig
           else
             echo "::notice::RELEASE_SIGNING_KEY not set, the update package stays unsigned"
           fi
-          gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" "$u" SHA256SUMS-alpine-armv6 $extra --clobber
+          gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" "$u" SHA256SUMS-alpine-${{ matrix.arch }} $extra --clobber

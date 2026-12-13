@@ -10,7 +10,7 @@ in the pipeline emulator (QEMU). First target is the Raspberry Pi 1. Please repo
 
 ## What you need
 
-- Raspberry Pi 1 (model B/B+). Pi 2 to 5 will follow with their own images; the Pi Zero is missing for now (no Ethernet port, see below)
+- A Raspberry Pi with an Ethernet port: Pi 1 (model B/B+), Pi 2, 3, 4 or 5. The Pi Zero models are not supported for now (no Ethernet port, see below)
 - SD card with at least 8 GB, power supply, network cable (Wi-Fi is not set up in the image)
 - USB miners (ASIC or FPGA sticks), preferably on a hub with its own power supply
 - A pool account (Bitcoin address or pool login)
@@ -19,11 +19,17 @@ in the pipeline emulator (QEMU). First target is the Raspberry Pi 1. Please repo
 
 The [releases](https://github.com/Franselbaer/MineNewPeon/releases) page has the image:
 
-| Image | Devices |
-|---|---|
-| `minenewpeon-<version>-alpine-armv6.img.xz` | Raspberry Pi 1 (ARMv6). About 70 MB. The packages for the Pi 2 to 5 (armv7, aarch64) are built, the images will follow. |
+| Image | Devices | State |
+|---|---|---|
+| `minenewpeon-<version>-alpine-armv6.img.xz` | Raspberry Pi 1 (ARMv6). About 70 MB. | runs on hardware |
+| `minenewpeon-<version>-alpine-armv7.img.xz` | Raspberry Pi 2 and Pi 3 (32-bit). | boot-tested in an emulator, not yet tried on hardware |
+| `minenewpeon-<version>-alpine-aarch64.img.xz` | Raspberry Pi 3, 4 and 5 (64-bit). Recommended for the Pi 4 and 5. | boot-tested in an emulator, not yet tried on hardware |
 
-The earlier images based on Raspberry Pi OS are no longer built; Alpine is the base of all future images.
+The Pi 3 runs both the armv7 and the aarch64 image. If you are unsure, take the one that matches the model in the table; an
+image for another model does not boot. Each image brings its own matching BFGMiner package, and the software update in the web
+interface picks the update package for the architecture it runs on.
+
+The earlier images based on Raspberry Pi OS are no longer built; Alpine is the base of all images.
 
 Every image comes with a file `<image>.sha256`. Compare the checksum of the downloaded file before writing:
 
@@ -116,8 +122,10 @@ It is better to use the password file, then the default password never applies.
 2. **Miner:** page "Miner". The image ships BFGMiner 5.5.4. Newer versions can be installed and switched there; if the start
    fails, the daemon switches back to the previous version after 60 seconds.
 3. **Settings:** time zone, expected devices and hashrate for warnings, **change password**, and **Software update** (see below).
-4. **Diagnostics:** kernel messages, detected USB devices and serial ports, drivers, udev, memory, the daemon log and the
-   miner's own output, with a button to copy everything. A button tests the connection from the device to every configured
+4. **Diagnostics:** kernel messages, detected USB devices and serial ports, drivers, udev, uptime, load and CPU temperature,
+   memory (including RAM held by tmpfs), the largest processes, the usage of every file system (size, used, free, inodes,
+   read-only or writable; the RAM-backed root file system and the data partition `MNPDATA` are listed separately), the daemon
+   log and the miner's own output, with a button to copy everything. A button tests the connection from the device to every configured
    pool (name lookup and TCP connection per address). This helps with problems with USB miners or pools without console access.
 5. **Status:** graphs (hour to year), temperature, load, detected devices, pools, restart of miner or device.
 
@@ -129,7 +137,7 @@ The binary `minenewpeon` exists for Linux on amd64, arm64 and arm. It needs an i
 ./minenewpeon -config config.json
 ```
 
-The example configuration is in `image/stage-mnp/00-install/files/config.json`. Without USB devices BFGMiner reports no
+The example configuration is in `image/alpine/overlay/etc/minenewpeon/config.json`. Without USB devices BFGMiner reports no
 devices, the interface still runs. On a Mac with Parallels this works in a Debian arm64 VM; the Pi image itself does not
 start there because it needs the Pi firmware to boot.
 

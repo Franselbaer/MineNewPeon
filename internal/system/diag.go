@@ -27,7 +27,10 @@ func Diagnostics(logPath string) []Section {
 		{"Serial ports", serialPorts()},
 		{"Loaded kernel modules", modules()},
 		{"Device manager (udev)", udevState()},
+		{"System (uptime, load, temperature)", systemLoad()},
 		{"Memory", memInfo()},
+		{"Largest processes (resident memory)", topProcesses(6)},
+		{"Storage (usage per file system)", storage()},
 		{"Mounts", mounts()},
 		{"minenewpeon log (last 60 lines)", redact(tail(readFile(logPath), 60))},
 	}
@@ -132,16 +135,6 @@ func udevState() string {
 		}
 	}
 	return "udevd is not running. BFGMiner finds serial USB miners through udev, so none will be detected."
-}
-
-func memInfo() string {
-	var out []string
-	for _, l := range strings.Split(readFile("/proc/meminfo"), "\n") {
-		if strings.HasPrefix(l, "MemTotal") || strings.HasPrefix(l, "MemAvailable") {
-			out = append(out, l)
-		}
-	}
-	return strings.Join(out, "\n")
 }
 
 func mounts() string {

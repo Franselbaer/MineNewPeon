@@ -15,7 +15,8 @@ Menu: Status, Pools, Miner, Settings, HTTPS, Diagnostics.
   when below), change password, software update. A `language` field exists in the configuration; the translated interface
   (German, English, Spanish, French, English default) is planned.
 - **HTTPS**: certificate fingerprint, expiry and names.
-- **Diagnostics**: kernel messages, USB devices, serial ports, drivers, udev state, memory, mounts, daemon log, the miner's own
+- **Diagnostics**: kernel messages, USB devices, serial ports, drivers, udev state, uptime/load/CPU temperature, memory (with tmpfs
+  and swap), the largest processes, storage usage per file system (size, used, free, inodes, mode), mounts, daemon log, the miner's own
   output (last 60 lines, secrets redacted) and a test of the connection to every configured pool.
 - The original's donation feature is not included.
 
@@ -212,15 +213,19 @@ in the range of minutes are fine.
 - **Pi 1 (ARMv6)**: Alpine image `alpine-armv6`, built and running (also the Pi Zero hardware class, but the Zero has no Ethernet
   and the first-start flow needs DHCP over Ethernet, so it is not supported yet). Old hardware is explicitly meant to run, so keep
   weak devices in mind with every decision: little RAM, slow CPU, slow cards. The Pi 1 needs patience (see the installation guide).
-- **Pi 2 and newer**: packages for armv7 and aarch64 are built; the images follow later (Alpine updates and multi-arch images
-  are postponed until the application bugs are fixed).
-- The older Debian-based images (Raspberry Pi OS Lite with pi-gen, `image.yml`) are no longer the target and are to be removed
-  once Alpine runs on all devices.
+- **Pi 2 and Pi 3 (ARMv7)**: Alpine image `alpine-armv7` (32-bit), built and boot-tested in an emulator, not yet tried on hardware.
+- **Pi 3, 4 and 5 (AArch64)**: Alpine image `alpine-aarch64` (64-bit), same state. The Pi 3 runs either image.
+- The Pi Zero models have no Ethernet port and are not supported for now (see above).
+- The older Debian-based images (Raspberry Pi OS Lite with pi-gen) are gone: workflow `image.yml` and `image/stage-mnp` were
+  removed when the Alpine images for all models were added.
 
 ## Image build (`image-alpine.yml`)
 
-`image/alpine/build.sh` assembles the Alpine root from pinned packages (versions fixed, base images pinned by digest), the daemon
+One matrix job per architecture (armv6, armv7, aarch64) on an ARM runner. `image/alpine/build.sh <arch> ...` assembles the Alpine root from pinned packages (versions fixed, base images pinned by digest), the daemon
 as a static binary, the BFGMiner Alpine package and the overlay `image/alpine/overlay`. It writes the `.img` with the boot and data
 partitions and the `minenewpeon.apkovl.tar.gz`. The workflow boot-tests the result in QEMU (`image/alpine/boot-test.sh`) and on tags
-attaches image, checksum, update package and checksum list to the release. Alpine is pinned to 3.20.3; moving to the latest 3.20.x
-is postponed.
+attaches image, checksum, update package and checksum list to the release, per architecture (`minenewpeon-<tag>-alpine-<arch>.img.xz`,
+`...apkovl.tar.gz`, `SHA256SUMS-alpine-<arch>`). The checksums of the three Alpine archives are pinned in `image/alpine/versions.env`.
+The runtime libraries come from the multi-arch Alpine container (pinned by digest), fetched for the target platform. The boot test
+uses the ARMv7 netboot kernel for armv6 and armv7 (QEMU has no usable ARMv6 machine) and the AArch64 netboot kernel for aarch64.
+Alpine is pinned to 3.20.3; moving to the latest 3.20.x is postponed.
