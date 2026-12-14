@@ -327,7 +327,7 @@ func (m *Manager) installable(r Release) bool {
 	return findAsset(r, m.assetName(r.Tag)) != nil && findAsset(r, m.sumsName()) != nil && r.base() <= m.LocalBase()
 }
 
-// bootReady checks whether the boot partition of the Alpine image is present (precondition for update and upload).
+// bootReady checks whether the boot partition of the Alpine image is present (precondition for the update).
 func (m *Manager) bootReady() (bool, string) {
 	if m.Arch == "" || m.BootDir == "" || m.Remount == nil || m.Restart == nil {
 		return false, "Update is not set up here"
