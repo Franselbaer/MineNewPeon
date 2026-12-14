@@ -104,6 +104,12 @@ func main() {
 	if err := os.MkdirAll(cfg.StateDir, 0o750); err != nil {
 		log.Fatal(err)
 	}
+	// A backup file on the boot partition (settings of a former system) is restored before anything else. It brings its
+	// own password hash, so the normal first-start password below is skipped.
+	if cfg.PasswordHash == "" && importStartBackup(store, cfg.BackupFile) {
+		cfg = store.Get()
+		log.Printf("first start: settings restored from %s", cfg.BackupFile)
+	}
 	if cfg.PasswordHash == "" {
 		// A password placed on the boot partition before the first start takes precedence over a random one.
 		pw, fromFile := readStartPassword(cfg.PasswordFile)

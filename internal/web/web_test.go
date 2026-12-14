@@ -173,3 +173,54 @@ func TestDefaultGate(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupExportAndRestore(t *testing.T) {
+	s, rt, h := setup(t)
+	_ = s.Cfg.Update(func(c *config.Config) {
+		c.Pools = []config.Pool{{URL: "stratum+tcp://pool.example:3333", User: "u", Pass: "secret", Enabled: true}}
+		c.Timezone = "Europe/Berlin"
+	})
+	if c := do(h, "GET", "/api/backup", "", "", nil).Code; c != 401 {
+		t.Fatalf("export without login: %d", c)
+	}
+	w := do(h, "GET", "/api/backup", "", "geheimgeheim", nil)
+	if w.Code != 200 {
+		t.Fatalf("export: %d %s", w.Code, w.Body)
+	}
+	if !strings.Contains(w.Header().Get("Content-Disposition"), "minenewpeon-backup-") || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("headers: %v", w.Header())
+	}
+	if !strings.Contains(w.Body.String(), `"pass": "secret"`) || !strings.Contains(w.Body.String(), "pbkdf2-sha256") {
+		t.Fatal("the backup must carry pool password and password hash")
+	}
+	file := w.Body.String()
+
+	// Restore into a fresh system: other pools, the old password hash comes along
+	_ = s.Cfg.Update(func(c *config.Config) { c.Pools = nil; c.Timezone = "UTC" })
+	w = do(h, "POST", "/api/backup", file, "geheimgeheim", nil)
+	if w.Code != 200 || rt.applied != 1 {
+		t.Fatalf("restore: %d %s applied=%d", w.Code, w.Body, rt.applied)
+	}
+	got := s.Cfg.Get()
+	if len(got.Pools) != 1 || got.Pools[0].Pass != "secret" || got.Timezone != "Europe/Berlin" {
+		t.Fatalf("not restored: %+v", got)
+	}
+	if w := do(h, "POST", "/api/backup", `{"format":"other"}`, "geheimgeheim", nil); w.Code != 400 {
+		t.Fatalf("foreign file: %d", w.Code)
+	}
+	if w := do(h, "POST", "/api/backup", file, "geheimgeheim", map[string]string{"Origin": "http://evil.example"}); w.Code != 403 {
+		t.Fatalf("foreign origin: %d", w.Code)
+	}
+}
+
+func TestBackupRestoreAllowedWithDefaultPassword(t *testing.T) {
+	s, _, h := setup(t)
+	_ = s.Cfg.Update(func(c *config.Config) { c.PasswordDefault = true })
+	if c := do(h, "GET", "/api/backup", "", "geheimgeheim", nil).Code; c != 403 {
+		t.Fatalf("export must stay closed with the default password: %d", c)
+	}
+	file := `{"format":"minenewpeon-backup","version":1,"settings":{"timezone":"Europe/Berlin"}}`
+	if c := do(h, "POST", "/api/backup", file, "geheimgeheim", nil).Code; c != 200 {
+		t.Fatalf("restore must work on a fresh system: %d", c)
+	}
+}

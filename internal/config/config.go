@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
@@ -43,6 +44,9 @@ type Config struct {
 	PowerActions bool `json:"power_actions"`
 	// PasswordFile: file with an initial password that is read and deleted on the first start.
 	PasswordFile string `json:"password_file"`
+	// BackupFile: backup file (see package backup) that is restored and deleted on the first start. It lies on the boot
+	// partition, next to the password file, so that settings survive writing a new image.
+	BackupFile string `json:"backup_file"`
 	// DefaultPassword allows the fixed default password on the first start when there is no password file.
 	// Off: a random password in initial-password instead.
 	DefaultPassword bool `json:"default_password"`
@@ -74,6 +78,7 @@ func Defaults() Config {
 	}
 	c.ListenTLS, c.HTTPRedirect, c.TLSEnabled = ":443", true, true
 	c.PasswordFile = "/boot/firmware/minenewpeon-password"
+	c.BackupFile = "/boot/firmware/minenewpeon-backup.json"
 	c.DefaultPassword = true
 	return c
 }
@@ -124,4 +129,14 @@ func (s *Store) Update(fn func(*Config)) error {
 	}
 	s.cfg = next
 	return nil
+}
+
+// ValidPoolURL says whether u has a scheme the miner can use and contains no whitespace or quotes.
+func ValidPoolURL(u string) bool {
+	for _, p := range []string{"stratum+tcp://", "stratum+ssl://", "stratum+tls://", "http://", "https://", "stratum2+tcp://"} {
+		if strings.HasPrefix(u, p) && len(u) > len(p) && !strings.ContainsAny(u, " \t\r\n\"") {
+			return true
+		}
+	}
+	return false
 }

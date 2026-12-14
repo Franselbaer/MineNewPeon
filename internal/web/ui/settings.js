@@ -23,11 +23,11 @@ const signedOut = () => {
   const c = await (await fetch('/api/config')).json();
   if (c.password_default) {
     // First setup: one form, one button, password required.
-    $('#defpw').hidden = false; $('#init').hidden = false;
+    $('#defpw').hidden = false; $('#init').hidden = false; $('#initrestore').hidden = false;
     $('#init').timezone.value = c.timezone || 'Europe/Berlin';
     return;
   }
-  $('#s').hidden = false; $('#p').hidden = false; $('#u').hidden = false; checkUpdate();
+  $('#s').hidden = false; $('#p').hidden = false; $('#b').hidden = false; $('#u').hidden = false; checkUpdate();
   const f = $('#s'); f.timezone.value = c.timezone || ''; f.expected_devices.value = c.expected_devices || 0; f.expected_mhs.value = c.expected_mhs || 0;
 })();
 async function sendPassword(f, msg) {
@@ -45,6 +45,26 @@ $('#s').onsubmit = async e => { e.preventDefault(); const f = e.target; busy('Sa
     const r = await fetch('/api/settings', { method: 'POST', body: JSON.stringify({ timezone: f.timezone.value, expected_devices: +f.expected_devices.value, expected_mhs: +f.expected_mhs.value }) });
     $('#msg1').textContent = r.ok ? 'Saved' : await r.text();
   } finally { $('#busy').hidden = true; } };
+
+// Backup: the download is a plain link. Restoring sends the file; when the backup carries a password the browser has to sign in again.
+async function restoreBackup(input, msg) {
+  const file = input.files[0];
+  if (!file) { msg.textContent = 'Choose the backup file first.'; return; }
+  busy('Restoring...');
+  try {
+    const r = await fetch('/api/backup', { method: 'POST', body: await file.text() });
+    if (!r.ok) { $('#busy').hidden = true; msg.textContent = await r.text(); return; }
+    const j = await r.json();
+    if (j.password_restored) {
+      $('#busytext').textContent = 'Settings restored. Sign in with the password of the backup.'; $('#busylink').hidden = false;
+      setTimeout(() => { location.href = '/'; }, 4000);
+      return;
+    }
+    location.reload();
+  } catch (err) { $('#busy').hidden = true; msg.textContent = String(err); }
+}
+$('#irestore').onclick = () => restoreBackup($('#ifile'), $('#imsg'));
+$('#brestore').onclick = () => restoreBackup($('#bfile'), $('#bmsg'));
 
 // Software update: replaces only the boot configuration, settings and passwords stay.
 const stateText = { loading: 'Downloading the update...', verifying: 'Checking the update...', writing: 'Writing the update...', restarting: 'The device is restarting.' };
