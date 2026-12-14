@@ -1,8 +1,9 @@
 // Optional animated background: slowly drifting points joined by thin lines. Drawn on one canvas behind the page.
 // It can be switched off with the button in the top bar (remembered in this browser), is off for visitors who asked
-// their system for reduced motion, stops while the tab is hidden and draws at most 30 frames per second.
+// their system for reduced motion, stops while the tab is hidden and draws at most 15 frames per second.
 (() => {
   const KEY = 'mnp-bg';
+  const MIN_MS = 66; // 15 frames per second at most
   const saved = localStorage.getItem(KEY);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let on = saved === null ? !reduced : saved === '1';
@@ -26,12 +27,13 @@
   };
   const frame = t => {
     raf = requestAnimationFrame(frame);
-    if (t - last < 33) return;
+    if (t - last < MIN_MS) return;
+    const step = Math.min(4, (t - last) / 33); // speed stays the same whatever the frame rate
     last = t;
     ctx.clearRect(0, 0, w, h);
     const link = Math.min(170, Math.max(110, w / 9));
     for (const p of pts) {
-      p.x += p.vx; p.y += p.vy;
+      p.x += p.vx * step; p.y += p.vy * step;
       if (p.x < -20) p.x = w + 20; else if (p.x > w + 20) p.x = -20;
       if (p.y < -20) p.y = h + 20; else if (p.y > h + 20) p.y = -20;
     }
