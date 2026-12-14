@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -194,6 +195,10 @@ type apiSystem struct {
 	Load5      float64 `json:"load5"`
 	Load15     float64 `json:"load15"`
 	UptimeSecs int64   `json:"uptime_secs"`
+	// Memory in bytes; MemUsedPercent is (total - available) / total, rounded to 0.1 (0 when unknown).
+	MemTotal       int64   `json:"mem_total_bytes"`
+	MemAvailable   int64   `json:"mem_available_bytes"`
+	MemUsedPercent float64 `json:"mem_used_percent"`
 }
 
 type apiStatus struct {
@@ -350,8 +355,13 @@ func minerState(st Status) string {
 // apiV1 serves /api/v1/...: it does not go through the browser sign-in, it has its own token check.
 func (s *Server) apiV1(w http.ResponseWriter, r *http.Request) {
 	cfg := s.Cfg.Get()
-	// The interface does not exist while it is off, while the default password is active, or (with HTTPS on) over plain HTTP.
-	if !cfg.API.Enabled || cfg.PasswordDefault || (cfg.TLSEnabled && r.TLS == nil) {
+	// An interface does not exist while its switch is off, while the default password is active, or (with HTTPS on) over
+	// plain HTTP. REST and /metrics are switched separately.
+	on := cfg.API.Enabled
+	if strings.TrimSuffix(r.URL.Path, "/") == "/metrics" {
+		on = cfg.API.MetricsEnabled
+	}
+	if !on || cfg.PasswordDefault || (cfg.TLSEnabled && r.TLS == nil) {
 		apiError(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -393,11 +403,11 @@ func (s *Server) apiV1(w http.ResponseWriter, r *http.Request) {
 	}
 	path := strings.TrimSuffix(r.URL.Path, "/")
 	if path == "/api/v1" {
-		s.apiWrite(w, r, map[string]any{"api_version": apiVersion, "endpoints": []string{"/api/v1/status", "/api/v1/devices", "/api/v1/pools", "/api/v1/system"}}, time.Now(), ttl)
+		s.apiWrite(w, r, map[string]any{"api_version": apiVersion, "endpoints": []string{"/api/v1/status", "/api/v1/devices", "/api/v1/pools", "/api/v1/system"}, "metrics": "/metrics"}, time.Now(), ttl)
 		return
 	}
 	switch path {
-	case "/api/v1/status", "/api/v1/devices", "/api/v1/pools", "/api/v1/system":
+	case "/api/v1/status", "/api/v1/devices", "/api/v1/pools", "/api/v1/system", "/metrics":
 	default:
 		apiError(w, http.StatusNotFound, "not found")
 		return
@@ -407,9 +417,15 @@ func (s *Server) apiV1(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusServiceUnavailable, "status not available yet")
 		return
 	}
-	sys := apiSystem{TempC: st.System.TempC, Load1: st.System.Load1, Load5: st.System.Load5, Load15: st.System.Load15, UptimeSecs: st.System.UptimeSecs}
+	sys := apiSystem{TempC: st.System.TempC, Load1: st.System.Load1, Load5: st.System.Load5, Load15: st.System.Load15, UptimeSecs: st.System.UptimeSecs,
+		MemTotal: st.System.MemTotal, MemAvailable: st.System.MemAvailable}
+	if sys.MemTotal > 0 {
+		sys.MemUsedPercent = math.Round(float64(sys.MemTotal-sys.MemAvailable)/float64(sys.MemTotal)*1000) / 10
+	}
 	gen := at.UTC().Truncate(time.Second)
 	switch path {
+	case "/metrics":
+		s.apiSend(w, r, metricsText(st, at), "text/plain; version=0.0.4; charset=utf-8", at, ttl)
 	case "/api/v1/status":
 		s.apiWrite(w, r, apiStatus{
 			APIVersion: apiVersion, GeneratedAt: gen, Version: st.Version,
@@ -445,19 +461,24 @@ func etagMatches(header, tag string) bool {
 	return false
 }
 
-// apiWrite sends v as JSON with Cache-Control, Age and ETag; with a matching If-None-Match it answers 304.
+// apiWrite sends v as JSON (see apiSend).
 func (s *Server) apiWrite(w http.ResponseWriter, r *http.Request, v any, at time.Time, ttl time.Duration) {
 	body, err := json.Marshal(v)
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	s.apiSend(w, r, body, "application/json", at, ttl)
+}
+
+// apiSend sends body with Cache-Control, Age and ETag; with a matching If-None-Match it answers 304.
+func (s *Server) apiSend(w http.ResponseWriter, r *http.Request, body []byte, ctype string, at time.Time, ttl time.Duration) {
 	sum := sha256.Sum256(body)
 	tag := `"` + hex.EncodeToString(sum[:8]) + `"`
 	age := time.Since(at)
 	left := max(ttl-age, 0)
 	h := w.Header()
-	h.Set("Content-Type", "application/json")
+	h.Set("Content-Type", ctype)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("ETag", tag)
 	h.Set("Age", strconv.Itoa(int(age.Seconds())))

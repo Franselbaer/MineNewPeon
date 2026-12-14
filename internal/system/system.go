@@ -15,6 +15,9 @@ type Info struct {
 	Load5      float64 `json:"load5"`
 	Load15     float64 `json:"load15"`
 	UptimeSecs int64   `json:"uptime_secs"`
+	// MemTotal and MemAvailable are in bytes (from /proc/meminfo; 0 if unknown).
+	MemTotal     int64 `json:"mem_total_bytes"`
+	MemAvailable int64 `json:"mem_available_bytes"`
 }
 
 func Read() Info {
@@ -39,7 +42,31 @@ func Read() Info {
 			i.UptimeSecs = int64(v)
 		}
 	}
+	if b, err := os.ReadFile("/proc/meminfo"); err == nil {
+		i.MemTotal, i.MemAvailable = parseMeminfo(string(b))
+	}
 	return i
+}
+
+// parseMeminfo returns MemTotal and MemAvailable in bytes (0 for a missing line).
+func parseMeminfo(s string) (total, avail int64) {
+	for _, line := range strings.Split(s, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			continue
+		}
+		v, err := strconv.ParseInt(f[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		switch f[0] {
+		case "MemTotal:":
+			total = v * 1024
+		case "MemAvailable:":
+			avail = v * 1024
+		}
+	}
+	return total, avail
 }
 
 // Power runs "reboot" or "poweroff": through systemctl (Debian/Pi OS) or, where that does not exist

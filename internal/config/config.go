@@ -32,7 +32,11 @@ type APIToken struct {
 
 // API holds the settings of the monitoring interface (/api/v1).
 type API struct {
+	// Enabled switches the REST interface (/api/v1) on.
 	Enabled bool `json:"enabled"`
+
+	// MetricsEnabled switches /metrics (Prometheus) on, independent of the REST interface. Both use the same tokens.
+	MetricsEnabled bool `json:"metrics_enabled"`
 
 	// CacheSecs is how long a status snapshot is served from memory (one query to the miner per interval at most).
 	CacheSecs int `json:"cache_secs"`
