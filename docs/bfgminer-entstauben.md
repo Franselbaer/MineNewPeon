@@ -157,6 +157,24 @@ Consequence for the options above: with option 1 (`cgminer` as a second miner) v
 option 2 (porting the driver) it is part of the port and must not be left out, otherwise the sticks run at a fraction of their
 efficiency. Whichever way is chosen, new sticks are only supported properly once version rolling works.
 
+## Solo mining with an own node: addresses and `libblkmaker` (checked 2026-12-14)
+
+In pool mode (Stratum V1) the pool builds coinbase and Merkle tree, so changes to transaction formats or signature schemes
+do not reach the miner: BFGMiner contains no signature code (no secp256k1, no EC calls). Only **solo mining against an own
+node** (`getblocktemplate`) builds the block in the miner, through the bundled library `libblkmaker`:
+
+- The payout address becomes the output script of the coinbase through `blkmk_address_to_script` (`libblkmaker`, `base58.c`)
+  and `libbase58`. This handles **Base58 addresses only** (`1...` and `3...`, the tests use exactly those). `bech32` and
+  `bech32m` addresses (`bc1q...`, `bc1p...`, Taproot) are not handled; there is no `bech32` code in the library at all.
+- `libblkmaker` knows the `segwit` rule and computes the witness commitment, so blocks with witness data are built correctly.
+- The library is archived; the last commit is from 2018-02-19. It will not get new address or output types.
+
+What this means: a new address or output type (Bech32m already today, a post-quantum output type once there is consensus
+and an activation; at the time of writing there is none) cannot be used as a solo payout address. Pool mining is not
+affected, because there the pool parses the user name. If solo mining against an own node is to be supported properly:
+add `bech32`/`bech32m` decoding next to `blkmk_address_to_script` (small, self-contained) and take `libblkmaker` into the fork
+as a maintained copy instead of a submodule. No action before there is a use for it.
+
 ## Stale and discarded work on fast pool changes
 
 Observation (maintainer, 2026-12-12, about 8 GH/s, good experience with public-pool.io): on shared pools new work can arrive
