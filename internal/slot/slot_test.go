@@ -200,6 +200,7 @@ func fake(t *testing.T, partition, tryboot uint32, phase string) (*Slots, *strin
 	mounts := "/dev/mmcblk0p1 /media/mmcblk0p1 vfat ro 0 0\n/dev/mmcblk0p2 /media/mmcblk0p2 vfat ro 0 0\n/dev/mmcblk0p3 /var/lib/minenewpeon ext4 rw 0 0\n"
 	files := map[string]string{
 		"proc/mounts":                  mounts,
+		"dev/mmcblk0p1":                "",
 		"dev/mmcblk0p2":                "",
 		"media/mmcblk0p1/autoboot.txt": autoboot(1, 2),
 		"media/mmcblk0p2/x":            "",
