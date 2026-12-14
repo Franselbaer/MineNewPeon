@@ -1,8 +1,8 @@
 # A/B boot
 
-State: **layout in the images, switching still to be written and tested**. Since v0.1.13 the images have the A/B layout
-(slot A running, slot B reserved, `autoboot.txt` in place). The update flow that writes slot B and boots it once
-(`tryboot`) comes in a later release and needs no new image. This page records what the Raspberry Pi firmware offers, the
+State: **layout in the images (v0.1.13), slot update written in v0.1.14, slot switch not yet tested on hardware**. Since
+v0.1.13 the images have the A/B layout (slot A running, slot B reserved, `autoboot.txt` in place). The update flow that
+writes the second slot and boots it once (`tryboot`) is in v0.1.14 and needs no new image. This page records what the Raspberry Pi firmware offers, the
 layout, the planned flow and what has to be tested on hardware. The Diagnostics page reports the relevant facts of a device
 (section "A/B boot").
 
@@ -77,30 +77,53 @@ Sizes, calculated from the Alpine archives (3.24.4: about 75 MiB extracted for a
 - The image is about 645 MiB (256 + 256 + 128 + 1 + 4). A card of **4 GB** is therefore enough; 8 GB are not needed. The rest
   of the card stays unused, which also helps the wear levelling of the card.
 
-## Update flow (target)
+## Update flow (since v0.1.14)
 
-1. Download the slot package (all files of a boot partition, signed once keys exist) and check it.
-2. Mount the inactive slot read-write, write the new files, `sync`, mount read-only again.
-3. Write `autoboot.txt` with the old slot as `[all]` and the new slot as `[tryboot]`, `reboot '0 tryboot'`.
-4. After the boot the daemon checks `tryboot` and `partition`. When the system is healthy (daemon up, miner running, web
-   interface reachable), it commits by swapping the partitions in `autoboot.txt`. Otherwise it does nothing and the next
-   reboot returns to the old slot.
-5. The Settings page shows which slot is active, whether a trial is running and the result of the last switch.
+The release carries, next to the overlay, a boot set per architecture: `minenewpeon-<tag>-alpine-<arch>.slot.tar.gz`
+(all files of a boot partition without `autoboot.txt` and the base marker). It is listed in the same checksum file
+(`SHA256SUMS-alpine-<arch>`) that is signed. A device with a working A/B layout does this when you install a version:
+
+1. Read the booted partition and the trial flag from the firmware (`/proc/device-tree/chosen/bootloader`). Refuse while a
+   trial boot is running.
+2. Stream the boot set from the release into the slot that is not running. Nothing is kept in memory or on the data
+   partition. The slot is cleared first; on partition 1 `autoboot.txt` and `bootcode.bin` always stay in place. Every file is
+   written under a temporary name, synced and renamed. Only regular files below the slot directory are accepted.
+3. The overlay is stored as `minenewpeon.ovl.tar.gz` (not `*.apkovl.tar.gz`), and the slot's `cmdline.txt` gets
+   `apkovl=/dev/<disk><n>:vfat:minenewpeon.ovl.tar.gz` and `alpine_repo=/media/<disk><n>/apks`. So each slot loads its own
+   overlay and packages, and the first slot (written with the image, without these options) never finds the overlay of the
+   other one. The base marker is copied from the running slot.
+4. Check the SHA-256 of the whole stream against the signed checksum list. Only then continue; a boot set with a wrong
+   checksum never becomes bootable because `autoboot.txt` is still unchanged.
+5. Write `autoboot.txt` (slot 1) with the running slot as `[all]` and the new slot as `[tryboot]`, write the state file
+   `ab-state.json` on the data partition, `sync`, and restart with the reboot argument `0 tryboot` (the `reboot` system call
+   with `LINUX_REBOOT_CMD_RESTART2`; BusyBox `reboot` cannot pass it). The firmware clears the flag and boots the new slot once.
+6. The new system finds `tryboot` set and the state file in phase `trial`. After 60 s it checks every 10 s whether the miner
+   answers (or no pool is configured); after three good checks in a row it swaps the slots in `autoboot.txt` (commit) and
+   records `committed`.
+7. If it does not become healthy within 5 minutes, it restarts normally (the old slot). If it hangs or crashes, a power cycle
+   returns to the old slot, because the trial flag is gone. The old system then records `failed` in the state file; the
+   Settings page shows the last switch.
+
+Releases without a boot set, and devices without a working A/B layout, keep using the in-place overlay replacement. That is
+also how a device on v0.1.13 gets the first release with this flow (v0.1.13 does not know boot sets).
 
 ## Open points (to be tested on hardware)
 
-- Models Pi 1 to 3 start from `bootcode.bin` in the first partition. That is where it is now (slot A is partition 1). Whether
-  `bootcode.bin` honours `autoboot.txt` there, and whether the Pi 1 starts normally with it, shows at the first boot of
-  v0.1.13: the Diagnostics page then lists `autoboot.txt` and the partitions. On the Pi 4 and 5 the EEPROM bootloader reads
-  `autoboot.txt` itself.
-- How slot B finds its own files. Alpine 3.24's initramfs has no `alpine_dev` option (checked in the 3.24.4 `init`). It looks
-  at all block devices for an overlay (`*.apkovl.tar.gz` in the root) and takes the first one. It can be forced with the
-  kernel option `apkovl=<device>:<fstype>:<path>` in the slot's own `cmdline.txt` (a `LABEL=` device may work with
-  busybox `mount`; to be tried). The modloop (kernel modules) is chosen by the kernel version, so it needs no option.
-- The daemon assumes the boot partition at `/media/mmcblk0p1`. With slot B running, the mount point differs (the daemon
-  can tell the slot from a marker file or `/proc/cmdline`), and the inactive slot has to be mounted for writing during an
-  update.
-- The slot package is a full boot set (about 85 MB), not only the overlay.
+- Models Pi 1 to 3 start from `bootcode.bin` in the first partition. That is where it is now (slot A is partition 1). v0.1.13
+  was started on a Pi 1 (Model B Rev 1) with `autoboot.txt` and boots normally. Whether the firmware really switches
+  to partition 2 for a trial boot (`reboot '0 tryboot'` on this kernel and firmware) is the open test of the first slot
+  update. On the Pi 4 and 5 the EEPROM bootloader reads `autoboot.txt` itself.
+- Alpine 3.24's initramfs (checked in the 3.24.4 `init`): `apkovl=<device>:<fstype>:<path>` mounts the device under
+  `/media/<name>` and takes the overlay from there. The device has to be given as `/dev/<name>` (the `init` mounts it as
+  written). `alpine_repo=` replaces the search for `.boot_repository` and sets the package repository explicitly. Not tested
+  on hardware yet.
+- The slot that was written by an update boots with explicit options; the first slot (from the image) does not. If both slots
+  hold packages of different Alpine versions, the first slot may see the packages of the other one when it searches for
+  repositories. It does not matter while both run the same Alpine version; to be watched at the first base change.
+- The daemon finds the running slot from the firmware property `partition` and the mount point of that partition
+  (`/media/mmcblk0p<n>`). The slot mounted by the initramfs for the second slot is read-write; the daemon remounts it
+  read-only at start.
+- No hardware watchdog is used yet: a system that hangs without crashing needs a power cycle to return to the old slot.
 - The Pi 4 rev 1.0/1.1 EEPROM write-protection hint applies.
 
 ## What exists today

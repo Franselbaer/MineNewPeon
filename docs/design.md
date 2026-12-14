@@ -250,8 +250,12 @@ in the range of minutes are fine.
 
 ## A/B boot
 
-The image has the A/B layout since v0.1.13 (slot A running, slot B reserved, `autoboot.txt`); the update flow that uses slot B
-follows later. See [ab-boot.md](ab-boot.md). The Diagnostics page shows what a device offers.
+The image has the A/B layout since v0.1.13 (slot A running, slot B reserved, `autoboot.txt`). Since v0.1.14 an update on such
+a device writes a complete boot set (`.slot.tar.gz` of the release, covered by the signed checksum list) into the second slot,
+starts it once with `tryboot` and commits it after the health check (package `internal/slot`). The previous slot stays as the
+way back. Releases publish both assets: the overlay for devices without this flow, the boot set for A/B devices. A release can be
+marked `"image_only": true` in `release-info.json` when neither can carry its change. See [ab-boot.md](ab-boot.md). The
+Diagnostics page shows what a device offers; Settings shows the running slot and the result of the last switch.
 
 ## Image build (`image-alpine.yml`)
 

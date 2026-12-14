@@ -10,6 +10,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -18,6 +20,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Franselbaer/MineNewPeon/internal/slot"
 )
 
 func apkovl(t *testing.T, files ...string) []byte {
@@ -42,6 +46,8 @@ var goodFiles = []string{"usr/local/bin/minenewpeon", "etc/init.d/minenewpeon", 
 type fixture struct {
 	priv     ed25519.PrivateKey // key the test server signs with
 	noSig    bool               // release without a signature file
+	slot     []byte             // boot set offered by the release (nil: none)
+	slotSum  string             // reported checksum of the boot set (empty: the right one)
 	srv      *httptest.Server
 	boot     string
 	m        *Manager
@@ -66,18 +72,30 @@ func newFixture(t *testing.T, tag, current string, pkg []byte, sum string) *fixt
 	mux.HandleFunc("/repos/x/y/releases", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode([]Release{
 			{Tag: "v0.0.1", Assets: []Asset{}},
-			{Tag: tag, Body: "Notes", Assets: []Asset{
+			{Tag: tag, Body: "Notes", Assets: append([]Asset{
 				{Name: name, URL: f.srv.URL + "/pkg"},
 				{Name: "SHA256SUMS-alpine-armv6", URL: f.srv.URL + "/sum"},
 				{Name: "SHA256SUMS-alpine-armv6.sig", URL: f.srv.URL + "/sig"},
-			}[:map[bool]int{true: 2, false: 3}[f.noSig]]},
+			}[:map[bool]int{true: 2, false: 3}[f.noSig]], f.slotAssets(tag)...)},
 			{Tag: "v9.9.9", Prerelease: true, Assets: []Asset{{Name: "minenewpeon-v9.9.9-alpine-armv6.apkovl.tar.gz", URL: f.srv.URL + "/pkg"}}},
 		})
 	})
 	mux.HandleFunc("/pkg", func(w http.ResponseWriter, r *http.Request) { w.Write(pkg) })
-	sums := []byte(sum + "  " + name + "\n")
-	mux.HandleFunc("/sum", func(w http.ResponseWriter, r *http.Request) { w.Write(sums) })
-	mux.HandleFunc("/sig", func(w http.ResponseWriter, r *http.Request) { w.Write(f.sig(sums)) })
+	sums := func() []byte {
+		out := sum + "  " + name + "\n"
+		if f.slot != nil {
+			ss := f.slotSum
+			if ss == "" {
+				h := sha256.Sum256(f.slot)
+				ss = hex.EncodeToString(h[:])
+			}
+			out += ss + "  minenewpeon-" + tag + "-alpine-armv6.slot.tar.gz\n"
+		}
+		return []byte(out)
+	}
+	mux.HandleFunc("/sum", func(w http.ResponseWriter, r *http.Request) { w.Write(sums()) })
+	mux.HandleFunc("/sig", func(w http.ResponseWriter, r *http.Request) { w.Write(f.sig(sums())) })
+	mux.HandleFunc("/slot", func(w http.ResponseWriter, r *http.Request) { w.Write(f.slot) })
 	if err := os.WriteFile(filepath.Join(f.boot, apkovlName), []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -89,6 +107,13 @@ func newFixture(t *testing.T, tag, current string, pkg []byte, sum string) *fixt
 		Restart:  func() error { f.restarts++; return nil },
 	}
 	return f
+}
+
+func (f *fixture) slotAssets(tag string) []Asset {
+	if f.slot == nil {
+		return nil
+	}
+	return []Asset{{Name: "minenewpeon-" + tag + "-alpine-armv6.slot.tar.gz", URL: f.srv.URL + "/slot"}}
 }
 
 func (f *fixture) sig(b []byte) []byte { return ed25519.Sign(f.priv, b) }
@@ -518,5 +543,122 @@ func TestBreakingNeedsAck(t *testing.T) {
 	}
 	if err := f.m.Install(context.Background(), "", true); err != nil || f.restarts != 1 {
 		t.Fatalf("with acknowledgement: %v", err)
+	}
+}
+
+type fakeSlots struct {
+	notReady bool
+	inTrial  bool // a trial boot is running
+	writeErr error
+	got      []byte
+	base     int
+	trial    string
+	cleared  bool
+}
+
+func (s *fakeSlots) Ready() (slot.Layout, error) {
+	if s.notReady {
+		return slot.Layout{}, errors.New("no A/B boot")
+	}
+	return slot.Layout{Active: 1, Other: 2, Trial: s.inTrial}, nil
+}
+
+func (s *fakeSlots) WriteSet(r io.Reader, base int) error {
+	b, err := io.ReadAll(r)
+	s.got, s.base = b, base
+	if err != nil {
+		return err
+	}
+	return s.writeErr
+}
+
+func (s *fakeSlots) Invalidate() error { s.cleared = true; return nil }
+
+func (s *fakeSlots) Trial(tag string) error { s.trial = tag; return nil }
+
+func (s *fakeSlots) Status() slot.Status { return slot.Status{Enabled: !s.notReady, Active: 1} }
+
+func TestInstallIntoSlot(t *testing.T) {
+	f := newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, goodFiles...), "")
+	f.slot = []byte("pretend boot set")
+	fs := &fakeSlots{}
+	f.m.Slots = fs
+	if err := f.m.Install(context.Background(), "", false); err != nil {
+		t.Fatal(err)
+	}
+	if string(fs.got) != "pretend boot set" || fs.trial != "v0.2.0" {
+		t.Fatalf("slot write %q, trial %q", fs.got, fs.trial)
+	}
+	if read(t, filepath.Join(f.boot, apkovlName)) != "old" || f.restarts != 0 || len(f.remounts) != 0 {
+		t.Fatal("the running slot was touched or the plain restart was used")
+	}
+}
+
+func TestSlotChecksumMismatchNoTrial(t *testing.T) {
+	f := newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, goodFiles...), "")
+	f.slot = []byte("pretend boot set")
+	f.slotSum = strings.Repeat("0", 64)
+	fs := &fakeSlots{}
+	f.m.Slots = fs
+	if err := f.m.Install(context.Background(), "", false); err == nil {
+		t.Fatal("wrong checksum accepted")
+	}
+	if fs.trial != "" || !fs.cleared {
+		t.Fatalf("wrong checksum: trial %q, slot cleared %v", fs.trial, fs.cleared)
+	}
+}
+
+func TestSlotWriteErrorNoTrial(t *testing.T) {
+	f := newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, goodFiles...), "")
+	f.slot = []byte("pretend boot set")
+	fs := &fakeSlots{writeErr: errors.New("disk full")}
+	f.m.Slots = fs
+	if err := f.m.Install(context.Background(), "", false); err == nil || fs.trial != "" || !fs.cleared {
+		t.Fatalf("err %v, trial %q, cleared %v", err, fs.trial, fs.cleared)
+	}
+}
+
+func TestNoSlotFallsBackToOverlay(t *testing.T) {
+	for name, fs := range map[string]*fakeSlots{"not ready": {notReady: true}, "no boot set in the release": {}} {
+		f := newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, goodFiles...), "")
+		if name == "not ready" {
+			f.slot = []byte("pretend boot set")
+		}
+		f.m.Slots = fs
+		if err := f.m.Install(context.Background(), "", false); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if fs.trial != "" || f.restarts != 1 || read(t, filepath.Join(f.boot, apkovlName)) == "old" {
+			t.Fatalf("%s: overlay not replaced in place (trial %q, restarts %d)", name, fs.trial, f.restarts)
+		}
+	}
+}
+
+func TestInPlaceUpdateOfSlotOverlay(t *testing.T) {
+	f := newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, goodFiles...), "")
+	if err := os.Rename(filepath.Join(f.boot, apkovlName), filepath.Join(f.boot, slot.OvlName)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.m.Install(context.Background(), "", false); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, filepath.Join(f.boot, slot.OvlName)) == "old" {
+		t.Fatal("overlay of the slot not replaced")
+	}
+	if fileExists(filepath.Join(f.boot, apkovlName)) {
+		t.Fatal("a second overlay appeared under the scanned name")
+	}
+}
+
+func TestNoSlotUpdateDuringTrial(t *testing.T) {
+	f := newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, goodFiles...), "")
+	f.slot = []byte("pretend boot set")
+	fs := &fakeSlots{inTrial: true}
+	f.m.Slots = fs
+	if err := f.m.Install(context.Background(), "", false); err == nil {
+		t.Fatal("update accepted during a trial boot")
+	}
+	if fs.cleared || fs.got != nil || fs.trial != "" {
+		t.Fatalf("the way back was touched: cleared %v, written %v, trial %q", fs.cleared, fs.got != nil, fs.trial)
 	}
 }
