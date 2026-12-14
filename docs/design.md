@@ -260,4 +260,5 @@ attaches image, checksum, update package and checksum list to the release, per a
 `...apkovl.tar.gz`, `SHA256SUMS-alpine-<arch>`). The checksums of the three Alpine archives are pinned in `image/alpine/versions.env`.
 The runtime libraries come from the multi-arch Alpine container (pinned by digest), fetched for the target platform. The boot test
 uses the ARMv7 netboot kernel for armv6 and armv7 (QEMU has no usable ARMv6 machine) and the AArch64 netboot kernel for aarch64.
-Alpine is pinned to 3.20.3; moving to the latest 3.20.x is postponed.
+Alpine is pinned to 3.24.4 (since v0.1.13; 3.20 is end of life, 3.25.0 was too fresh). The move changed the base system, so v0.1.13 has base
+generation 2 and is published as image only (see "Base generation and release info file").

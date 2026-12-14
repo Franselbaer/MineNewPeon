@@ -119,7 +119,7 @@ It is better to use the password file, then the default password never applies.
    small miners are marked *solo* (one block wins everything, rare, but all of it) or *shared* (many small shares, regular).
    The explanations are in the tooltips of the (i) symbols. The user name is usually your own Bitcoin address, often with a
    suffix `.name` for the miner; the password is usually `x`.
-2. **Miner:** page "Miner". The image ships BFGMiner 5.5.4. Newer versions can be installed and switched there; if the start
+2. **Miner:** page "Miner". The image ships BFGMiner 5.5.5. Newer versions can be installed and switched there; if the start
    fails, the daemon switches back to the previous version after 60 seconds.
 3. **Settings:** time zone, expected devices and hashrate for warnings, **change password**, and **Software update** (see below).
 4. **Diagnostics:** kernel messages, detected USB devices and serial ports, drivers, udev, uptime, load and CPU temperature,
