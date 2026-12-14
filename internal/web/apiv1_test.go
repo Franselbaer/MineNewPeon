@@ -1,0 +1,336 @@
+package web
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/Franselbaer/MineNewPeon/internal/config"
+	"github.com/Franselbaer/MineNewPeon/internal/miner"
+	"github.com/Franselbaer/MineNewPeon/internal/stats"
+)
+
+type countBackend struct {
+	fakeBackend
+	calls *atomic.Int32
+}
+
+func (b countBackend) Version(ctx context.Context) (string, error) {
+	b.calls.Add(1)
+	return b.fakeBackend.Version(ctx)
+}
+
+type countRT struct {
+	fakeRT
+	calls atomic.Int32
+}
+
+func (r *countRT) Backend() miner.Backend { return countBackend{calls: &r.calls} }
+
+// apiSetup returns a server with the interface switched on and one token.
+func apiSetup(t *testing.T) (*Server, *countRT, http.Handler, string) {
+	t.Helper()
+	st, err := config.Load(filepath.Join(t.TempDir(), "c.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, _ := HashPassword("geheimgeheim")
+	token := "mnp_testtoken1234567890"
+	_ = st.Update(func(c *config.Config) {
+		c.PasswordHash = h
+		c.API.Enabled = true
+		c.API.Tokens = []config.APIToken{{ID: "t1", Name: "test", Scope: "read", Hash: hashToken(token), Hint: "7890"}}
+	})
+	rt := &countRT{}
+	s := &Server{Cfg: st, RT: rt, Stats: stats.New(), Version: "test"}
+	return s, rt, s.Handler(), token
+}
+
+func apiGet(h http.Handler, path, token string, hdr map[string]string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("GET", path, nil)
+	r.TLS = &tls.ConnectionState{}
+	r.RemoteAddr = "192.0.2.7:5555"
+	if token != "" {
+		r.Header.Set("Authorization", "Bearer "+token)
+	}
+	for k, v := range hdr {
+		r.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func TestAPIRequiresToken(t *testing.T) {
+	_, _, h, token := apiSetup(t)
+	for _, tc := range []struct {
+		tok  string
+		want int
+	}{{"", 401}, {"wrong", 401}, {token + "x", 401}, {token, 200}} {
+		w := apiGet(h, "/api/v1/status", tc.tok, nil)
+		if w.Code != tc.want {
+			t.Fatalf("token %q: %d, want %d", tc.tok, w.Code, tc.want)
+		}
+		if tc.want == 401 && strings.Contains(w.Body.String(), "test") {
+			t.Fatalf("a refused request leaks information: %s", w.Body)
+		}
+	}
+	// The browser password is no token.
+	r := httptest.NewRequest("GET", "/api/v1/status", nil)
+	r.TLS = &tls.ConnectionState{}
+	r.SetBasicAuth("admin", "geheimgeheim")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 401 {
+		t.Fatalf("password instead of token: %d", w.Code)
+	}
+}
+
+func TestAPIOffOverHTTPAndDefaultPassword(t *testing.T) {
+	s, _, h, token := apiSetup(t)
+	// Plain HTTP while HTTPS is on: not found, even with a valid token.
+	r := httptest.NewRequest("GET", "/api/v1/status", nil)
+	r.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 404 {
+		t.Fatalf("plain HTTP: %d", w.Code)
+	}
+	_ = s.Cfg.Update(func(c *config.Config) { c.API.Enabled = false })
+	if c := apiGet(h, "/api/v1/status", token, nil).Code; c != 404 {
+		t.Fatalf("interface off: %d", c)
+	}
+	_ = s.Cfg.Update(func(c *config.Config) { c.API.Enabled = true; c.PasswordDefault = true })
+	if c := apiGet(h, "/api/v1/status", token, nil).Code; c != 404 {
+		t.Fatalf("default password: %d", c)
+	}
+}
+
+func TestAPIEndpointsAndCache(t *testing.T) {
+	_, rt, h, token := apiSetup(t)
+	w := apiGet(h, "/api/v1/status", token, nil)
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	var st apiStatus
+	if err := json.Unmarshal(w.Body.Bytes(), &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.APIVersion != 1 || st.HashrateMHs != 5 || st.Miner.State != "no_pool" || st.Miner.Version != "fake 1.0" {
+		t.Fatalf("status: %+v", st)
+	}
+	for _, p := range []string{"/api/v1/devices", "/api/v1/pools", "/api/v1/system", "/api/v1"} {
+		if c := apiGet(h, p, token, nil).Code; c != 200 {
+			t.Fatalf("%s: %d", p, c)
+		}
+	}
+	if c := apiGet(h, "/api/v1/nothing", token, nil).Code; c != 404 {
+		t.Fatalf("unknown path: %d", c)
+	}
+	if n := rt.calls.Load(); n != 1 {
+		t.Fatalf("the miner was asked %d times for five answers, want 1", n)
+	}
+	var pools apiPools
+	_ = json.Unmarshal(apiGet(h, "/api/v1/pools", token, nil).Body.Bytes(), &pools)
+	if len(pools.Pools) != 1 || pools.Pools[0].URL != "x" {
+		t.Fatalf("pools: %+v", pools)
+	}
+}
+
+func TestAPIETagAndHeaders(t *testing.T) {
+	_, _, h, token := apiSetup(t)
+	w := apiGet(h, "/api/v1/system", token, nil)
+	tag := w.Header().Get("ETag")
+	if tag == "" || !strings.HasPrefix(w.Header().Get("Cache-Control"), "private, max-age=") || w.Header().Get("Age") == "" {
+		t.Fatalf("headers: %v", w.Header())
+	}
+	if w.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("nosniff missing")
+	}
+	w2 := apiGet(h, "/api/v1/system", token, map[string]string{"If-None-Match": tag})
+	if w2.Code != 304 || w2.Body.Len() != 0 {
+		t.Fatalf("If-None-Match: %d, body %q", w2.Code, w2.Body)
+	}
+	if c := apiGet(h, "/api/v1/system", token, map[string]string{"If-None-Match": `"other"`}).Code; c != 200 {
+		t.Fatalf("other tag: %d", c)
+	}
+	// Only GET and HEAD.
+	r := httptest.NewRequest("POST", "/api/v1/status", nil)
+	r.TLS = &tls.ConnectionState{}
+	r.Header.Set("Authorization", "Bearer "+token)
+	pw := httptest.NewRecorder()
+	h.ServeHTTP(pw, r)
+	if pw.Code != 405 {
+		t.Fatalf("POST: %d", pw.Code)
+	}
+}
+
+func TestAPIRateLimit(t *testing.T) {
+	s, _, h, token := apiSetup(t)
+	_ = s.Cfg.Update(func(c *config.Config) { c.API.RateLimit = 3; c.API.RateLimitAnon = 2 })
+	for i := 0; i < 3; i++ {
+		if c := apiGet(h, "/api/v1/status", token, nil).Code; c != 200 {
+			t.Fatalf("request %d: %d", i, c)
+		}
+	}
+	w := apiGet(h, "/api/v1/status", token, nil)
+	if w.Code != 429 {
+		t.Fatalf("over the limit: %d", w.Code)
+	}
+	ra, err := strconv.Atoi(w.Header().Get("Retry-After"))
+	if err != nil || ra < 1 || ra > 60 {
+		t.Fatalf("Retry-After %q", w.Header().Get("Retry-After"))
+	}
+	// Without a valid token the stricter limit per address applies; the token's budget is separate.
+	for i := 0; i < 2; i++ {
+		if c := apiGet(h, "/api/v1/status", "bad", nil).Code; c != 401 {
+			t.Fatalf("anon %d: %d", i, c)
+		}
+	}
+	if c := apiGet(h, "/api/v1/status", "bad", nil).Code; c != 429 {
+		t.Fatalf("anon over the limit: %d", c)
+	}
+}
+
+func TestLimiterWindowAndKeys(t *testing.T) {
+	var l limiter
+	t0 := time.Now()
+	for i := 0; i < 2; i++ {
+		if ok, _, _ := l.allow("a", 2, t0); !ok {
+			t.Fatal("within the limit")
+		}
+	}
+	if ok, rem, reset := l.allow("a", 2, t0.Add(10*time.Second)); ok || rem != 0 || reset != 50*time.Second {
+		t.Fatalf("over: %v %d %v", ok, rem, reset)
+	}
+	if ok, _, _ := l.allow("a", 2, t0.Add(61*time.Second)); !ok {
+		t.Fatal("new window")
+	}
+	if ok, _, _ := l.allow("b", 0, t0); !ok {
+		t.Fatal("0 does not limit")
+	}
+	// A flood of different keys does not grow the table without bound.
+	var l2 limiter
+	for i := 0; i < maxLimiterKeys+10; i++ {
+		l2.allow("k"+strconv.Itoa(i), 5, t0)
+	}
+	if len(l2.win) > maxLimiterKeys {
+		t.Fatalf("%d entries", len(l2.win))
+	}
+	// A new key is not refused when the table is full.
+	if ok, _, _ := l2.allow("new", 5, t0); !ok {
+		t.Fatal("new key refused with a full table")
+	}
+	if len(l2.win) > maxLimiterKeys {
+		t.Fatalf("%d entries after eviction", len(l2.win))
+	}
+}
+
+func TestClientIP(t *testing.T) {
+	for in, want := range map[string]string{
+		"192.0.2.7:5555":                     "192.0.2.7",
+		"[2001:db8:1:2:aaaa:bbbb:cccc:1]:80": "2001:db8:1:2::/64",
+		"[2001:db8:1:2:1::9]:80":             "2001:db8:1:2::/64",
+		"[::ffff:192.0.2.7]:80":              "192.0.2.7",
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = in
+		if got := clientIP(r); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+}
+
+func TestAddressFloodDoesNotLockOutToken(t *testing.T) {
+	s, _, h, token := apiSetup(t)
+	_ = s.Cfg.Update(func(c *config.Config) { c.API.RateLimitAnon = 1 })
+	for i := 0; i < maxLimiterKeys+50; i++ {
+		r := httptest.NewRequest("GET", "/api/v1/status", nil)
+		r.TLS = &tls.ConnectionState{}
+		r.RemoteAddr = "10." + strconv.Itoa(i/65536) + "." + strconv.Itoa(i/256%256) + "." + strconv.Itoa(i%256) + ":1"
+		h.ServeHTTP(httptest.NewRecorder(), r)
+	}
+	if c := apiGet(h, "/api/v1/status", token, nil).Code; c != 200 {
+		t.Fatalf("token after an address flood: %d", c)
+	}
+}
+
+func TestAPITokenLifecycle(t *testing.T) {
+	s, _, h, _ := apiSetup(t)
+	w := do(h, "POST", "/api/apitoken", `{"name":"grafana"}`, "geheimgeheim", nil)
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	var out struct{ ID, Token string }
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	if !strings.HasPrefix(out.Token, "mnp_") || len(out.Token) < 40 {
+		t.Fatalf("token %q", out.Token)
+	}
+	// Only the hash is stored, and the list does not show the token again.
+	for _, tk := range s.Cfg.Get().API.Tokens {
+		if tk.Hash == out.Token || strings.Contains(tk.Hint, "mnp_") {
+			t.Fatal("token stored in plain text")
+		}
+	}
+	list := do(h, "GET", "/api/apiconf", "", "geheimgeheim", nil).Body.String()
+	if strings.Contains(list, out.Token) || strings.Contains(list, "hash") {
+		t.Fatalf("list leaks: %s", list)
+	}
+	if c := apiGet(h, "/api/v1/status", out.Token, nil).Code; c != 200 {
+		t.Fatalf("new token: %d", c)
+	}
+	if c := do(h, "POST", "/api/apitoken/"+out.ID+"/revoke", "", "geheimgeheim", nil).Code; c != 200 {
+		t.Fatalf("revoke: %d", c)
+	}
+	if c := apiGet(h, "/api/v1/status", out.Token, nil).Code; c != 401 {
+		t.Fatalf("revoked token: %d", c)
+	}
+	if c := do(h, "POST", "/api/apitoken/nope/revoke", "", "geheimgeheim", nil).Code; c != 404 {
+		t.Fatalf("unknown id: %d", c)
+	}
+	// Management needs the browser sign-in, a token is not enough.
+	if c := do(h, "POST", "/api/apitoken", `{"name":"x"}`, "", map[string]string{"Authorization": "Bearer mnp_testtoken1234567890"}).Code; c != 401 {
+		t.Fatalf("token creation with a token: %d", c)
+	}
+	// Validation: write is not available yet, names, count.
+	if c := do(h, "POST", "/api/apitoken", `{"name":"w","scope":"write"}`, "geheimgeheim", nil).Code; c != 400 {
+		t.Fatalf("write scope: %d", c)
+	}
+	if c := do(h, "POST", "/api/apitoken", `{"name":"  "}`, "geheimgeheim", nil).Code; c != 400 {
+		t.Fatalf("empty name: %d", c)
+	}
+	for i := 0; i < maxAPITokens; i++ {
+		do(h, "POST", "/api/apitoken", `{"name":"n"}`, "geheimgeheim", nil)
+	}
+	if n := len(s.Cfg.Get().API.Tokens); n != maxAPITokens {
+		t.Fatalf("%d tokens", n)
+	}
+}
+
+func TestAPISettingsValidation(t *testing.T) {
+	s, _, h, _ := apiSetup(t)
+	ok := `{"enabled":true,"cache_secs":120,"rate_limit":30,"rate_limit_anon":5}`
+	if c := do(h, "POST", "/api/apiconf", ok, "geheimgeheim", nil).Code; c != 200 {
+		t.Fatalf("valid: %d", c)
+	}
+	if got := s.Cfg.Get().API; got.CacheSecs != 120 || got.RateLimit != 30 || got.RateLimitAnon != 5 {
+		t.Fatalf("saved: %+v", got)
+	}
+	for _, bad := range []string{
+		`{"enabled":true,"cache_secs":1,"rate_limit":30,"rate_limit_anon":5}`,
+		`{"enabled":true,"cache_secs":120,"rate_limit":-1,"rate_limit_anon":5}`,
+		`{"enabled":true,"cache_secs":120,"rate_limit":30,"rate_limit_anon":0}`,
+	} {
+		if c := do(h, "POST", "/api/apiconf", bad, "geheimgeheim", nil).Code; c != 400 {
+			t.Fatalf("%s: %d", bad, c)
+		}
+	}
+}
