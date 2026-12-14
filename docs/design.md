@@ -219,6 +219,10 @@ in the range of minutes are fine.
 - The older Debian-based images (Raspberry Pi OS Lite with pi-gen) are gone: workflow `image.yml` and `image/stage-mnp` were
   removed when the Alpine images for all models were added.
 
+## A/B boot
+
+Prepared, not released: see [ab-boot.md](ab-boot.md). The Diagnostics page already shows what a device offers.
+
 ## Image build (`image-alpine.yml`)
 
 One matrix job per architecture (armv6, armv7, aarch64) on an ARM runner. `image/alpine/build.sh <arch> ...` assembles the Alpine root from pinned packages (versions fixed, base images pinned by digest), the daemon
