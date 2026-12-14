@@ -1,7 +1,9 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tiers = ['hour', 'day', 'week', 'month', 'year'];
-$('#graphs').innerHTML = tiers.map(t => `<img id="g-${t}" src="/graph/${t}.svg" alt="${t}" width="460">`).join('');
+$('#graphs').innerHTML = tiers.map(t => `<img id="g-${t}" src="/graph/${t}.svg" alt="${t}">`).join('');
+// Hashrate with a fitting unit (the miner reports MH/s).
+const hr = m => m >= 1e6 ? (m / 1e6).toFixed(2) + ' TH/s' : m >= 1e3 ? (m / 1e3).toFixed(2) + ' GH/s' : m.toFixed(2) + ' MH/s';
 const dur = s => { s = Math.floor(s); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + 'd ' : '') + (h ? h + 'h ' : '') + m + 'm ' + (s % 60) + 's'; };
 // Friendly notes instead of raw connection errors.
 function minerNote(s) {
@@ -14,10 +16,15 @@ async function refresh() {
   try {
     const r = await fetch('/api/status'); const s = await r.json();
     $('#alerts').innerHTML = (s.alerts || []).map(a => `<div class="alert">${esc(a)}</div>`).join('') + minerNote(s);
-    $('#info').innerHTML = `<tr><td>Temp</td><td id="temp">${s.system.temp_c.toFixed(1)} °C</td><td>Miner version</td><td id="minerver">${esc(s.miner_version)}</td></tr>
-      <tr><td>CPU load</td><td>${s.system.load1} / ${s.system.load5} / ${s.system.load15}</td><td>Version</td><td>${esc(s.version)}</td></tr>
-      <tr><td>Uptime</td><td>${dur(s.system.uptime_secs)}</td><td>Miner uptime</td><td>${dur(s.miner_uptime_secs)}</td></tr>
-      <tr><td>Best share</td><td>${s.summary.BestShare}</td><td>Hashrate</td><td id="mhs">${s.summary.MHS.toFixed(2)} MH/s</td></tr>`;
+    const hot = s.system.temp_c >= 75;
+    $('#tiles').innerHTML = `<div class="tile main"><small>Hashrate</small><strong id="mhs">${hr(s.summary.MHS)}</strong><span>${(s.devices || []).length} devices</span></div>
+      <div class="tile"><small>Temperature</small><strong id="temp" class="${hot ? 'bad' : ''}">${s.system.temp_c.toFixed(1)} °C</strong><span>CPU load ${s.system.load1}</span></div>
+      <div class="tile"><small>Best share</small><strong>${esc(s.summary.BestShare)}</strong><span>since the miner started</span></div>
+      <div class="tile"><small>Uptime</small><strong>${dur(s.system.uptime_secs)}</strong><span>miner ${dur(s.miner_uptime_secs)}</span></div>`;
+    $('#info').innerHTML = `<div><span>Version</span><span>${esc(s.version)}</span></div>
+      <div><span>Miner version</span><span id="minerver">${esc(s.miner_version)}</span></div>
+      <div><span>CPU load (1 / 5 / 15 min)</span><span>${s.system.load1} / ${s.system.load5} / ${s.system.load15}</span></div>
+      <div><span>Miner uptime</span><span>${dur(s.miner_uptime_secs)}</span></div>`;
     $('#pools').innerHTML = '<tr><th>URL</th><th>User</th><th>Status</th><th>Pr</th><th>GW</th><th>Acc</th><th>Rej</th><th>Disc</th><th>Best</th></tr>' +
       (s.pools || []).map(p => `<tr><td>${esc(p.URL)}</td><td>${esc((p.User||'').slice(0, 14))}</td><td class="pstatus">${esc(p.Status)}</td><td>${p.Priority}</td><td>${p.GetWorks}</td><td>${p.Accepted}</td><td>${p.Rejected}</td><td>${p.Discarded}</td><td>${p.BestShare}</td></tr>`).join('');
     $('#devices').innerHTML = '<tr><th>Name</th><th>ID</th><th>Temp</th><th>Hash rate</th><th>Accept</th><th>Reject</th><th>Error</th><th>Utility</th></tr>' +
