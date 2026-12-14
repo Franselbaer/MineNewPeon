@@ -1,6 +1,6 @@
 # A/B boot
 
-State: **layout in the images (v0.1.13), slot update written in v0.1.14, slot switch not yet tested on hardware**. Since
+State: **layout in the images (v0.1.13), slot update written in v0.1.14, first slot switch tried with v0.1.15 (v0.1.14 to v0.1.15)**. Since
 v0.1.13 the images have the A/B layout (slot A running, slot B reserved, `autoboot.txt` in place). The update flow that
 writes the second slot and boots it once (`tryboot`) is in v0.1.14 and needs no new image. This page records what the Raspberry Pi firmware offers, the
 layout, the planned flow and what has to be tested on hardware. The Diagnostics page reports the relevant facts of a device
