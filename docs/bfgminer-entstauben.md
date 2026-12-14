@@ -134,6 +134,29 @@ APIs, next to its own USB devices; that belongs to the monitoring round.
 
 Open: which of these devices are in use. Only the USB miners of the testing rig (AMU, BES) are known to work today.
 
+### Version rolling (AsicBoost, BIP 310) belongs to the new sticks
+
+The newer chips (BM1387, BM1397 and later) reach their rated efficiency only with **version rolling**: the pool allows the
+miner to change bits of the block version, and the chip uses several midstates per job. It is a Stratum V1 extension
+(`mining.configure`, BIP 310), not Stratum V2. BFGMiner does not send `mining.configure` (checked in the fork) and has no
+handling for the version bits, so even a ported driver for these chips would run without it.
+
+How it works in the `cgminer` of Kano (`util.c`, `cgminer.c`, `driver-gekko.c`), as a reference:
+
+1. After the connection the miner sends `mining.configure` with `version-rolling` and the mask `ffffffff`.
+2. The pool answers with `version-rolling: true` and the mask it allows (`version-rolling.mask`). The miner stores it per pool.
+3. A driver that supports it asks for the mask. The work gets the rolled version bits per midstate (`vmask`).
+4. When a nonce is found, the share is submitted with the version bits as the additional last parameter of `mining.submit`.
+5. `--gekko-noboost` switches it off for the Gekko sticks; without a mask from the pool the device mines with one midstate.
+
+For BFGMiner this is a closed piece of work that has to come together with the driver of such a chip:
+`mining.configure` and the mask per pool in the Stratum code, the version bits in the work structure and in the share
+submission, and multi-midstate jobs in the driver. Devices of the Icarus family (AMU, BES) gain nothing from it.
+
+Consequence for the options above: with option 1 (`cgminer` as a second miner) version rolling comes along for free; with
+option 2 (porting the driver) it is part of the port and must not be left out, otherwise the sticks run at a fraction of their
+efficiency. Whichever way is chosen, new sticks are only supported properly once version rolling works.
+
 ## Stale and discarded work on fast pool changes
 
 Observation (maintainer, 2026-12-12, about 8 GH/s, good experience with public-pool.io): on shared pools new work can arrive
