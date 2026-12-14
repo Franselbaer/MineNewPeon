@@ -31,6 +31,7 @@ func Diagnostics(logPath string) []Section {
 		{"Memory", memInfo()},
 		{"Largest processes (resident memory)", topProcesses(6)},
 		{"Storage (usage per file system)", storage()},
+		{"A/B boot (tryboot, partition layout)", abBoot()},
 		{"Mounts", mounts()},
 		{"minenewpeon log (last 60 lines)", redact(tail(readFile(logPath), 60))},
 	}

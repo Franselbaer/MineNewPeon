@@ -1,7 +1,9 @@
 package system
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -59,5 +61,39 @@ func TestStorageReport(t *testing.T) {
 	}
 	if strings.Contains(got, "/proc") || strings.Contains(got, "modloop") {
 		t.Errorf("virtual file systems must not be listed:\n%s", got)
+	}
+}
+
+func TestABReport(t *testing.T) {
+	root := t.TempDir()
+	w := func(rel, content string) {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w("proc/device-tree/model", "Raspberry Pi 4 Model B Rev 1.4\x00")
+	w("proc/device-tree/chosen/bootloader/partition", "\x00\x00\x00\x03")
+	w("proc/device-tree/chosen/bootloader/tryboot", "\x00\x00\x00\x01")
+	for i, sec := range []string{"16384", "524288", "524288", "3145728"} {
+		w(fmt.Sprintf("sys/block/mmcblk0/mmcblk0p%d/size", i+1), sec+"\n")
+	}
+	w("media/mmcblk0p1/autoboot.txt", "[all]\ntryboot_a_b=1\nboot_partition=2\n[tryboot]\nboot_partition=3\n")
+	mounts := "/dev/mmcblk0p1 /media/mmcblk0p1 vfat ro 0 0\n/dev/mmcblk0p2 /media/mmcblk0p2 vfat ro 0 0\n/dev/mmcblk0p3 /media/mmcblk0p3 vfat ro 0 0\n/dev/mmcblk0p4 /var/lib/minenewpeon ext4 rw 0 0\n"
+	got := abReport(root, mounts)
+	for _, want := range []string{"Raspberry Pi 4 Model B", "Booted from partition: 3", "tryboot flag: set", "mmcblk0p2  256.0 MiB  vfat", "mmcblk0p4  1.5 GiB  ext4", "tryboot_a_b=1", "A/B boot is configured"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("report lacks %q:\n%s", want, got)
+		}
+	}
+	// A device without bootloader properties and with one boot partition (Raspberry Pi 1 image today)
+	empty := abReport(t.TempDir(), "")
+	for _, want := range []string{"Model: unknown", "not available", "no A/B boot"} {
+		if !strings.Contains(empty, want) {
+			t.Errorf("report of an empty system lacks %q:\n%s", want, empty)
+		}
 	}
 }

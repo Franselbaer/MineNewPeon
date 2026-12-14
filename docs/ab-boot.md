@@ -1,0 +1,77 @@
+# A/B boot (preparation)
+
+State: **research and preparation**. The released images have a single boot partition. This page records what the Raspberry
+Pi firmware offers, how an A/B layout for the Alpine images could look, and what has to be tested on hardware before it
+becomes the default. The Diagnostics page already reports the relevant facts of a device (section "A/B boot").
+
+## Why
+
+The software update replaces only the overlay (`minenewpeon.apkovl.tar.gz`) on the boot partition. Everything below it
+(kernel, firmware, Alpine base, `musl`) changes only with a new image, which today means writing the SD card again and
+starting from scratch. A/B boot makes a full system update possible on the device: the new system is written into the
+inactive slot and tried once. If it does not come up, the next power cycle returns to the old slot, as with `pfSense`.
+
+## What the firmware offers
+
+From the Raspberry Pi documentation (`autoboot.txt`, EEPROM boot flow):
+
+- `autoboot.txt` lives in the first boot partition and selects the boot partition:
+
+  ```
+  [all]
+  tryboot_a_b=1
+  boot_partition=2
+  [tryboot]
+  boot_partition=3
+  ```
+
+- `reboot '0 tryboot'` sets a one-shot flag. The bootloader clears it before starting the firmware and boots the partition of
+  the `[tryboot]` section. If that system crashes or is reset, the next boot uses `boot_partition` of `[all]` again.
+- To commit an update after a successful trial boot, the system rewrites `autoboot.txt` and swaps the two partition numbers.
+- The running system reads `/proc/device-tree/chosen/bootloader/tryboot` and `.../partition` (32-bit big-endian integers) to
+  see whether this is a trial boot and which partition it came from.
+- The documentation states that all Raspberry Pi models support `tryboot`. On a Pi 4 model B revision 1.0 and 1.1 the EEPROM
+  must not be write-protected.
+- A bootable partition is a FAT partition with `start.elf` (on the Pi 5 `config.txt`). The kernel command line comes from
+  each slot's own `cmdline.txt`.
+
+## Proposed layout for the Alpine images
+
+MBR with four primary partitions (the diskless system needs no root partition, so this is enough):
+
+| Partition | Content | Size (planned) |
+|---|---|---|
+| 1 | FAT, `autoboot.txt` (and the first-stage boot files if the model needs them, see below) | 16 MiB |
+| 2 | FAT, slot A: Alpine boot files, `minenewpeon.apkovl.tar.gz`, `cmdline.txt` | 256 MiB |
+| 3 | FAT, slot B: same, empty or the previous system | 256 MiB |
+| 4 | ext4 `MNPDATA` (configuration, history, certificates, miner versions) | rest of the card |
+
+This needs a card of at least 4 GB (8 GB if 4 GB turns out too small). The data partition is shared by both slots, so
+settings survive a slot switch.
+
+## Update flow (target)
+
+1. Download the slot package (all files of a boot partition, signed once keys exist) and check it.
+2. Mount the inactive slot read-write, write the new files, `sync`, mount read-only again.
+3. Write `autoboot.txt` with the old slot as `[all]` and the new slot as `[tryboot]`, `reboot '0 tryboot'`.
+4. After the boot the daemon checks `tryboot` and `partition`. When the system is healthy (daemon up, miner running, web
+   interface reachable), it commits by swapping the partitions in `autoboot.txt`. Otherwise it does nothing and the next
+   reboot returns to the old slot.
+5. The Settings page shows which slot is active, whether a trial is running and the result of the last switch.
+
+## Open points (to be tested on hardware)
+
+- Models Pi 1 to 3 start from `bootcode.bin` in the first partition. Whether partition 1 needs `bootcode.bin` next to
+  `autoboot.txt` there has to be tried. On the Pi 4 and 5 the EEPROM bootloader reads `autoboot.txt` itself.
+- Alpine's initramfs has to find the boot medium of the active slot. Both slots carry the Alpine marker file, so each
+  slot's `cmdline.txt` probably needs `alpine_dev=mmcblk0pN`. To be tried.
+- The daemon assumes the boot partition at `/media/mmcblk0p1`. With slots the mount point of the active slot differs, and
+  the inactive slot has to be mounted for writing during an update.
+- The slot package is a full boot set (about 85 MB), not only the overlay.
+- The Pi 4 rev 1.0/1.1 EEPROM write-protection hint applies.
+
+## What exists today
+
+- Diagnostics, section "A/B boot (tryboot, partition layout)": model, the bootloader properties `partition` and `tryboot`,
+  the partitions of the boot medium with size and file system, the content of `autoboot.txt` and a verdict. On a current
+  single-partition image the verdict says that there is no A/B boot.
