@@ -143,6 +143,29 @@ func TestWriteSetFatCaseTricks(t *testing.T) {
 	}
 }
 
+func TestWriteSetRejectsTrailingDots(t *testing.T) {
+	for _, n := range []string{"./autoboot.txt.", "./autoboot.txt ", "./boot./x"} {
+		files := map[string]string{n: "evil"}
+		if err := writeSet(t.TempDir(), 1, "/dev/mmcblk0p1", "/media/mmcblk0p1", bytes.NewReader(mkSet(t, files, []string{n})), 2); err == nil {
+			t.Errorf("%q accepted", n)
+		}
+	}
+}
+
+func TestInvalidateRefusedDuringTrial(t *testing.T) {
+	s, _ := fake(t, 2, 1, "")
+	keep := filepath.Join(s.Root, "media/mmcblk0p1/keep.txt")
+	if err := os.WriteFile(keep, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Invalidate(); err == nil {
+		t.Fatal("slot cleared during a trial boot")
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatal("the way back was touched")
+	}
+}
+
 func TestInvalidateKeepsFirmwareFilesOfSlot1(t *testing.T) {
 	s, _ := fake(t, 2, 0, "")
 	dir := filepath.Join(s.Root, "media/mmcblk0p1")

@@ -548,6 +548,7 @@ func TestBreakingNeedsAck(t *testing.T) {
 
 type fakeSlots struct {
 	notReady bool
+	inTrial  bool // a trial boot is running
 	writeErr error
 	got      []byte
 	base     int
@@ -559,7 +560,7 @@ func (s *fakeSlots) Ready() (slot.Layout, error) {
 	if s.notReady {
 		return slot.Layout{}, errors.New("no A/B boot")
 	}
-	return slot.Layout{Active: 1, Other: 2}, nil
+	return slot.Layout{Active: 1, Other: 2, Trial: s.inTrial}, nil
 }
 
 func (s *fakeSlots) WriteSet(r io.Reader, base int) error {
@@ -646,5 +647,18 @@ func TestInPlaceUpdateOfSlotOverlay(t *testing.T) {
 	}
 	if fileExists(filepath.Join(f.boot, apkovlName)) {
 		t.Fatal("a second overlay appeared under the scanned name")
+	}
+}
+
+func TestNoSlotUpdateDuringTrial(t *testing.T) {
+	f := newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, goodFiles...), "")
+	f.slot = []byte("pretend boot set")
+	fs := &fakeSlots{inTrial: true}
+	f.m.Slots = fs
+	if err := f.m.Install(context.Background(), "", false); err == nil {
+		t.Fatal("update accepted during a trial boot")
+	}
+	if fs.cleared || fs.got != nil || fs.trial != "" {
+		t.Fatalf("the way back was touched: cleared %v, written %v, trial %q", fs.cleared, fs.got != nil, fs.trial)
 	}
 }

@@ -606,6 +606,10 @@ func (c *counter) Write(p []byte) (int, error) { c.n += int64(len(p)); return le
 // checks the checksum of the whole stream and starts the trial boot. The running slot stays untouched. A boot set
 // with a wrong checksum never becomes bootable: autoboot.txt is only changed after the check.
 func (m *Manager) installSlot(ctx context.Context, tag string, a *Asset, sums []byte) error {
+	// During a trial boot the other slot is the way back: do not touch it.
+	if l, err := m.Slots.Ready(); err != nil || l.Trial {
+		return errors.New("a trial boot is running or A/B boot is not ready: restart the device first")
+	}
 	m.set("loading", tag, "Writing the new system into the second boot slot")
 	rc, err := m.fetcher().Get(ctx, a.URL, maxSlotPkg)
 	if err != nil {

@@ -314,6 +314,12 @@ func cleanName(n string) (string, error) {
 	if n == ".." || strings.HasPrefix(n, "../") || strings.HasPrefix(n, "/") {
 		return "", fmt.Errorf("invalid path %q", n)
 	}
+	// FAT drops trailing dots and spaces of a name, so "autoboot.txt." would be autoboot.txt.
+	for _, c := range strings.Split(n, "/") {
+		if c != strings.TrimRight(c, ". ") {
+			return "", fmt.Errorf("invalid path %q (name ends in a dot or a space)", n)
+		}
+	}
 	return n, nil
 }
 
@@ -516,6 +522,10 @@ func (s *Slots) Invalidate() error {
 	l, err := s.Ready()
 	if err != nil {
 		return err
+	}
+	if l.Trial {
+		// During a trial boot the other slot is the way back.
+		return errors.New("a trial boot is running: the other slot is the way back and stays")
 	}
 	return s.withSlot(l, l.Other, true, func(dir string) error {
 		ents, err := os.ReadDir(dir)
