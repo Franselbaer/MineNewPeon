@@ -1,8 +1,10 @@
-# A/B boot (preparation)
+# A/B boot
 
-State: **research and preparation**. The released images have a single boot partition. This page records what the Raspberry
-Pi firmware offers, how an A/B layout for the Alpine images could look, and what has to be tested on hardware before it
-becomes the default. The Diagnostics page already reports the relevant facts of a device (section "A/B boot").
+State: **layout in the images, switching still to be written and tested**. Since v0.1.13 the images have the A/B layout
+(slot A running, slot B reserved, `autoboot.txt` in place). The update flow that writes slot B and boots it once
+(`tryboot`) comes in a later release and needs no new image. This page records what the Raspberry Pi firmware offers, the
+layout, the planned flow and what has to be tested on hardware. The Diagnostics page reports the relevant facts of a device
+(section "A/B boot").
 
 ## Why
 
@@ -35,29 +37,45 @@ From the Raspberry Pi documentation (`autoboot.txt`, EEPROM boot flow):
 - A bootable partition is a FAT partition with `start.elf` (on the Pi 5 `config.txt`). The kernel command line comes from
   each slot's own `cmdline.txt`.
 
-## Proposed layout for the Alpine images
+## Layout of the images (since v0.1.13)
 
-MBR with four primary partitions (the diskless system needs no root partition, so this is enough):
+MBR with three primary partitions (the diskless system needs no root partition):
 
-| Partition | Content | Size (planned) |
+| Partition | Content | Size |
 |---|---|---|
-| 1 | FAT, `autoboot.txt` (and the first-stage boot files if the model needs them, see below) | 16 MiB |
-| 2 | FAT, slot A: Alpine boot files, `minenewpeon.apkovl.tar.gz`, `cmdline.txt` | 256 MiB |
-| 3 | FAT, slot B: same, empty or the previous system | 256 MiB |
-| 4 | ext4 `MNPDATA` (configuration, history, certificates, miner versions) | 128 MiB |
+| 1 | FAT32 `ALPINE`: **slot A**, the running system (Alpine boot files, `minenewpeon.apkovl.tar.gz`, `cmdline.txt`) plus `autoboot.txt` | 256 MiB |
+| 2 | FAT32 `MNPSLOTB`: **slot B**, reserved and empty. A later update writes the new system here | 256 MiB |
+| 3 | ext4 `MNPDATA` (configuration, history, certificates, miner versions), shared by both slots | 128 MiB |
 
-Sizes, calculated from the Alpine 3.20.3 archives (the 3.24.4 archives are about 8 % larger) and the release assets:
+`autoboot.txt` in partition 1:
 
-- Alpine base per slot: about 72 MiB (armv6, armv7) and 92 MiB (aarch64) extracted.
+```
+[all]
+tryboot_a_b=1
+boot_partition=1
+[tryboot]
+boot_partition=2
+```
+
+Slot A is partition 1 on purpose (and not a small separate partition for `autoboot.txt`, as first planned): `bootcode.bin`
+(Pi 1 to 3) and `autoboot.txt` live in the first partition anyway, and if a firmware ignores `autoboot.txt`, the Pi still
+boots slot A like a single-partition image. With the current layout a normal boot works exactly as before; slot B is only
+used after `reboot '0 tryboot'`.
+
+The image build checks the result (partition table, labels, `autoboot.txt`, boot files), because QEMU cannot boot the Pi
+firmware.
+
+Sizes, calculated from the Alpine archives (3.24.4: about 75 MiB extracted for armhf) and the release assets:
+
+- Alpine base per slot: about 75 MiB (armv6, armv7) and 95 MiB (aarch64) extracted; the build refuses a boot set that leaves
+  less than 64 MiB free in the slot.
 - Update packages (overlay): about 10 MiB each, and the daemon keeps the last three versions, so 30 to 40 MiB.
-- Together 112 to 132 MiB per slot today. A slot of 256 MiB leaves about twice that for the growth of kernel and firmware
+- Together 115 to 135 MiB per slot today. A slot of 256 MiB leaves about twice that for the growth of kernel and firmware
   over several Alpine releases.
 - The data partition holds the configuration, history, certificates and miner versions and uses under 1 MiB today, so
-  128 MiB are plenty. Partition 1 holds only a few files; FAT32 needs at least about 33 MiB, so it is FAT16 with 16 MiB.
-- The image is about 660 MiB (16 + 256 + 256 + 128). A card of **4 GB** is therefore enough; 8 GB are not needed. The rest of
-  the card stays unused, which also helps the wear levelling of the card.
-
-The data partition is shared by both slots, so settings survive a slot switch.
+  128 MiB are plenty.
+- The image is about 645 MiB (256 + 256 + 128 + 1 + 4). A card of **4 GB** is therefore enough; 8 GB are not needed. The rest
+  of the card stays unused, which also helps the wear levelling of the card.
 
 ## Update flow (target)
 
@@ -71,12 +89,17 @@ The data partition is shared by both slots, so settings survive a slot switch.
 
 ## Open points (to be tested on hardware)
 
-- Models Pi 1 to 3 start from `bootcode.bin` in the first partition. Whether partition 1 needs `bootcode.bin` next to
-  `autoboot.txt` there has to be tried. On the Pi 4 and 5 the EEPROM bootloader reads `autoboot.txt` itself.
-- Alpine's initramfs has to find the boot medium of the active slot. Both slots carry the Alpine marker file, so each
-  slot's `cmdline.txt` probably needs `alpine_dev=mmcblk0pN`. To be tried.
-- The daemon assumes the boot partition at `/media/mmcblk0p1`. With slots the mount point of the active slot differs, and
-  the inactive slot has to be mounted for writing during an update.
+- Models Pi 1 to 3 start from `bootcode.bin` in the first partition. That is where it is now (slot A is partition 1). Whether
+  `bootcode.bin` honours `autoboot.txt` there, and whether the Pi 1 starts normally with it, shows at the first boot of
+  v0.1.13: the Diagnostics page then lists `autoboot.txt` and the partitions. On the Pi 4 and 5 the EEPROM bootloader reads
+  `autoboot.txt` itself.
+- How slot B finds its own files. Alpine 3.24's initramfs has no `alpine_dev` option (checked in the 3.24.4 `init`). It looks
+  at all block devices for an overlay (`*.apkovl.tar.gz` in the root) and takes the first one. It can be forced with the
+  kernel option `apkovl=<device>:<fstype>:<path>` in the slot's own `cmdline.txt` (a `LABEL=` device may work with
+  busybox `mount`; to be tried). The modloop (kernel modules) is chosen by the kernel version, so it needs no option.
+- The daemon assumes the boot partition at `/media/mmcblk0p1`. With slot B running, the mount point differs (the daemon
+  can tell the slot from a marker file or `/proc/cmdline`), and the inactive slot has to be mounted for writing during an
+  update.
 - The slot package is a full boot set (about 85 MB), not only the overlay.
 - The Pi 4 rev 1.0/1.1 EEPROM write-protection hint applies.
 

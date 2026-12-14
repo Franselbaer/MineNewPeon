@@ -107,11 +107,12 @@ Bitcoin will change several times in the coming years, so:
 ## Image
 
 Base: Alpine Linux, diskless (the system lives in RAM), first for the Raspberry Pi 1 (ARMv6). Built in the pipeline
-(`image/alpine/build.sh`, no local build). Two partitions:
+(`image/alpine/build.sh`, no local build). Three partitions since v0.1.13 (A/B layout, see [ab-boot.md](ab-boot.md)):
 
-- **Boot** (FAT, label `ALPINE`, mounted read-only at `/media/mmcblk0p1`): kernel, firmware, modloop and
-  `minenewpeon.apkovl.tar.gz`, the overlay with the daemon, BFGMiner and the system settings. This is the only file a
-  software update replaces.
+- **Boot, slot A** (FAT32, label `ALPINE`, partition 1, mounted read-only at `/media/mmcblk0p1`): kernel, firmware, modloop,
+  `autoboot.txt` and `minenewpeon.apkovl.tar.gz`, the overlay with the daemon, BFGMiner and the system settings. The software
+  update replaces only the overlay file.
+- **Slot B** (FAT32, label `MNPSLOTB`, partition 2): reserved and empty, for the system update of a later release.
 - **Data** (ext4, label `MNPDATA`, `noatime,commit=600`, mounted at `/var/lib/minenewpeon`): configuration, password hash,
   statistics, certificates, installed miner versions. It survives updates. Rewriting the whole image erases it.
 
@@ -249,15 +250,17 @@ in the range of minutes are fine.
 
 ## A/B boot
 
-Prepared, not released: see [ab-boot.md](ab-boot.md). The Diagnostics page already shows what a device offers.
+The image has the A/B layout since v0.1.13 (slot A running, slot B reserved, `autoboot.txt`); the update flow that uses slot B
+follows later. See [ab-boot.md](ab-boot.md). The Diagnostics page shows what a device offers.
 
 ## Image build (`image-alpine.yml`)
 
 One matrix job per architecture (armv6, armv7, aarch64) on an ARM runner. `image/alpine/build.sh <arch> ...` assembles the Alpine root from pinned packages (versions fixed, base images pinned by digest), the daemon
-as a static binary, the BFGMiner Alpine package and the overlay `image/alpine/overlay`. It writes the `.img` with the boot and data
-partitions and the `minenewpeon.apkovl.tar.gz`. The workflow boot-tests the result in QEMU (`image/alpine/boot-test.sh`) and on tags
+as a static binary, the BFGMiner Alpine package and the overlay `image/alpine/overlay`. It writes the `.img` with the two slots and the data
+partition (and checks the layout) and the `minenewpeon.apkovl.tar.gz`. The workflow boot-tests the result in QEMU (`image/alpine/boot-test.sh`) and on tags
 attaches image, checksum, update package and checksum list to the release, per architecture (`minenewpeon-<tag>-alpine-<arch>.img.xz`,
 `...apkovl.tar.gz`, `SHA256SUMS-alpine-<arch>`). The checksums of the three Alpine archives are pinned in `image/alpine/versions.env`.
 The runtime libraries come from the multi-arch Alpine container (pinned by digest), fetched for the target platform. The boot test
 uses the ARMv7 netboot kernel for armv6 and armv7 (QEMU has no usable ARMv6 machine) and the AArch64 netboot kernel for aarch64.
-Alpine is pinned to 3.20.3; moving to the latest 3.20.x is postponed.
+Alpine is pinned to 3.24.4 (since v0.1.13; 3.20 is end of life, 3.25.0 was too fresh). The move changed the base system, so v0.1.13 has base
+generation 2 and is published as image only (see "Base generation and release info file").

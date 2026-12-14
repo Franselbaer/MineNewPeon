@@ -76,15 +76,31 @@ echo "$base" > "$W/boot/minenewpeon-base"
 
 [ -z "${APKOVL_OUT:-}" ] || cp "$W/boot/minenewpeon.apkovl.tar.gz" "$APKOVL_OUT"
 
-# 4. Image with two partitions: boot (FAT32) and data (ext4)
-boot_mb=$(( $(du -sm "$W/boot" | cut -f1) + 64 )); data_mb=128
-truncate -s $(( (boot_mb + data_mb + 4) * 1024 * 1024 )) "$OUT"
-printf 'label: dos\n1M,%sM,c\n,,L\n' "$boot_mb" | sfdisk "$OUT" >/dev/null
+# 4. Image for A/B boot (Raspberry Pi tryboot, see docs/ab-boot.md). Three primary partitions:
+#    1  FAT32 "ALPINE"    slot A: Alpine boot files, overlay, autoboot.txt (runs the system today)
+#    2  FAT32 "MNPSLOTB"  slot B: reserved and empty, a later update writes the new system here
+#    3  ext4  "MNPDATA"   data (shared by both slots)
+# Slot A is partition 1 on purpose: if a firmware ignores autoboot.txt, it still boots slot A.
+slot_mb=256; data_mb=128
+need_mb=$(du -sm "$W/boot" | cut -f1)
+[ "$need_mb" -le $(( slot_mb - 64 )) ] || { echo "ERROR: boot files need $need_mb MiB, a slot of $slot_mb MiB leaves too little room"; exit 1; }
+printf '[all]\ntryboot_a_b=1\nboot_partition=1\n[tryboot]\nboot_partition=2\n' > "$W/boot/autoboot.txt"
+truncate -s $(( (1 + slot_mb + slot_mb + data_mb + 4) * 1024 * 1024 )) "$OUT"
+printf 'label: dos\n1M,%sM,c\n,%sM,c\n,,L\n' "$slot_mb" "$slot_mb" | sfdisk "$OUT" >/dev/null
 LOOP=$(sudo losetup --find --show --partscan "$OUT")
 sudo mkfs.vfat -F 32 -n ALPINE "${LOOP}p1" >/dev/null
-sudo mkfs.ext4 -q -L MNPDATA "${LOOP}p2"
+sudo mkfs.vfat -F 32 -n MNPSLOTB "${LOOP}p2" >/dev/null
+sudo mkfs.ext4 -q -L MNPDATA "${LOOP}p3"
 mkdir "$W/p1" "$W/p2"; sudo mount "${LOOP}p1" "$W/p1"
 sudo cp -r "$W/boot/." "$W/p1/"
-sync; sudo umount "$W/p1"; sudo losetup -d "$LOOP"; LOOP=
+sync
+# Check the result: partition table, labels, boot files and autoboot.txt (QEMU cannot boot the Pi firmware, so this is the test of the layout)
+[ "$(sudo sfdisk -d "$OUT" | grep -c 'type=c')" = 2 ] && sudo sfdisk -d "$OUT" | grep -q 'type=83' || { echo "ERROR: unexpected partition table"; sudo sfdisk -d "$OUT"; exit 1; }
+for f in autoboot.txt minenewpeon.apkovl.tar.gz minenewpeon-base bootcode.bin start.elf config.txt cmdline.txt; do
+  [ -e "$W/p1/$f" ] || { echo "ERROR: $f missing in partition 1"; ls "$W/p1"; exit 1; }
+done
+grep -q '^tryboot_a_b=1' "$W/p1/autoboot.txt" || { echo "ERROR: autoboot.txt is wrong"; exit 1; }
+[ "$(sudo blkid -s LABEL -o value "${LOOP}p1")" = ALPINE ] && [ "$(sudo blkid -s LABEL -o value "${LOOP}p2")" = MNPSLOTB ] && [ "$(sudo blkid -s LABEL -o value "${LOOP}p3")" = MNPDATA ] || { echo "ERROR: unexpected labels"; exit 1; }
+sudo umount "$W/p1"; sudo losetup -d "$LOOP"; LOOP=
 xz -T0 -6 -f "$OUT"
 ls -l "$OUT.xz"
