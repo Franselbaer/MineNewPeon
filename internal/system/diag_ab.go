@@ -111,7 +111,7 @@ func abReport(root, mounts string) string {
 	switch {
 	case auto != "" && strings.Contains(auto, "tryboot_a_b=1") && strings.Contains(auto, "[tryboot]"):
 		add("Verdict: A/B boot is configured (slots through autoboot.txt).")
-	case len(blk) >= 4:
+	case len(blk) >= 3:
 		add("Verdict: the layout has room for A/B boot, but autoboot.txt is missing.")
 	default:
 		add("Verdict: single boot partition, no A/B boot. The firmware offers tryboot on all Raspberry Pi models, so an A/B image is possible.")
