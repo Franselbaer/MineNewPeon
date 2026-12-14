@@ -1,6 +1,9 @@
 // Package update replaces, on the Alpine image, the overlay file of the boot partition (minenewpeon.apkovl.tar.gz)
 // with that of a new version. It contains the daemon, BFGMiner and system settings. The data partition
 // (password, pools, settings) stays untouched. This way does not change the kernel or the firmware.
+//
+// On an image with A/B boot (see package slot) a release that carries a boot set is written into the second boot
+// slot instead, as a complete system including kernel and firmware, and started once as a trial boot.
 package update
 
 import (
@@ -26,12 +29,14 @@ import (
 	"time"
 
 	"github.com/Franselbaer/MineNewPeon/internal/fetch"
+	"github.com/Franselbaer/MineNewPeon/internal/slot"
 	"github.com/Franselbaer/MineNewPeon/internal/verify"
 )
 
 const (
 	apkovlName = "minenewpeon.apkovl.tar.gz"
 	maxApkovl  = 120 << 20
+	maxSlotPkg = 200 << 20 // boot set of a slot (about 80 MB)
 	maxUnpack  = 400 << 20
 	maxSum     = 4096
 	maxMeta    = 16 << 10
@@ -104,6 +109,14 @@ type Status struct {
 	Message string `json:"message"`
 }
 
+// SlotOps is the A/B boot support (package slot); nil or not ready means: replace the overlay in place.
+type SlotOps interface {
+	Ready() (slot.Layout, error)
+	WriteSet(r io.Reader, base int) error
+	Trial(tag string) error
+	Status() slot.Status
+}
+
 // Info is the answer to "is there a new version?".
 type Info struct {
 	Current     string `json:"current"`
@@ -123,6 +136,8 @@ type Info struct {
 	// NewImage is set when a newer release exists that cannot be installed as an update because the base
 	// system changed. The user has to write a new image (backup first).
 	NewImage *NewImage `json:"new_image,omitempty"`
+	// Slot is the state of the A/B boot (nil without A/B support in this build).
+	Slot *slot.Status `json:"slot,omitempty"`
 }
 
 // NewImage describes a release that needs a freshly written boot medium.
@@ -162,6 +177,8 @@ type Manager struct {
 	Remount func(rw bool) error
 	// Restart reboots the device.
 	Restart func() error
+	// Slots is the A/B boot support (optional).
+	Slots SlotOps
 
 	// CacheTTL keeps the list of releases for this long, so that opening the page repeatedly does not use up the
 	// unauthenticated GitHub limit (60 requests per hour and address). Zero: no cache.
@@ -243,6 +260,28 @@ func (m *Manager) assetName(tag string) string {
 	return fmt.Sprintf("minenewpeon-%s-alpine-%s.apkovl.tar.gz", tag, m.Arch)
 }
 
+// slotName is the boot set of a release (all files of a boot partition), for A/B boot.
+func (m *Manager) slotName(tag string) string {
+	return fmt.Sprintf("minenewpeon-%s-alpine-%s.slot.tar.gz", tag, m.Arch)
+}
+
+// ovlPath is the overlay file of the running slot: the one written with the image, or the one of a slot that an
+// update wrote.
+func (m *Manager) ovlPath() string {
+	cur := filepath.Join(m.BootDir, apkovlName)
+	if _, err := os.Stat(cur); err != nil {
+		if alt := filepath.Join(m.BootDir, slot.OvlName); fileExists(alt) {
+			return alt
+		}
+	}
+	return cur
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
 // sumsName is the checksum file of the package (sha256sum format) that is signed.
 func (m *Manager) sumsName() string { return "SHA256SUMS-alpine-" + m.Arch }
 
@@ -282,7 +321,7 @@ func (m *Manager) bootReady() (bool, string) {
 	if m.Arch == "" || m.BootDir == "" || m.Remount == nil || m.Restart == nil {
 		return false, "Update is not set up here"
 	}
-	if _, err := os.Stat(filepath.Join(m.BootDir, apkovlName)); err != nil {
+	if !fileExists(m.ovlPath()) {
 		return false, "This system does not boot from a MineNewPeon image (boot partition without " + apkovlName + ")"
 	}
 	return true, ""
@@ -377,6 +416,10 @@ func (m *Manager) Check(ctx context.Context) (Info, error) {
 		return info, nil
 	}
 	info.Base = m.LocalBase()
+	if m.Slots != nil {
+		st := m.Slots.Status()
+		info.Slot = &st
+	}
 	rels, err := m.releases(ctx)
 	if err != nil {
 		return info, err
@@ -498,6 +541,15 @@ func (m *Manager) Install(ctx context.Context, wantTag string, ack bool) (err er
 		return errors.New("update is not signed but a signature is required")
 	}
 
+	// A/B boot: a release with a boot set goes into the second slot (complete system, trial boot).
+	if m.Slots != nil {
+		if _, rerr := m.Slots.Ready(); rerr == nil {
+			if sl := findAsset(*r, m.slotName(tag)); sl != nil {
+				return m.installSlot(ctx, tag, sl, sums)
+			}
+		}
+	}
+
 	if err := os.MkdirAll(m.WorkDir, 0o755); err != nil {
 		return err
 	}
@@ -542,6 +594,40 @@ func (m *Manager) Install(ctx context.Context, wantTag string, ack bool) (err er
 	}
 	m.set("restarting", tag, "Device is rebooting")
 	return m.Restart()
+}
+
+// counter counts the bytes that pass through a writer.
+type counter struct{ n int64 }
+
+func (c *counter) Write(p []byte) (int, error) { c.n += int64(len(p)); return len(p), nil }
+
+// installSlot streams the boot set into the second slot (nothing is kept in memory or on the data partition),
+// checks the checksum of the whole stream and starts the trial boot. The running slot stays untouched. A boot set
+// with a wrong checksum never becomes bootable: autoboot.txt is only changed after the check.
+func (m *Manager) installSlot(ctx context.Context, tag string, a *Asset, sums []byte) error {
+	m.set("loading", tag, "Writing the new system into the second boot slot")
+	rc, err := m.fetcher().Get(ctx, a.URL, maxSlotPkg)
+	if err != nil {
+		return fmt.Errorf("loading the boot set: %w", err)
+	}
+	defer rc.Close()
+	h := sha256.New()
+	var n counter
+	if err := m.Slots.WriteSet(io.TeeReader(rc, io.MultiWriter(h, &n)), m.LocalBase()); err != nil {
+		return fmt.Errorf("writing the boot slot: %w", err)
+	}
+	if n.n > maxSlotPkg {
+		return errors.New("boot set too large")
+	}
+	m.set("verifying", tag, "Checking the checksum of the boot set")
+	if err := verify.CheckSum(sums, a.Name, hex.EncodeToString(h.Sum(nil))); err != nil {
+		return fmt.Errorf("checksum of the boot set does not match: %w", err)
+	}
+	m.set("restarting", tag, "Device restarts into the new system (trial boot)")
+	if err := m.Slots.Trial(tag); err != nil {
+		return fmt.Errorf("starting the trial boot: %w", err)
+	}
+	return nil
 }
 
 // checkApkovl checks that the archive is readable and holds the essentials. Nothing is unpacked.
@@ -595,7 +681,7 @@ func (m *Manager) swap(src *os.File, wantSum string) (err error) {
 			err = fmt.Errorf("mounting the boot partition read-only again: %w", e)
 		}
 	}()
-	cur := filepath.Join(m.BootDir, apkovlName)
+	cur := m.ovlPath()
 	nw := cur + ".new"
 	bak := cur + ".bak"
 	_ = os.Remove(nw)

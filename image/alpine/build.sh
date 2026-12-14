@@ -84,6 +84,18 @@ echo "$base" > "$W/boot/minenewpeon-base"
 slot_mb=256; data_mb=128
 need_mb=$(du -sm "$W/boot" | cut -f1)
 [ "$need_mb" -le $(( slot_mb - 64 )) ] || { echo "ERROR: boot files need $need_mb MiB, a slot of $slot_mb MiB leaves too little room"; exit 1; }
+# Boot set for the A/B update (all files of a boot partition except autoboot.txt and the base marker, which stay
+# with the device). The daemon writes it into the second slot and adds the boot options of that slot.
+if [ -n "${SLOT_OUT:-}" ]; then
+  tar --owner=0 --group=0 -czf "$SLOT_OUT" -C "$W/boot" --exclude=./minenewpeon-base --exclude=./autoboot.txt .
+  tar -tzf "$SLOT_OUT" > "$W/slot.list"
+  for f in ./cmdline.txt ./config.txt ./minenewpeon.apkovl.tar.gz ./start.elf; do
+    grep -qx "$f" "$W/slot.list" || { echo "ERROR: boot set without $f"; exit 1; }
+  done
+  grep -q '^\./boot/vmlinuz-' "$W/slot.list" && grep -q '^\./boot/initramfs-' "$W/slot.list" || { echo "ERROR: boot set without kernel or initramfs"; exit 1; }
+  ! grep -q 'minenewpeon-base\|autoboot.txt' "$W/slot.list" || { echo "ERROR: boot set holds device files"; exit 1; }
+  [ "$(stat -c %s "$SLOT_OUT")" -lt $(( 190 * 1024 * 1024 )) ] || { echo "ERROR: boot set larger than the daemon accepts"; exit 1; }
+fi
 printf '[all]\ntryboot_a_b=1\nboot_partition=1\n[tryboot]\nboot_partition=2\n' > "$W/boot/autoboot.txt"
 truncate -s $(( (1 + slot_mb + slot_mb + data_mb + 4) * 1024 * 1024 )) "$OUT"
 printf 'label: dos\n1M,%sM,c\n,%sM,c\n,,L\n' "$slot_mb" "$slot_mb" | sfdisk "$OUT" >/dev/null
