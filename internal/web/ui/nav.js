@@ -7,5 +7,9 @@
   document.getElementById('nav').innerHTML = `<b>${logo}MineNewPeon</b><span class="links">` + pages.map(([h, t]) => {
     const cur = (h === '/' ? here === '/' || here === 'index.html' : here === h);
     return `<a href="${h === '/' ? '/' : h}"${cur ? ' class="cur" aria-current="page"' : ''}>${t}</a>`;
-  }).join('') + '</span>';
+  }).join('') + '</span><button id="bgtoggle" type="button" class="secondary" aria-pressed="true" title="Background animation">&#10042;</button>';
+  // The animated background is optional and has its own script.
+  const s = document.createElement('script');
+  s.src = 'bg.js'; s.onload = () => window.mnpBgApply && window.mnpBgApply();
+  document.head.appendChild(s);
 })();
