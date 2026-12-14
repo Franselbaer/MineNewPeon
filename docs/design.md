@@ -12,7 +12,9 @@ Menu: Status, Pools, Miner, Settings, HTTPS, Diagnostics.
   off. Saving restarts the miner with the new configuration.
 - **Miner**: installed and available BFGMiner versions, install and switch (see below).
 - **Settings**: first setup (password and time zone on one page), time zone, expected device count and hashrate (warning
-  when below), change password, software update. A `language` field exists in the configuration; the translated interface
+  when below), change password, backup and restore of the settings (package `internal/backup`: pools, time zone, expected values,
+  miner arguments and password hash as a versioned JSON file; restore through the interface, also while the default password
+  applies, or from `minenewpeon-backup.json` on the boot partition on the first start), software update. A `language` field exists in the configuration; the translated interface
   (German, English, Spanish, French, English default) is planned.
 - **HTTPS**: certificate fingerprint, expiry and names.
 - **Diagnostics**: kernel messages, USB devices, serial ports, drivers, udev state, uptime/load/CPU temperature, memory (with tmpfs

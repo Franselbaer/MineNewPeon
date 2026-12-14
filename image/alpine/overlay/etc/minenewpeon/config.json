@@ -2,6 +2,7 @@
   "listen": ":80",
   "state_dir": "/var/lib/minenewpeon",
   "password_file": "/media/mmcblk0p1/minenewpeon-password",
+  "backup_file": "/media/mmcblk0p1/minenewpeon-backup.json",
   "miner": {
     "backend": "bfgminer",
     "binary": "/opt/minenewpeon/miners/bfgminer/current/bin/bfgminer",

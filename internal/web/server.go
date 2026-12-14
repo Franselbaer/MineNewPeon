@@ -81,6 +81,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/pools", s.setPools)
 	mux.HandleFunc("POST /api/settings", s.setSettings)
 	mux.HandleFunc("POST /api/password", s.setPassword)
+	mux.HandleFunc("GET /api/backup", s.exportBackup)
+	mux.HandleFunc("POST /api/backup", s.restoreBackup)
 	mux.HandleFunc("POST /api/action/{name}", s.action)
 	mux.HandleFunc("GET /graph/{tier}", s.graph)
 	mux.HandleFunc("GET /api/tls/info", s.tlsInfo)
@@ -143,12 +145,13 @@ const (
 	gateDeny
 )
 
-// defaultGate decides what is allowed while the default password is active: password change, reading the configuration,
-// the settings page and static files. Other pages redirect to Settings, other interfaces are blocked.
+// defaultGate decides what is allowed while the default password is active: password change, restoring a backup, reading
+// the configuration, the settings page and static files. Other pages redirect to Settings, other interfaces are blocked.
 func defaultGate(r *http.Request) int {
 	p := r.URL.Path
 	switch {
-	case p == "/api/password" && r.Method == http.MethodPost, p == "/api/config" && r.Method == http.MethodGet:
+	case p == "/api/password" && r.Method == http.MethodPost, p == "/api/config" && r.Method == http.MethodGet,
+		p == "/api/backup" && r.Method == http.MethodPost:
 		return gateAllow
 	case strings.HasPrefix(p, "/api/"), strings.HasPrefix(p, "/graph/"):
 		return gateDeny
@@ -272,14 +275,7 @@ func (s *Server) setPools(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
-func validPoolURL(u string) bool {
-	for _, p := range []string{"stratum+tcp://", "stratum+ssl://", "stratum+tls://", "http://", "https://", "stratum2+tcp://"} {
-		if strings.HasPrefix(u, p) && len(u) > len(p) && !strings.ContainsAny(u, " \t\r\n\"") {
-			return true
-		}
-	}
-	return false
-}
+func validPoolURL(u string) bool { return config.ValidPoolURL(u) }
 
 type settingsIn struct {
 	Timezone        string  `json:"timezone"`

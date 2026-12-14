@@ -171,5 +171,24 @@ mount read-only again, reboot. If the power fails before the rename, the old fil
 boot properly after an update, put the SD card into a PC and rename the `.bak` file back to `minenewpeon.apkovl.tar.gz`.
 
 Limits: this way does not change the kernel, firmware or the Alpine base system; that still needs a new image (which loses
-the data partition). The checksum list comes from the same release as the file, so it protects against transfer errors, not
+the data partition; see the next section to keep your settings). The checksum list comes from the same release as the file, so it protects against transfer errors, not
 yet against a manipulated release. The signature comes later.
+
+## Keep your settings across a new image (backup)
+
+Writing a new image replaces the whole card, including the data partition with your settings. Back them up first:
+
+1. **Settings**, section **Backup and restore**, **Download backup**. The file `minenewpeon-backup-<date>.json` holds the pools
+   with their logins, time zone, expected values, miner arguments and the password (as a hash). **Keep it private.** It does
+   not hold the history graphs, the certificate or the installed miner versions.
+2. Write the new image.
+3. Restore in one of two ways:
+   - Before the first start, copy the file to the boot partition (the drive `ALPINE`) as `minenewpeon-backup.json`, next to
+     where `minenewpeon-password` would go. On the first start the settings are taken over and the file is deleted. The
+     password of the backup applies; a `minenewpeon-password` file is not needed then.
+   - Or open the first setup page and use **Restore from a backup instead**. Then sign in with the password of the old system.
+
+Miner arguments (for example a device selection) are restored only from the file on the boot partition, never from an
+upload in the web interface, because they are passed to the miner unchanged. A backup of a newer MineNewPeon version is
+refused by an older one; update it first. Because the certificate is not part of
+the backup, the browser asks you to accept the new certificate again after a new image.

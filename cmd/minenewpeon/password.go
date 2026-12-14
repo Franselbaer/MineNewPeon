@@ -41,14 +41,18 @@ func readStartPassword(path string) (pw string, ok bool) {
 	return pw, true
 }
 
-// removeStartPassword deletes the file after it was taken over. If that fails, the content is overwritten.
-func removeStartPassword(path string) {
+// removeStartPassword deletes the password file after it was taken over. If that fails, the content is overwritten.
+func removeStartPassword(path string) { removeStartFile(path, "password file") }
+
+// removeStartFile deletes a file from the boot partition after it was taken over (kind is used in messages only). If that
+// fails, the file is emptied so that the secret it held is gone.
+func removeStartFile(path, kind string) {
 	if err := os.Remove(path); err == nil {
 		return
 	}
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
-		log.Printf("warning: password file %s could neither be deleted nor emptied: %v", path, err)
+		log.Printf("warning: %s %s could neither be deleted nor emptied: %v", kind, path, err)
 		return
 	}
-	log.Printf("warning: password file %s could not be deleted, it was emptied", path)
+	log.Printf("warning: %s %s could not be deleted, it was emptied", kind, path)
 }
