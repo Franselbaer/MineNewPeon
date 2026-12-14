@@ -199,7 +199,7 @@ commit); the hash makes sure the content is the same.
 
 | Component | How it is included | Pinned state | Upstream now |
 |---|---|---|---|
-| ccan (C utility modules) | submodule `ccan-upstream`, from `git.ozlabs.org` | `118708ed`, 2017-12-22 | active; about 375 commits since, last 2026-09-14 (`build_assert` gcc warning), 73 files changed in `list`, `htable`, `tal`, `str` |
+| ccan (C utility modules) | submodule `ccan-upstream`, from `git.ozlabs.org` | `118708ed`, 2017-12-22 | active; about 375 commits since, last 2026-09-14. BFGMiner uses only five modules (`build_assert`, `cast`, `compiler`, `opt`, `typesafe_cb`, see `ccan.bfg/Makefile.am`); 26 commits touch them (24 files, about 900 lines changed, mostly tests) |
 | libblkmaker (block templates, solo mining) | submodule, `bitcoin/libblkmaker` | `c7a1c127`, 2017-12-23 | archived (read-only) since 2024; 9 commits ahead (up to 2018-02); no bech32 |
 | libbase58 | submodule, `luke-jr/libbase58` | `16c25276`, 2015-06-05 | 22 commits ahead, last push 2023-05 |
 | knc-asic (KnC driver support) | submodule, `KnCMiner/knc-asic` | `e75c9ba3`, 2014-12-03 | 13 commits ahead, last push 2020-10; company defunct, hardware obsolete |
@@ -211,9 +211,11 @@ libbase58 is built from the bundled copy only if no system library is found (`au
 
 What to do (no decision yet):
 
-1. **ccan:** read the changes in the modules that BFGMiner really includes (`list`, `htable`, `tal`, `str`, `opt` and so on:
-   `ccan.bfg/Makefile.am` lists them) and look for bug fixes (memory handling, overflow). Update the pin only if it builds on
-   GCC 14 and the functional test stays green. The current `-Wno-error -fcommon` flags hide warnings that newer ccan has
+1. **ccan:** only `opt` matters in practice. It parses the command-line options of BFGMiner. Later fixes include a bad memory
+   access on an empty usage message (2023), integer helpers that now require non-NULL arguments and a bare `-` treated as an
+   operand (2026), and removal of `sprintf` (2025). One change breaks the interface: the "show" callbacks of `opt` take an
+   explicit length since 2023, so BFGMiner's own callbacks would have to be adapted. Update the pin only if it builds with a
+   current compiler and the functional test stays green. The `-Wno-error -fcommon` flags hide warnings that newer ccan has
    already removed.
 2. **libblkmaker:** the 9 later commits are small; take them over if they fix something in templates or `segwit`. Because the
    upstream is archived, the real work belongs to the solo-mining item (addresses, bech32) in the section above. If we need to
@@ -222,7 +224,8 @@ What to do (no decision yet):
 4. **knc-asic:** leave it, or remove the KnC driver from the Pi build if it makes build or size trouble. No hardware.
 5. **gnulib snapshot:** check which functions the musl and glibc systems of the Pi images already have. Probably most of the
    `lib/` directory can be dropped from the build, which makes it smaller and removes code from 2011.
-6. **SHA-256 variants:** on ARM only `sha256_generic.c` is used. The vector variants are x86 and PowerPC. Nothing to do for the Pi.
+6. **SHA-256 variants:** the vector variants are for x86 and PowerPC, so the Pi most likely builds only the generic one (not
+   checked). Probably nothing to do for the Pi.
 7. **Mirror policy:** the pipelines should never depend on a small private server (as with `git.ozlabs.org`). If a source is
    not on GitHub, mirror it or use the GitHub mirror and pin the commit by hash. A copy of ccan in our own organisation is not
    needed now; it becomes necessary if the GitHub mirror disappears.
