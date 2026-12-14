@@ -11,7 +11,7 @@ in the pipeline emulator (QEMU). First target is the Raspberry Pi 1. Please repo
 ## What you need
 
 - A Raspberry Pi with an Ethernet port: Pi 1 (model B/B+), Pi 2, 3, 4 or 5. The Pi Zero models are not supported for now (no Ethernet port, see below)
-- SD card or USB stick with at least 4 GB (8 GB if 4 GB is too small for you), power supply, network cable (Wi-Fi is not set up in the image)
+- SD card or USB stick with at least 4 GB (the image uses about 0.7 GB, larger cards work and leave the rest unused), power supply, network cable (Wi-Fi is not set up in the image)
 - USB miners (ASIC or FPGA sticks), preferably on a hub with its own power supply
 - A pool account (Bitcoin address or pool login)
 

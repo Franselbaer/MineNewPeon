@@ -44,10 +44,20 @@ MBR with four primary partitions (the diskless system needs no root partition, s
 | 1 | FAT, `autoboot.txt` (and the first-stage boot files if the model needs them, see below) | 16 MiB |
 | 2 | FAT, slot A: Alpine boot files, `minenewpeon.apkovl.tar.gz`, `cmdline.txt` | 256 MiB |
 | 3 | FAT, slot B: same, empty or the previous system | 256 MiB |
-| 4 | ext4 `MNPDATA` (configuration, history, certificates, miner versions) | rest of the card |
+| 4 | ext4 `MNPDATA` (configuration, history, certificates, miner versions) | 128 MiB |
 
-This needs a card of at least 4 GB (8 GB if 4 GB turns out too small). The data partition is shared by both slots, so
-settings survive a slot switch.
+Sizes, calculated from the Alpine 3.20.3 archives (the 3.24.4 archives are about 8 % larger) and the release assets:
+
+- Alpine base per slot: about 72 MiB (armv6, armv7) and 92 MiB (aarch64) extracted.
+- Update packages (overlay): about 10 MiB each, and the daemon keeps the last three versions, so 30 to 40 MiB.
+- Together 112 to 132 MiB per slot today. A slot of 256 MiB leaves about twice that for the growth of kernel and firmware
+  over several Alpine releases.
+- The data partition holds the configuration, history, certificates and miner versions and uses under 1 MiB today, so
+  128 MiB are plenty. Partition 1 holds only a few files; FAT32 needs at least about 33 MiB, so it is FAT16 with 16 MiB.
+- The image is about 660 MiB (16 + 256 + 256 + 128). A card of **4 GB** is therefore enough; 8 GB are not needed. The rest of
+  the card stays unused, which also helps the wear levelling of the card.
+
+The data partition is shared by both slots, so settings survive a slot switch.
 
 ## Update flow (target)
 
