@@ -355,8 +355,13 @@ func minerState(st Status) string {
 // apiV1 serves /api/v1/...: it does not go through the browser sign-in, it has its own token check.
 func (s *Server) apiV1(w http.ResponseWriter, r *http.Request) {
 	cfg := s.Cfg.Get()
-	// The interface does not exist while it is off, while the default password is active, or (with HTTPS on) over plain HTTP.
-	if !cfg.API.Enabled || cfg.PasswordDefault || (cfg.TLSEnabled && r.TLS == nil) {
+	// An interface does not exist while its switch is off, while the default password is active, or (with HTTPS on) over
+	// plain HTTP. REST and /metrics are switched separately.
+	on := cfg.API.Enabled
+	if strings.TrimSuffix(r.URL.Path, "/") == "/metrics" {
+		on = cfg.API.MetricsEnabled
+	}
+	if !on || cfg.PasswordDefault || (cfg.TLSEnabled && r.TLS == nil) {
 		apiError(w, http.StatusNotFound, "not found")
 		return
 	}

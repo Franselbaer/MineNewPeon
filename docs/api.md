@@ -1,6 +1,6 @@
 # Monitoring API (v1)
 
-Read-only JSON interface for scripts and monitoring tools. It is off until you switch it on on the page **Api** of the web interface.
+Read-only JSON interface for scripts and monitoring tools. It is off until you switch it on on the page **Api** of the web interface. The REST interface (`/api/v1`) and `/metrics` are switched on and off separately; they share the tokens.
 
 ## Access
 

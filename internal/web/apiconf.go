@@ -28,17 +28,18 @@ type apiTokenOut struct {
 }
 
 type apiConfOut struct {
-	Enabled       bool          `json:"enabled"`
-	CacheSecs     int           `json:"cache_secs"`
-	RateLimit     int           `json:"rate_limit"`
-	RateLimitAnon int           `json:"rate_limit_anon"`
-	HTTPS         bool          `json:"https"`
-	Tokens        []apiTokenOut `json:"tokens"`
+	Enabled        bool          `json:"enabled"`
+	MetricsEnabled bool          `json:"metrics_enabled"`
+	CacheSecs      int           `json:"cache_secs"`
+	RateLimit      int           `json:"rate_limit"`
+	RateLimitAnon  int           `json:"rate_limit_anon"`
+	HTTPS          bool          `json:"https"`
+	Tokens         []apiTokenOut `json:"tokens"`
 }
 
 func (s *Server) apiConf(w http.ResponseWriter, r *http.Request) {
 	c := s.Cfg.Get()
-	out := apiConfOut{Enabled: c.API.Enabled, CacheSecs: c.API.CacheSecs, RateLimit: c.API.RateLimit, RateLimitAnon: c.API.RateLimitAnon, HTTPS: c.TLSEnabled, Tokens: []apiTokenOut{}}
+	out := apiConfOut{Enabled: c.API.Enabled, MetricsEnabled: c.API.MetricsEnabled, CacheSecs: c.API.CacheSecs, RateLimit: c.API.RateLimit, RateLimitAnon: c.API.RateLimitAnon, HTTPS: c.TLSEnabled, Tokens: []apiTokenOut{}}
 	for _, t := range c.API.Tokens {
 		out.Tokens = append(out.Tokens, apiTokenOut{ID: t.ID, Name: t.Name, Scope: t.Scope, Hint: t.Hint, Created: t.Created, LastUsed: s.api.lastUsed(t.ID)})
 	}
@@ -47,10 +48,11 @@ func (s *Server) apiConf(w http.ResponseWriter, r *http.Request) {
 }
 
 type apiConfIn struct {
-	Enabled       bool `json:"enabled"`
-	CacheSecs     int  `json:"cache_secs"`
-	RateLimit     int  `json:"rate_limit"`
-	RateLimitAnon int  `json:"rate_limit_anon"`
+	Enabled        bool `json:"enabled"`
+	MetricsEnabled bool `json:"metrics_enabled"`
+	CacheSecs      int  `json:"cache_secs"`
+	RateLimit      int  `json:"rate_limit"`
+	RateLimitAnon  int  `json:"rate_limit_anon"`
 }
 
 func (s *Server) setAPIConf(w http.ResponseWriter, r *http.Request) {
@@ -71,7 +73,8 @@ func (s *Server) setAPIConf(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := s.Cfg.Update(func(c *config.Config) {
-		c.API.Enabled, c.API.CacheSecs, c.API.RateLimit, c.API.RateLimitAnon = in.Enabled, in.CacheSecs, in.RateLimit, in.RateLimitAnon
+		c.API.Enabled, c.API.MetricsEnabled = in.Enabled, in.MetricsEnabled
+		c.API.CacheSecs, c.API.RateLimit, c.API.RateLimitAnon = in.CacheSecs, in.RateLimit, in.RateLimitAnon
 	})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

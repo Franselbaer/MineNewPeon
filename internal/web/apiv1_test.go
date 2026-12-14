@@ -46,7 +46,7 @@ func apiSetup(t *testing.T) (*Server, *countRT, http.Handler, string) {
 	token := "mnp_testtoken1234567890"
 	_ = st.Update(func(c *config.Config) {
 		c.PasswordHash = h
-		c.API.Enabled = true
+		c.API.Enabled, c.API.MetricsEnabled = true, true
 		c.API.Tokens = []config.APIToken{{ID: "t1", Name: "test", Scope: "read", Hash: hashToken(token), Hint: "7890"}}
 	})
 	rt := &countRT{}
@@ -384,5 +384,23 @@ func TestSystemMemory(t *testing.T) {
 	s := out.System
 	if s.MemTotal < 0 || s.MemAvailable > s.MemTotal || s.MemUsedPercent < 0 || s.MemUsedPercent > 100 {
 		t.Fatalf("memory: %+v", s)
+	}
+}
+
+func TestAPISwitchesAreSeparate(t *testing.T) {
+	s, _, h, token := apiSetup(t)
+	_ = s.Cfg.Update(func(c *config.Config) { c.API.Enabled, c.API.MetricsEnabled = true, false })
+	if c := apiGet(h, "/api/v1/status", token, nil).Code; c != 200 {
+		t.Fatalf("REST on, metrics off: REST %d", c)
+	}
+	if c := apiGet(h, "/metrics", token, nil).Code; c != 404 {
+		t.Fatalf("REST on, metrics off: metrics %d", c)
+	}
+	_ = s.Cfg.Update(func(c *config.Config) { c.API.Enabled, c.API.MetricsEnabled = false, true })
+	if c := apiGet(h, "/api/v1/status", token, nil).Code; c != 404 {
+		t.Fatalf("REST off, metrics on: REST %d", c)
+	}
+	if c := apiGet(h, "/metrics", token, nil).Code; c != 200 {
+		t.Fatalf("REST off, metrics on: metrics %d", c)
 	}
 }
