@@ -1,6 +1,6 @@
 # A/B boot
 
-State: **layout in the images (v0.1.13), slot update written in v0.1.14, first slot switch tried with v0.1.15 (v0.1.14 to v0.1.15)**. Since
+State: **working on a Raspberry Pi 1 Model B**. Layout in the images since v0.1.13, slot update since v0.1.14; the first slot switch (v0.1.14 to v0.1.15, slot 1 to slot 2) ran on hardware on 2026-12-14 and committed after about 80 s. Since
 v0.1.13 the images have the A/B layout (slot A running, slot B reserved, `autoboot.txt` in place). The update flow that
 writes the second slot and boots it once (`tryboot`) is in v0.1.14 and needs no new image. This page records what the Raspberry Pi firmware offers, the
 layout, the planned flow and what has to be tested on hardware. The Diagnostics page reports the relevant facts of a device
@@ -106,6 +106,16 @@ The release carries, next to the overlay, a boot set per architecture: `minenewp
 
 Releases without a boot set, and devices without a working A/B layout, keep using the in-place overlay replacement. That is
 also how a device on v0.1.13 gets the first release with this flow (v0.1.13 does not know boot sets).
+
+## Tested on hardware
+
+- Pi 1 Model B Rev 1 (bootcode.bin): boots normally with `autoboot.txt`; `reboot '0 tryboot'` from the daemon boots partition 2 once
+  (firmware properties `partition=2`, `tryboot=1`); slot 2 loads its own overlay through `apkovl=/dev/mmcblk0p2:vfat:...`; the
+  daemon commits after the health check and `autoboot.txt` then has `[all] boot_partition=2`.
+- Download and writing of the 81 MB boot set takes about 3 minutes on the Pi 1 (the Settings page shows the progress since v0.1.16).
+- The initramfs does not leave partition 2 mounted when slot 2 runs; since v0.1.16 the daemon mounts the running slot read-only
+  itself (`slot.BootDir`).
+- Not yet tried: slot 2 to slot 1 (partition 1 as target, firmware files protected), and a trial boot that does not become healthy.
 
 ## Open points (to be tested on hardware)
 

@@ -132,8 +132,7 @@ installable releases and installs the chosen one (going back is allowed). The re
 `minenewpeon-<tag>-alpine-<arch>.apkovl.tar.gz` and `SHA256SUMS-alpine-<arch>`. Steps: download, verify the checksum (and the
 signature as soon as keys are set), check the package content (daemon, init script and fstab present, no path traversal, size
 limit), remount the boot partition read-write, write `.new`, fsync, verify, keep the old file as `.bak`, rename, remount
-read-only, reboot. A package can also be uploaded from the browser. When signatures are enforced, an uploaded package must be
-named for this device and must not go backwards.
+read-only, reboot. There is no upload of a package from the browser (removed in v0.1.16).
 
 #### Base generation and release info file
 

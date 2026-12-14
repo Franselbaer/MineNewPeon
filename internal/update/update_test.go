@@ -113,7 +113,7 @@ func (f *fixture) slotAssets(tag string) []Asset {
 	if f.slot == nil {
 		return nil
 	}
-	return []Asset{{Name: "minenewpeon-" + tag + "-alpine-armv6.slot.tar.gz", URL: f.srv.URL + "/slot"}}
+	return []Asset{{Name: "minenewpeon-" + tag + "-alpine-armv6.slot.tar.gz", URL: f.srv.URL + "/slot", Size: int64(len(f.slot))}}
 }
 
 func (f *fixture) sig(b []byte) []byte { return ed25519.Sign(f.priv, b) }
@@ -258,91 +258,6 @@ func TestRejectsUnsignedWhenEnforced(t *testing.T) {
 	f.m.Keys, f.m.RequireSig = nil, false
 	if err := f.m.Install(context.Background(), "", false); err != nil {
 		t.Fatalf("allowed without keys: %v", err)
-	}
-}
-
-func stage(t *testing.T, f *fixture, data []byte) string {
-	t.Helper()
-	p, err := f.m.StageUpload(bytes.NewReader(data))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
-func TestUploadUnsignedWithoutKeys(t *testing.T) {
-	pkg := apkovl(t, goodFiles...)
-	f := newFixture(t, "v0.2.0", "dev", nil, "")
-	f.m.Keys, f.m.RequireSig = nil, false
-	if err := f.m.InstallStaged(stage(t, f, pkg), "x.apkovl.tar.gz", nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	if read(t, filepath.Join(f.boot, apkovlName)) != string(pkg) || f.restarts != 1 {
-		t.Fatal("uploaded file was not installed")
-	}
-}
-
-func TestUploadRequiresSignatureWhenEnforced(t *testing.T) {
-	pkg := apkovl(t, goodFiles...)
-	f := newFixture(t, "v0.2.0", "v0.1.6", nil, "")
-	name := "minenewpeon-v0.2.0-alpine-armv6.apkovl.tar.gz"
-	p := stage(t, f, pkg)
-	if err := f.m.InstallStaged(p, name, nil, nil); err == nil || f.restarts != 0 {
-		t.Fatal("upload without signature must be rejected")
-	}
-	s := sha256.Sum256(pkg)
-	sums := []byte(hex.EncodeToString(s[:]) + "  " + name + "\n")
-	if err := f.m.InstallStaged(stage(t, f, pkg), name, sums, f.sig(sums)); err != nil {
-		t.Fatalf("valid signed upload: %v", err)
-	}
-	if f.restarts != 1 {
-		t.Fatal("restart expected")
-	}
-	// a signed list for a different file must not accept this one
-	f2 := newFixture(t, "v0.2.0", "v0.1.6", nil, "")
-	other := sha256.Sum256([]byte("other"))
-	bad := []byte(hex.EncodeToString(other[:]) + "  " + name + "\n")
-	if err := f2.m.InstallStaged(stage(t, f2, pkg), name, bad, f2.sig(bad)); err == nil || f2.restarts != 0 {
-		t.Fatal("checksum mismatch must be rejected")
-	}
-	if read(t, filepath.Join(f2.boot, apkovlName)) != "old" {
-		t.Fatal("boot partition must stay untouched")
-	}
-}
-
-func TestUploadRejectsBadArchive(t *testing.T) {
-	f := newFixture(t, "v0.2.0", "dev", nil, "")
-	f.m.Keys, f.m.RequireSig = nil, false
-	if err := f.m.InstallStaged(stage(t, f, []byte("not a gzip")), "x", nil, nil); err == nil || f.restarts != 0 {
-		t.Fatal("invalid archive must be rejected")
-	}
-	if read(t, filepath.Join(f.boot, apkovlName)) != "old" {
-		t.Fatal("boot partition must stay untouched")
-	}
-}
-
-func TestUploadRejectsOtherArchAndDowngrade(t *testing.T) {
-	pkg := apkovl(t, goodFiles...)
-	s := sha256.Sum256(pkg)
-	try := func(name, current string) (*fixture, error) {
-		f := newFixture(t, "v0.2.0", current, nil, "")
-		sums := []byte(hex.EncodeToString(s[:]) + "  " + name + "\n")
-		return f, f.m.InstallStaged(stage(t, f, pkg), name, sums, f.sig(sums))
-	}
-	// validly signed, but built for another architecture
-	if f, err := try("minenewpeon-v0.2.0-alpine-armv7.apkovl.tar.gz", "v0.1.6"); err == nil || f.restarts != 0 {
-		t.Fatal("package for another architecture must be rejected")
-	}
-	// validly signed, but older than the installed version
-	if f, err := try("minenewpeon-v0.1.0-alpine-armv6.apkovl.tar.gz", "v0.1.6"); err == nil || f.restarts != 0 {
-		t.Fatal("downgrade must be rejected")
-	}
-	// same version (reinstall) and a newer one are fine
-	if f, err := try("minenewpeon-v0.1.6-alpine-armv6.apkovl.tar.gz", "v0.1.6"); err != nil || f.restarts != 1 {
-		t.Fatalf("reinstall of the same version: %v", err)
-	}
-	if f, err := try("minenewpeon-v0.3.0-alpine-armv6.apkovl.tar.gz", "v0.1.6"); err != nil || f.restarts != 1 {
-		t.Fatalf("newer version: %v", err)
 	}
 }
 
@@ -554,6 +469,8 @@ type fakeSlots struct {
 	base     int
 	trial    string
 	cleared  bool
+	m        *Manager
+	status   Status // status seen while the boot set was written
 }
 
 func (s *fakeSlots) Ready() (slot.Layout, error) {
@@ -566,6 +483,9 @@ func (s *fakeSlots) Ready() (slot.Layout, error) {
 func (s *fakeSlots) WriteSet(r io.Reader, base int) error {
 	b, err := io.ReadAll(r)
 	s.got, s.base = b, base
+	if s.m != nil {
+		s.status = s.m.Status()
+	}
 	if err != nil {
 		return err
 	}
@@ -582,9 +502,13 @@ func TestInstallIntoSlot(t *testing.T) {
 	f := newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, goodFiles...), "")
 	f.slot = []byte("pretend boot set")
 	fs := &fakeSlots{}
+	fs.m = f.m
 	f.m.Slots = fs
 	if err := f.m.Install(context.Background(), "", false); err != nil {
 		t.Fatal(err)
+	}
+	if fs.status.Total != int64(len(f.slot)) || fs.status.Done != int64(len(f.slot)) {
+		t.Fatalf("progress %d of %d bytes", fs.status.Done, fs.status.Total)
 	}
 	if string(fs.got) != "pretend boot set" || fs.trial != "v0.2.0" {
 		t.Fatalf("slot write %q, trial %q", fs.got, fs.trial)

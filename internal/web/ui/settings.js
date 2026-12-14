@@ -2,16 +2,21 @@ const $ = s => document.querySelector(s);
 // Full-screen overlay while saving (slow devices take a few seconds).
 // Running clock in the overlay during an update: red for the first two minutes, then green.
 let clockTimer = null;
+let clockT0 = 0, clockGrey = false;
+// The clock is grey while the update is downloaded and written (nothing to wait for yet). When the device
+// restarts it starts again from 0: red while the restart is still running, green when it should be back.
 const startClock = () => {
-  const el = $('#busyclock'), t0 = Date.now();
+  const el = $('#busyclock');
+  clockT0 = Date.now(); clockGrey = true;
   el.hidden = false;
   const tick = () => {
-    const s = Math.floor((Date.now() - t0) / 1000);
+    const s = Math.floor((Date.now() - clockT0) / 1000);
     el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-    el.className = 'clock ' + (s < 120 ? 'red' : 'green');
+    el.className = 'clock ' + (clockGrey ? 'grey' : s < 120 ? 'red' : 'green');
   };
   clearInterval(clockTimer); tick(); clockTimer = setInterval(tick, 1000);
 };
+const restartClock = () => { clockT0 = Date.now(); clockGrey = false; };
 const stopClock = () => { clearInterval(clockTimer); $('#busyclock').hidden = true; };
 const busy = t => { $('#busytext').textContent = t; $('#busylink').hidden = true; $('#busy').hidden = false; stopClock(); };
 const signedOut = () => {
@@ -165,8 +170,16 @@ function pollUpdate(tag) {
       const st = u.status || {};
       if (st.state === 'error') { stopClock(); $('#busy').hidden = true; $('#umsg').textContent = 'Update failed: ' + st.message; return; }
       if (st.state === 'idle' || down) { finished(); return; }
-      if (st.state === 'restarting') restarting = true;
-      $('#busytext').textContent = (stateText[st.state] || 'Working...') + ' Do not unplug the device.';
+      if (st.state === 'restarting' && !restarting) { restarting = true; restartClock(); }
+      const bar = $('#busybar'), mb = n => Math.round(n / 1048576);
+      if (st.state === 'loading' && st.total > 0 && st.done > 0) {
+        const pct = Math.min(100, Math.floor(st.done * 100 / st.total));
+        bar.hidden = false; bar.value = pct;
+        $('#busytext').textContent = 'Writing the new system into the second boot slot: ' + pct + ' % (' + mb(st.done) + ' of ' + mb(st.total) + ' MB). Do not unplug the device.';
+      } else {
+        bar.hidden = true;
+        $('#busytext').textContent = (stateText[st.state] || 'Working...') + ' Do not unplug the device.';
+      }
     } catch (e) {
       clearTimeout(timer);
       if (restarting) {
@@ -179,19 +192,3 @@ function pollUpdate(tag) {
   };
   poll();
 }
-
-// Install from an uploaded file (no download). Same checks and the same progress display as the normal update.
-$('#uup').onclick = async () => {
-  const file = $('#ufile').files[0];
-  if (!file) { $('#umsg').textContent = 'Choose the update file first.'; return; }
-  const fd = new FormData();
-  if ($('#usums').files[0]) fd.append('sums', $('#usums').files[0]);
-  if ($('#usig').files[0]) fd.append('sig', $('#usig').files[0]);
-  fd.append('file', file); // the file goes last so that the checksum list and signature arrive first
-  busy('Uploading...');
-  try {
-    const r = await fetch('/api/update/upload', { method: 'POST', body: fd });
-    if (!r.ok) { $('#busy').hidden = true; $('#umsg').textContent = await r.text(); return; }
-  } catch (e) { $('#busy').hidden = true; $('#umsg').textContent = String(e); return; }
-  pollUpdate('the uploaded file');
-};
