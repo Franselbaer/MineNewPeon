@@ -46,7 +46,7 @@ func apiSetup(t *testing.T) (*Server, *countRT, http.Handler, string) {
 	token := "mnp_testtoken1234567890"
 	_ = st.Update(func(c *config.Config) {
 		c.PasswordHash = h
-		c.API.Enabled = true
+		c.API.Enabled, c.API.MetricsEnabled = true, true
 		c.API.Tokens = []config.APIToken{{ID: "t1", Name: "test", Scope: "read", Hash: hashToken(token), Hint: "7890"}}
 	})
 	rt := &countRT{}
@@ -332,5 +332,75 @@ func TestAPISettingsValidation(t *testing.T) {
 		if c := do(h, "POST", "/api/apiconf", bad, "geheimgeheim", nil).Code; c != 400 {
 			t.Fatalf("%s: %d", bad, c)
 		}
+	}
+}
+
+func TestMetrics(t *testing.T) {
+	_, _, h, token := apiSetup(t)
+	if c := apiGet(h, "/metrics", "", nil).Code; c != 401 {
+		t.Fatalf("without token: %d", c)
+	}
+	w := apiGet(h, "/metrics", token, nil)
+	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/plain; version=0.0.4") {
+		t.Fatalf("%d %v", w.Code, w.Header())
+	}
+	body := w.Body.String()
+	for _, want := range []string{
+		"# TYPE minenewpeon_hashrate_hashes_per_second gauge\n",
+		"minenewpeon_hashrate_hashes_per_second 5e+06\n",
+		"minenewpeon_miner_up 0\n", // no pool enabled in the test configuration
+		"minenewpeon_info{version=\"test\",miner_version=\"fake 1.0\"} 1\n",
+		"minenewpeon_pool_up{url=\"x\"} 1\n",
+		"minenewpeon_load{period=\"1m\"} ",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q in:\n%s", want, body)
+		}
+	}
+	for _, line := range strings.Split(strings.TrimSpace(body), "\n") {
+		if line == "" || strings.HasPrefix(line, "# HELP ") || strings.HasPrefix(line, "# TYPE ") {
+			continue
+		}
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			t.Errorf("bad line %q", line)
+		}
+	}
+	tag := w.Header().Get("ETag")
+	if c := apiGet(h, "/metrics", token, map[string]string{"If-None-Match": tag}).Code; c != 304 {
+		t.Fatalf("If-None-Match: %d", c)
+	}
+	if got := metricLabel("a\"b\\c\nd"); got != `a\"b\\c\nd` {
+		t.Fatalf("label escape: %s", got)
+	}
+}
+
+func TestSystemMemory(t *testing.T) {
+	_, _, h, token := apiSetup(t)
+	var out apiSystemOut
+	if err := json.Unmarshal(apiGet(h, "/api/v1/system", token, nil).Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	s := out.System
+	if s.MemTotal < 0 || s.MemAvailable > s.MemTotal || s.MemUsedPercent < 0 || s.MemUsedPercent > 100 {
+		t.Fatalf("memory: %+v", s)
+	}
+}
+
+func TestAPISwitchesAreSeparate(t *testing.T) {
+	s, _, h, token := apiSetup(t)
+	_ = s.Cfg.Update(func(c *config.Config) { c.API.Enabled, c.API.MetricsEnabled = true, false })
+	if c := apiGet(h, "/api/v1/status", token, nil).Code; c != 200 {
+		t.Fatalf("REST on, metrics off: REST %d", c)
+	}
+	if c := apiGet(h, "/metrics", token, nil).Code; c != 404 {
+		t.Fatalf("REST on, metrics off: metrics %d", c)
+	}
+	_ = s.Cfg.Update(func(c *config.Config) { c.API.Enabled, c.API.MetricsEnabled = false, true })
+	if c := apiGet(h, "/api/v1/status", token, nil).Code; c != 404 {
+		t.Fatalf("REST off, metrics on: REST %d", c)
+	}
+	if c := apiGet(h, "/metrics", token, nil).Code; c != 200 {
+		t.Fatalf("REST off, metrics on: metrics %d", c)
 	}
 }

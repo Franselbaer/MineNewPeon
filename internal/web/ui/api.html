@@ -2,9 +2,10 @@
 <title>MineNewPeon Api</title><link rel="stylesheet" href="style.css"></head><body>
 <nav id="nav"></nav><script src="nav.js"></script>
 <main><h1>Api</h1>
-<p>Read-only interface for scripts and monitoring tools: <code>GET /api/v1/status</code>, <code>/api/v1/devices</code>, <code>/api/v1/pools</code> and <code>/api/v1/system</code>. It answers JSON, only over HTTPS and only with a token in the header <code>Authorization: Bearer &lt;token&gt;</code>. Without a valid token it gives no information.</p>
+<p>Read-only interfaces for scripts and monitoring tools: <code>GET /api/v1/status</code>, <code>/api/v1/devices</code>, <code>/api/v1/pools</code> and <code>/api/v1/system</code> (JSON), and <code>/metrics</code> (Prometheus). Each is a service with its own switch, off until you switch it on; they share the tokens. They answer only over HTTPS and only with a token in the header <code>Authorization: Bearer &lt;token&gt;</code>. Without a valid token it gives no information.</p>
 <form id="f"><h3>Settings</h3>
-<p><label><input name="enabled" type="checkbox"> Interface on</label></p>
+<p><label><input name="enabled" type="checkbox"> Service <code>/api/v1</code> (REST, JSON)</label></p>
+<p><label><input name="metrics_enabled" type="checkbox"> Service <code>/metrics</code> (Prometheus)</label></p>
 <p>Cache time (seconds) <i class="info" tabindex="0" title="All answers come from one status snapshot that is at most this old. The miner is asked once per interval, however many clients ask. 5 to 3600.">i</i> <input name="cache_secs" type="number" min="5" max="3600" required></p>
 <p>Requests per minute and token <i class="info" tabindex="0" title="More requests answer HTTP 429 with a Retry-After header. 0 means no limit.">i</i> <input name="rate_limit" type="number" min="0" max="6000" required></p>
 <p>Requests per minute and address without a valid token <i class="info" tabindex="0" title="Slows down guessing. Requests over the limit answer HTTP 429. 1 to 600.">i</i> <input name="rate_limit_anon" type="number" min="1" max="600" required></p>

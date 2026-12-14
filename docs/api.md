@@ -1,6 +1,6 @@
 # Monitoring API (v1)
 
-Read-only JSON interface for scripts and monitoring tools. It is off until you switch it on on the page **Api** of the web interface.
+Read-only JSON interface for scripts and monitoring tools. It is off until you switch it on on the page **Api** of the web interface. The REST interface (`/api/v1`) and `/metrics` are switched on and off separately; they share the tokens.
 
 ## Access
 
@@ -25,10 +25,35 @@ All `GET` (and `HEAD`), version in the path. Field names will not change inside 
 | `/api/v1/status` | summary: miner state, hashrate (MH/s), shares, hardware errors, device count, system values, alerts |
 | `/api/v1/devices` | one entry per mining device (temperature, MH/s, shares, errors, last share) |
 | `/api/v1/pools` | pools as the miner reports them (status, shares, last share) |
-| `/api/v1/system` | CPU temperature, load, uptime of the device |
+| `/api/v1/system` | CPU temperature, load, uptime and memory (`mem_total_bytes`, `mem_available_bytes`, `mem_used_percent`) of the device |
+| `/metrics` | the same data in the Prometheus text format, see below |
 
 `miner.state` is `running`, `no_pool` (no pool enabled, the miner is stopped on purpose) or `error` (the miner does not answer,
 with `miner.error`). Every answer has `api_version` and `generated_at` (time of the snapshot, UTC).
+
+## Prometheus and Grafana
+
+`GET /metrics` gives the snapshot in the Prometheus text format (base units: seconds, bytes, hashes per second). It uses the same
+token, cache and rate limit as `/api/v1`. Scrape no more often than the cache time (default 300 s; an interval of 60 s is fine
+too, the answer then repeats). Prometheus example:
+
+```
+scrape_configs:
+  - job_name: minenewpeon
+    scrape_interval: 60s
+    scheme: https
+    authorization:
+      credentials: mnp_...        # or credentials_file
+    tls_config:
+      insecure_skip_verify: true  # or ca_file: minenewpeon.pem
+    static_configs:
+      - targets: ["minenewpeon.local"]
+```
+
+Grafana reads the data from Prometheus (data source type Prometheus). Metrics: `minenewpeon_hashrate_hashes_per_second`,
+`minenewpeon_device_hashrate_hashes_per_second{device="BES0"}`, `minenewpeon_pool_up{url="..."}`, `minenewpeon_accepted_shares_total`,
+`minenewpeon_cpu_temperature_celsius`, `minenewpeon_load{period="1m"}`, `minenewpeon_memory_available_bytes` and more.
+Values the miner does not report (a device temperature of 0) are left out.
 
 ## Cache
 

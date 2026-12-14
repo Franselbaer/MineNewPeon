@@ -7,6 +7,7 @@ async function load() {
   const c = await (await fetch('/api/apiconf')).json();
   const f = $('#f');
   f.enabled.checked = c.enabled;
+  f.metrics_enabled.checked = c.metrics_enabled;
   f.cache_secs.value = c.cache_secs;
   f.rate_limit.value = c.rate_limit;
   f.rate_limit_anon.value = c.rate_limit_anon;
@@ -35,7 +36,7 @@ async function load() {
 $('#f').onsubmit = async e => {
   e.preventDefault();
   const f = e.target;
-  const r = await post('/api/apiconf', {enabled: f.enabled.checked, cache_secs: +f.cache_secs.value, rate_limit: +f.rate_limit.value, rate_limit_anon: +f.rate_limit_anon.value});
+  const r = await post('/api/apiconf', {enabled: f.enabled.checked, metrics_enabled: f.metrics_enabled.checked, cache_secs: +f.cache_secs.value, rate_limit: +f.rate_limit.value, rate_limit_anon: +f.rate_limit_anon.value});
   say($('#msg1'), r.ok ? 'Saved.' : await r.text());
   if (r.ok) load();
 };
