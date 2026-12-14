@@ -99,7 +99,7 @@ func (m *Manager) refreshLocked() (bool, error) {
 	if m.cert == nil {
 		m.loadServer()
 	}
-	if m.cert != nil && sansMatch(m.leaf, dns, ips) && m.now().Add(renewBefore).Before(m.leaf.NotAfter) {
+	if m.cert != nil && sansCover(m.leaf, dns, ips) && m.now().Add(renewBefore).Before(m.leaf.NotAfter) {
 		return false, nil
 	}
 	if err := m.issueLocked(dns, ips); err != nil {
@@ -198,12 +198,23 @@ func fingerprint(der []byte) string {
 	return strings.Join(parts, ":")
 }
 
-// sansMatch compares the names and addresses in the certificate with the wanted ones.
-func sansMatch(leaf *x509.Certificate, dns []string, ips []net.IP) bool {
-	a, b := slices.Clone(leaf.DNSNames), slices.Clone(dns)
-	slices.Sort(a)
-	slices.Sort(b)
-	return slices.Equal(a, b) && slices.Equal(ipStrings(leaf.IPAddresses), ipStrings(ips))
+// sansCover tells whether the certificate already holds every wanted name and address. Names and addresses
+// that are no longer wanted do not matter: a missing address right after boot (the network is not up yet)
+// must not replace the certificate, because a new certificate makes the browser warn again. Stale entries
+// disappear at the next renewal.
+func sansCover(leaf *x509.Certificate, dns []string, ips []net.IP) bool {
+	for _, n := range dns {
+		if !slices.Contains(leaf.DNSNames, n) {
+			return false
+		}
+	}
+	have := ipStrings(leaf.IPAddresses)
+	for _, s := range ipStrings(ips) {
+		if !slices.Contains(have, s) {
+			return false
+		}
+	}
+	return true
 }
 
 func ipStrings(ips []net.IP) []string {

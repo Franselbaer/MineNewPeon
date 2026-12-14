@@ -8,6 +8,9 @@
 <p><input name="password" type="password" placeholder="New password (min. 8)" autocomplete="new-password" minlength="8" required></p>
 <p><input name="repeat" type="password" placeholder="Repeat password" autocomplete="new-password" minlength="8" required></p>
 <button>Save and sign in</button> <span id="msg0"></span></form>
+<div id="initrestore" hidden><details><summary>Restore from a backup instead</summary>
+<p>Choose the backup file (<code>minenewpeon-backup-….json</code>) you downloaded from the old system. It brings the pools, time zone and password of that system.</p>
+<p><input id="ifile" type="file" accept=".json"> <button id="irestore" type="button">Restore</button> <span id="imsg"></span></p></details></div>
 <form id="s" hidden><h3>General</h3>
 <p>Time zone <i class="info" tabindex="0" title="Name from the IANA list, for example Europe/Berlin. Used for the time shown in the web interface.">i</i> <input name="timezone" placeholder="Europe/Berlin"></p>
 <h3>Mining</h3>
@@ -18,9 +21,18 @@
 <p><input name="password" type="password" placeholder="New password (min. 8)" autocomplete="new-password" minlength="8" required></p>
 <p><input name="repeat" type="password" placeholder="Repeat password" autocomplete="new-password" minlength="8" required></p>
 <button>Change password</button> <span id="msg2"></span></form>
+<form id="b" hidden><h3>Backup and restore</h3>
+<p>The backup file holds your pools with their logins, time zone, expected values and the password. Keep it private. Make one before you write a new image to the card, because a new image starts with empty settings. On the new system you can restore it on the first setup page, or copy it to the boot partition (the drive <code>ALPINE</code>) as <code>minenewpeon-backup.json</code> before the first start.</p>
+<p><a id="bdl" href="/api/backup" download>Download backup</a></p>
+<p>Restore from a file <input id="bfile" type="file" accept=".json"> <button id="brestore" type="button">Restore</button> <span id="bmsg"></span></p></form>
 <form id="u" hidden><h3>Software update</h3>
 <p id="uinfo">Checking...</p>
 <p id="unotes" hidden></p>
+<div id="ubreak" hidden><p><b>Breaking changes in this version:</b></p><ul id="ubreaklist"></ul>
+<label><input id="uack" type="checkbox"> I have read this and want to continue.</label></div>
+<div id="unew" hidden><p id="unewtext"></p><ul id="unewlist"></ul>
+<p><a id="unewbackup" href="/api/backup" download>Download a backup of your settings first</a> &middot;
+<a id="unewguide" href="https://github.com/Franselbaer/MineNewPeon/blob/main/docs/install.md#keep-your-settings-across-a-new-image-backup" target="_blank" rel="noopener">How to write the new image and restore the backup</a></p></div>
 <button id="ubtn" hidden type="button"></button> <span id="umsg"></span>
 <div id="uvers" hidden><h4>Other versions</h4><p>Install an older or another version. Your settings, password and pools stay, but an older version may not know newer settings.</p><ul id="uverlist"></ul></div>
 <details><summary>Install from a file</summary>

@@ -91,6 +91,90 @@ Sources: [BIP repository](https://github.com/bitcoin/bips) (BIP 54, 110, 141, 14
 [ckpool](https://github.com/ckolivas/ckpool), [libblkmaker](https://github.com/bitcoin/libblkmaker),
 [luke-jr/bfgminer](https://github.com/luke-jr/bfgminer).
 
+## Which miner hardware BFGMiner does not know (research, 2026-12-14)
+
+Checked in the source of the fork (driver list, `README.ASIC`, `configure.ac`) and in the sources of the actively
+maintained `cgminer` fork of Kano (`kanoi/cgminer`, last commit 2026-07-02, GPL-3.0; the GekkoScience driver is in
+`driver-gekko.c`, 7.6k lines).
+
+| Device | Chip | BFGMiner (fork, from 5.5.5) | Note |
+|---|---|---|---|
+| Block Erupter (AMU, BES), Antminer U1 to U3, Cairnsmore, other Icarus devices | various | yes (`icarus`, `antminer`, `erupter`) | what the devices in use run on |
+| GekkoScience Compac | BM1384 | yes, through the `antminer` driver (`--set compac:clock=...`) | in `README.ASIC` |
+| GekkoScience 2Pac | BM1384 | probably (same chip), untested | |
+| GekkoScience NewPac | BM1387 | **no** | no BM1387 code in the tree |
+| GekkoScience Compac F | BM1397 | **no** | the most common USB stick today |
+| GekkoScience Terminus R606/R909 | BM1387/BM1397 class | **no** | hubs with many chips |
+| Boards with the newer chips BM1362 and BM1370 | BM1362, BM1370 | **no** | the Gekko driver of Kano already handles them |
+| Avalon Nano (2018, A3233 dongle) | A3233 | probably through the Icarus protocol | |
+| Avalon Nano 3 and 3S (2024) | A3197S class | not applicable | stand-alone devices with their own firmware, web interface and pool settings; no host miner is needed |
+| Bitaxe, NerdQAxe, NerdMiner (ESP32 boards) | BM1366/1368/1370 and software | not applicable | speak Stratum themselves, no USB miner protocol |
+| Antminer S9 and newer, Whatsminer | | not applicable | stand-alone devices |
+
+So the gap is the **GekkoScience family from the NewPac on** (NewPac, Compac F, Terminus). They are the sensible USB sticks
+for a Raspberry Pi host today.
+
+### Ways to close the gap
+
+1. **Offer Kano's `cgminer` as a second miner in MineNewPeon** (recommended first step). The supervisor, the miner packages
+   (install, switch, fall back) and the cgminer-style API on port 4028 already exist, and `cgminer` speaks the same API. It
+   supports the Gekko sticks and, according to the fork's README, Icarus devices on the same machine. Needed: build it for
+   Alpine (musl) on armv6, armv7 and aarch64 as packages in the same release format as the BFGMiner ones, a device-scan
+   configuration for it, and a note in the interface about which miner suits which stick. Cost: a build workflow and tests,
+   no driver work. It keeps one miner running at a time, as today.
+2. **Port the Gekko driver to BFGMiner.** The driver is tied to cgminer's USB layer (`usb_write`, `usb_transfer_data`,
+   direct CP210x GPIO control for reset and power) and to its work and thread model. BFGMiner has a different low-level layer
+   (`lowl-usb`, `lowl-vcom`) and device API, so this is a real port of several thousand lines, with hardware tests that need
+   the sticks. License is compatible (GPL-3.0). Worth it only if running BFGMiner and these sticks together is a goal.
+3. **Do nothing for the sticks** and document that they need `cgminer`.
+
+Recommendation: (1) after the Alpine step, as a separate feature. (2) only if (1) shows a concrete need. A different idea
+outside this document: MineNewPeon could also *monitor* stand-alone miners on the network (Bitaxe, Nano 3S) through their HTTP
+APIs, next to its own USB devices; that belongs to the monitoring round.
+
+Open: which of these devices are in use. Only the USB miners of the testing rig (AMU, BES) are known to work today.
+
+### Version rolling (AsicBoost, BIP 310) belongs to the new sticks
+
+The newer chips (BM1387, BM1397 and later) reach their rated efficiency only with **version rolling**: the pool allows the
+miner to change bits of the block version, and the chip uses several midstates per job. It is a Stratum V1 extension
+(`mining.configure`, BIP 310), not Stratum V2. BFGMiner does not send `mining.configure` (checked in the fork) and has no
+handling for the version bits, so even a ported driver for these chips would run without it.
+
+How it works in the `cgminer` of Kano (`util.c`, `cgminer.c`, `driver-gekko.c`), as a reference:
+
+1. After the connection the miner sends `mining.configure` with `version-rolling` and the mask `ffffffff`.
+2. The pool answers with `version-rolling: true` and the mask it allows (`version-rolling.mask`). The miner stores it per pool.
+3. A driver that supports it asks for the mask. The work gets the rolled version bits per midstate (`vmask`).
+4. When a nonce is found, the share is submitted with the version bits as the additional last parameter of `mining.submit`.
+5. `--gekko-noboost` switches it off for the Gekko sticks; without a mask from the pool the device mines with one midstate.
+
+For BFGMiner this is a closed piece of work that has to come together with the driver of such a chip:
+`mining.configure` and the mask per pool in the Stratum code, the version bits in the work structure and in the share
+submission, and multi-midstate jobs in the driver. Devices of the Icarus family (AMU, BES) gain nothing from it.
+
+Consequence for the options above: with option 1 (`cgminer` as a second miner) version rolling comes along for free; with
+option 2 (porting the driver) it is part of the port and must not be left out, otherwise the sticks run at a fraction of their
+efficiency. Whichever way is chosen, new sticks are only supported properly once version rolling works.
+
+## Solo mining with an own node: addresses and `libblkmaker` (checked 2026-12-14)
+
+In pool mode (Stratum V1) the pool builds coinbase and Merkle tree, so changes to transaction formats or signature schemes
+do not reach the miner: BFGMiner contains no signature code (no secp256k1, no EC calls). Only **solo mining against an own
+node** (`getblocktemplate`) builds the block in the miner, through the bundled library `libblkmaker`:
+
+- The payout address becomes the output script of the coinbase through `blkmk_address_to_script` (`libblkmaker`, `base58.c`)
+  and `libbase58`. This handles **Base58 addresses only** (`1...` and `3...`, the tests use exactly those). `bech32` and
+  `bech32m` addresses (`bc1q...`, `bc1p...`, Taproot) are not handled; there is no `bech32` code in the library at all.
+- `libblkmaker` knows the `segwit` rule and computes the witness commitment, so blocks with witness data are built correctly.
+- The library is archived; the last commit is from 2018-02-19. It will not get new address or output types.
+
+What this means: a new address or output type (Bech32m already today, a post-quantum output type once there is consensus
+and an activation; at the time of writing there is none) cannot be used as a solo payout address. Pool mining is not
+affected, because there the pool parses the user name. If solo mining against an own node is to be supported properly:
+add `bech32`/`bech32m` decoding next to `blkmk_address_to_script` (small, self-contained) and take `libblkmaker` into the fork
+as a maintained copy instead of a submodule. No action before there is a use for it.
+
 ## Stale and discarded work on fast pool changes
 
 Observation (maintainer, 2026-12-12, about 8 GH/s, good experience with public-pool.io): on shared pools new work can arrive

@@ -104,6 +104,24 @@ func TestRenewOnSANChange(t *testing.T) {
 	}
 }
 
+// An address that disappears (network not up yet after a reboot) must not replace the certificate.
+func TestNoRenewWhenNamesDisappear(t *testing.T) {
+	m, src, _ := newTest(t)
+	first := current(t, m, "pi.local")
+	src.ips = nil
+	src.dns = []string{"minenewpeon.local"}
+	if renewed, err := m.Refresh(); err != nil || renewed {
+		t.Fatalf("fewer names: renewed=%v err=%v", renewed, err)
+	}
+	if current(t, m, "pi.local").SerialNumber.Cmp(first.SerialNumber) != 0 {
+		t.Fatal("certificate was replaced")
+	}
+	src.dns = []string{"minenewpeon.local", "other.local"}
+	if renewed, _ := m.Refresh(); !renewed {
+		t.Fatal("a new name must renew")
+	}
+}
+
 func TestRenewOnExpiry(t *testing.T) {
 	m, _, clk := newTest(t)
 	first := current(t, m, "pi.local")
@@ -222,7 +240,7 @@ func TestNames(t *testing.T) {
 	if !slices.Equal(dns, want) {
 		t.Fatalf("Namen: %v", dns)
 	}
-	if len(ips) != 2 || ips[0].String() != "192.168.1.5" || ips[1].String() != "fe80::1" {
+	if len(ips) != 1 || ips[0].String() != "192.168.1.5" {
 		t.Fatalf("IPs: %v", ips)
 	}
 	dns, _ = Names("bad_name!", nil, nil)

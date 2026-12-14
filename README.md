@@ -32,6 +32,7 @@ Note: the Raspberry Pi 1 is supported but slow. Booting takes several minutes an
 | BFGMiner as the default miner, supervised and restarted, scans all serial ports so USB sticks are found | built |
 | Pools: priority by order, switch on and off, suggestions for slow miners (solo and shared) | built |
 | Diagnostics page: kernel messages, USB devices, drivers, memory, storage and RAM file systems, largest processes, miner output, pool connection test | built |
+| Backup and restore of the settings (download, restore on the first setup page or from a file on the boot partition) | built |
 | Update from the web interface without losing settings (download or upload, last three versions, go back) | built |
 | Functional test in the pipeline: real BFGMiner 5.5.0, mock pool, CPU mining with a time limit | built |
 | BFGMiner fork with packages for amd64, arm64, armhf and Alpine (armv6, armv7, aarch64) | built |

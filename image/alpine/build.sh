@@ -68,6 +68,12 @@ rl default networking ntpd udev-postmount minenewpeon
 rl shutdown mount-ro killprocs savecache
 (cd "$W/ov" && sudo tar --owner=0 --group=0 -czf "$W/boot/minenewpeon.apkovl.tar.gz" .)
 
+# Base marker: generation of the system underneath the daemon. Updates never replace this file; the
+# daemon refuses update packages that need a higher generation (see docs/design.md).
+base=$(sed -n 's/.*"base": *\([0-9][0-9]*\).*/\1/p' "$(dirname "$0")/release-info.json" | head -1)
+[ -n "$base" ] || { echo "ERROR: no base generation in release-info.json"; exit 1; }
+echo "$base" > "$W/boot/minenewpeon-base"
+
 [ -z "${APKOVL_OUT:-}" ] || cp "$W/boot/minenewpeon.apkovl.tar.gz" "$APKOVL_OUT"
 
 # 4. Image with two partitions: boot (FAT32) and data (ext4)

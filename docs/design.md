@@ -12,7 +12,9 @@ Menu: Status, Pools, Miner, Settings, HTTPS, Diagnostics.
   off. Saving restarts the miner with the new configuration.
 - **Miner**: installed and available BFGMiner versions, install and switch (see below).
 - **Settings**: first setup (password and time zone on one page), time zone, expected device count and hashrate (warning
-  when below), change password, software update. A `language` field exists in the configuration; the translated interface
+  when below), change password, backup and restore of the settings (package `internal/backup`: pools, time zone, expected values,
+  miner arguments and password hash as a versioned JSON file; restore through the interface, also while the default password
+  applies, or from `minenewpeon-backup.json` on the boot partition on the first start), software update. A `language` field exists in the configuration; the translated interface
   (German, English, Spanish, French, English default) is planned.
 - **HTTPS**: certificate fingerprint, expiry and names.
 - **Diagnostics**: kernel messages, USB devices, serial ports, drivers, udev state, uptime/load/CPU temperature, memory (with tmpfs
@@ -132,6 +134,30 @@ limit), remount the boot partition read-write, write `.new`, fsync, verify, keep
 read-only, reboot. A package can also be uploaded from the browser. When signatures are enforced, an uploaded package must be
 named for this device and must not go backwards.
 
+#### Base generation and release info file
+
+An update package replaces only the overlay. Changes underneath (Alpine release, kernel, partition layout) need a new
+image. To keep devices from installing a package that does not fit, two small files carry a *base generation*:
+
+- **Base marker** `minenewpeon-base` on the boot partition, written by the image build from `image/alpine/release-info.json`.
+  Updates never replace it. A missing or unreadable marker means generation 1 (all images before the marker existed).
+- **Release info file** `minenewpeon-<tag>-info.json` attached to each release: `{"base": N, "breaking": ["..."]}`. A release
+  without it counts as base 1 without notes.
+
+Rules in `internal/update`:
+
+- A release with `base` higher than the device marker is never installed as an update, also not through "other versions" (the
+  install call refuses it). The page shows "a new version needs a new image", with the notes, a backup download and the link to
+  the guide.
+- A release with `base` above 1 is published as image only (no `...apkovl.tar.gz`, no checksum list under the update
+  names). Devices from before the marker never list such a release at all; devices with the marker list it through its info
+  file and show the notice.
+- `breaking` entries are shown before the update; the page needs a tick, and the install call needs `"ack": true`.
+- The info file is read with a size limit and validated (base 1 to 1000, at most 20 notes of at most 400 characters). An
+  unreadable info file is treated as base 1 without notes for releases that have a package, and hides image-only releases.
+
+To bump the generation for a release, edit `image/alpine/release-info.json` in the release PR.
+
 ## Pipeline (GitHub Actions)
 
 CI runs on pull requests only, so a change is not tested twice:
@@ -181,12 +207,14 @@ its own or Let's Encrypt stays open as a later option.
 - Name list (SAN), determined before issuing:
   - the system host name, `minenewpeon.local` and `localhost`
   - the name the Pi got from DHCP (from the lease of the network service), also with the domain from the lease
-  - all local IP addresses (v4 and v6, without loopback)
+  - the local IPv4 addresses (without loopback and link-local). IPv6 addresses stay out: they change (privacy addresses),
+    and every change would mean a new certificate and a new browser warning; IPv6 users reach the device by its name
 - The daemon checks the list at every service start (so after every reboot) and then once a day. A connection with a name or IP
   that is not in the certificate triggers a re-check at once (at most every 5 minutes). So the check costs nothing while idle, and
-  a DHCP change of the IP is fixed at the next request. If the list differs or the certificate expires in less than 30 days,
-  it issues a new one (same key) and loads it without a restart (`tls.Config.GetCertificate`). The fingerprint changes
-  then and the browser warning can appear again.
+  a DHCP change of the IP is fixed at the next request. If a wanted name or address is missing in the certificate or the certificate expires in less
+  than 30 days, it issues a new one. Names that disappear (for example the IP right after boot, before the network is up) do
+  not replace the certificate; stale entries go away at the next renewal. The new certificate (same key) is loaded without a restart
+  (`tls.Config.GetCertificate`). The fingerprint changes then and the browser warning can appear again.
 - Configuration: `listen_tls` (default `:443`), `http_redirect` (default `true`, HTTP on `listen` answers with 308 to
   `https://<host>/`) and `tls_enabled` (default `true`).
 - HTTP only stays as a deliberate switch for test environments (`tls_enabled: false`).
@@ -218,6 +246,10 @@ in the range of minutes are fine.
 - The Pi Zero models have no Ethernet port and are not supported for now (see above).
 - The older Debian-based images (Raspberry Pi OS Lite with pi-gen) are gone: workflow `image.yml` and `image/stage-mnp` were
   removed when the Alpine images for all models were added.
+
+## A/B boot
+
+Prepared, not released: see [ab-boot.md](ab-boot.md). The Diagnostics page already shows what a device offers.
 
 ## Image build (`image-alpine.yml`)
 
