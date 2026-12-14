@@ -62,10 +62,11 @@ d="$W/ov/opt/minenewpeon/miners/bfgminer/$BFGVER"; mkdir -p "$d"
 tar -xzf "$BFGPKG" -C "$d" --strip-components=2 opt/bfgminer/bin opt/bfgminer/lib
 ln -sfn "$BFGVER" "$W/ov/opt/minenewpeon/miners/bfgminer/current"
 rl() { mkdir -p "$W/ov/etc/runlevels/$1"; shift_=$1; shift; for s in "$@"; do ln -sfn /etc/init.d/$s "$W/ov/etc/runlevels/$shift_/$s"; done; }
-rl sysinit devfs dmesg udev udev-trigger udev-settle cgroups modloop
+rl sysinit devfs dmesg udev udev-trigger udev-settle cgroups mnp-bootmedia modloop
 rl boot modules sysctl hostname bootmisc swclock syslog localmount
 rl default networking ntpd udev-postmount minenewpeon
 rl shutdown mount-ro killprocs savecache
+[ -x "$W/ov/etc/init.d/mnp-bootmedia" ] && [ -L "$W/ov/etc/runlevels/sysinit/mnp-bootmedia" ] || { echo "ERROR: boot media service missing in the overlay"; exit 1; }
 (cd "$W/ov" && sudo tar --owner=0 --group=0 -czf "$W/boot/minenewpeon.apkovl.tar.gz" .)
 
 # Base marker: generation of the system underneath the daemon. Updates never replace this file; the

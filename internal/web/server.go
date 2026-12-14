@@ -39,6 +39,8 @@ type Runtime interface {
 type TLSControl interface {
 	// Info returns the SHA-256 fingerprint, the expiry date and the names and addresses of the certificate.
 	Info() (fingerprint string, expires time.Time, names []string)
+	// CertPEM returns the certificate in PEM form.
+	CertPEM() []byte
 }
 
 type Server struct {
@@ -53,6 +55,7 @@ type Server struct {
 	Update *update.Manager
 
 	auth authCache
+	api  apiState
 }
 
 type Status struct {
@@ -89,8 +92,21 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/diag/pools", s.diagPools)
 	mux.HandleFunc("GET /api/update", s.updateInfo)
 	mux.HandleFunc("POST /api/update/install", s.updateInstall)
+	mux.HandleFunc("GET /api/apiconf", s.apiConf)
+	mux.HandleFunc("POST /api/apiconf", s.setAPIConf)
+	mux.HandleFunc("POST /api/apitoken", s.createAPIToken)
+	mux.HandleFunc("POST /api/apitoken/{id}/revoke", s.revokeAPIToken)
+	mux.HandleFunc("GET /api/cert.pem", s.certPEM)
 	mux.Handle("GET /", cacheStatic(http.FileServerFS(mustSub())))
-	return s.guard(mux)
+	guarded := s.guard(mux)
+	// The monitoring interface has its own token check instead of the browser sign-in.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1" || strings.HasPrefix(r.URL.Path, "/api/v1/") {
+			s.apiV1(w, r)
+			return
+		}
+		guarded.ServeHTTP(w, r)
+	})
 }
 
 // cacheStatic lets the browser keep the embedded interface files for a short time (fewer requests to small devices).
@@ -192,27 +208,7 @@ func anyEnabledPool(pools []config.Pool) bool {
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 	defer cancel()
-	cfg := s.Cfg.Get()
-	st := Status{Version: s.Version, System: system.Read(), MinerUptime: int64(s.RT.MinerUptime().Seconds()), Alerts: []string{}}
-	if !anyEnabledPool(cfg.Pools) {
-		st.MinerState = "no_pool"
-	}
-	b := s.RT.Backend()
-	var err error
-	if st.MinerVersion, err = b.Version(ctx); err == nil {
-		st.Summary, _ = b.Summary(ctx)
-		st.Devices, _ = b.Devices(ctx)
-		st.Pools, _ = b.Pools(ctx)
-	} else {
-		st.MinerError = err.Error()
-	}
-	if cfg.ExpectedDevices > 0 && len(st.Devices) < cfg.ExpectedDevices {
-		st.Alerts = append(st.Alerts, "Fewer devices active than expected")
-	}
-	if cfg.ExpectedMHs > 0 && st.Summary.MHS < cfg.ExpectedMHs {
-		st.Alerts = append(st.Alerts, "Hashrate below the expected value")
-	}
-	writeJSON(w, st)
+	writeJSON(w, s.buildStatus(ctx))
 }
 
 // publicConfig does not let the password hash and pool passwords out.

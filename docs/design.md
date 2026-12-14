@@ -22,8 +22,11 @@ Menu: Status, Pools, Miner, Settings, HTTPS, Diagnostics.
   output (last 60 lines, secrets redacted) and a test of the connection to every configured pool.
 - The original's donation feature is not included.
 
-Planned: monitoring (versioned REST API with token, `/metrics`, SNMP v2c read-only, MQTT with Home Assistant discovery, ntfy).
-All monitoring interfaces share one server-side state cached for about five minutes, so many queries cannot overload a Pi.
+- **Api**: settings and tokens of the monitoring interface (see [api.md](api.md)).
+
+Built: versioned read-only REST API (`/api/v1`, token, cache, rate limit). Planned: `/metrics`, SNMP v2c read-only, MQTT with
+Home Assistant discovery, ntfy. All monitoring interfaces share one server-side state cached for about five minutes by default,
+so many queries cannot overload a Pi.
 
 ## Architecture
 

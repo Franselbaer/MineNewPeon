@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MineNewPeon Api</title><link rel="stylesheet" href="style.css"></head><body>
+<nav id="nav"></nav><script src="nav.js"></script>
+<main><h1>Api</h1>
+<p>Read-only interface for scripts and monitoring tools: <code>GET /api/v1/status</code>, <code>/api/v1/devices</code>, <code>/api/v1/pools</code> and <code>/api/v1/system</code>. It answers JSON, only over HTTPS and only with a token in the header <code>Authorization: Bearer &lt;token&gt;</code>. Without a valid token it gives no information.</p>
+<form id="f"><h3>Settings</h3>
+<p><label><input name="enabled" type="checkbox"> Interface on</label></p>
+<p>Cache time (seconds) <i class="info" tabindex="0" title="All answers come from one status snapshot that is at most this old. The miner is asked once per interval, however many clients ask. 5 to 3600.">i</i> <input name="cache_secs" type="number" min="5" max="3600" required></p>
+<p>Requests per minute and token <i class="info" tabindex="0" title="More requests answer HTTP 429 with a Retry-After header. 0 means no limit.">i</i> <input name="rate_limit" type="number" min="0" max="6000" required></p>
+<p>Requests per minute and address without a valid token <i class="info" tabindex="0" title="Slows down guessing. Requests over the limit answer HTTP 429. 1 to 600.">i</i> <input name="rate_limit_anon" type="number" min="1" max="600" required></p>
+<button>Save</button> <span id="msg1"></span></form>
+<form id="t"><h3>Tokens</h3>
+<p id="notls" class="warn" hidden>HTTPS is turned off, so the interface is also reachable over plain HTTP and tokens travel unencrypted. Turn HTTPS on again if you can.</p>
+<div id="tokens"></div>
+<p id="notokens" hidden>No tokens yet. Without a token nothing can read the interface.</p>
+<p>Name <input name="name" maxlength="40" placeholder="for example Grafana" required></p>
+<p>Rights <select name="scope"><option value="read">read only</option></select></p>
+<button>Create token</button> <span id="msg2"></span>
+<div id="newtoken" class="alert" hidden><p><b>Copy the token now.</b> It is shown only once. If you lose it, revoke it and create a new one.</p>
+<p><code id="tokentext"></code></p><p><button id="copy" type="button">Copy</button> <button id="done" type="button" class="secondary">I have copied it</button></p></div></form>
+<div class="card"><h3>Example and certificate</h3>
+<p><code>curl --cacert minenewpeon.pem -H "Authorization: Bearer &lt;token&gt;" https://&lt;device&gt;/api/v1/status</code></p>
+<p>The certificate belongs to this device. Tools can trust it with the file below, or skip the check (<code>curl -k</code>, in Prometheus <code>insecure_skip_verify: true</code>, in Home Assistant <code>verify_ssl: false</code>). Without a check, someone on your network could read the token.</p>
+<p><a href="/api/cert.pem" download>Download certificate (PEM)</a></p></div>
+</main>
+<script src="api.js"></script></body></html>

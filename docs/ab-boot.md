@@ -130,6 +130,14 @@ also how a device on v0.1.13 gets the first release with this flow (v0.1.13 does
 - The slot that was written by an update boots with explicit options; the first slot (from the image) does not. If both slots
   hold packages of different Alpine versions, the first slot may see the packages of the other one when it searches for
   repositories. It does not matter while both run the same Alpine version; to be watched at the first base change.
+- **Module image (modloop) of the running slot.** Found on hardware (v0.1.16 update from slot B to slot A failed with
+  "Resource busy"): the initramfs leaves the first partition mounted whichever slot was started, and Alpine's `modloop` service
+  takes the module image from the first mounted partition that has one. Slot B therefore ran with the modules of slot A, the
+  file was open as a loop device, and clearing slot A left an open deleted file that made the read-only remount fail. Worse,
+  a rollback into slot B after an update of slot A would have loaded the modules of the new system. The overlay now has the
+  service `mnp-bootmedia` (sysinit, before `modloop`): it reads the slot from `apkovl=` on the command line, unmounts the other
+  slot's partition and mounts its own at `/media/<disk><n>`. Then each slot uses its own module image and packages, and the
+  other slot is never mounted when the daemon writes it. A device that runs an older overlay needs a new image once.
 - The daemon finds the running slot from the firmware property `partition` and the mount point of that partition
   (`/media/mmcblk0p<n>`). The slot mounted by the initramfs for the second slot is read-write; the daemon remounts it
   read-only at start.

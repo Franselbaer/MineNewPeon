@@ -42,7 +42,8 @@ Note: the Raspberry Pi 1 is supported but slow. Booting takes several minutes an
 | Alpine image for the Pi 1 (ARMv6, about 70 MB, system in RAM, data partition), boot test in an emulator | built, runs on hardware |
 | Alpine images for the Pi 2 and 3 (ARMv7) and the Pi 3, 4 and 5 (AArch64), same layout, boot test in an emulator | built, not yet tried on hardware |
 | Images for the Pi 2 to 5 (armv7, aarch64) | planned, BFGMiner packages are built |
-| Monitoring: versioned REST API with token, `/metrics`, SNMP, MQTT, ntfy | planned |
+| Monitoring: versioned REST API with token, cache and rate limit ([docs/api.md](docs/api.md)) | built |
+| Monitoring: `/metrics`, SNMP, MQTT, ntfy | planned |
 | Translated web interface (German, English, Spanish, French) | planned |
 | Stratum V2 pools through a translator proxy | planned |
 | Raspberry Pi Zero (no Ethernet) | later |

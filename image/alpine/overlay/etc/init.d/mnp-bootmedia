@@ -1,0 +1,33 @@
+#!/sbin/openrc-run
+name="mnp-bootmedia"
+description="Use the boot partition of the running slot for the module image (modloop) and packages"
+
+# The initramfs leaves the first boot partition mounted, whichever slot was started. Alpine looks for the module image
+# (modloop) in all mounted partitions, so slot B would load the modules of slot A, and a later update could not clear
+# slot A (the module image is open there). The slot that was started is the partition named in apkovl= on the kernel
+# command line (the daemon writes it for slot B). Make that one the mounted one, before modloop looks.
+depend() {
+	after devfs dev-mount
+	before modloop
+}
+
+start() {
+	local dev= o name mnt base m
+	for o in $(cat /proc/cmdline 2>/dev/null); do
+		case "$o" in
+			apkovl=/dev/*) dev=${o#apkovl=}; dev=${dev%%:*} ;;
+		esac
+	done
+	# The first slot has no apkovl= device: nothing to do, its partition is the one the initramfs mounted.
+	[ -b "$dev" ] || return 0
+	name=${dev##*/}; mnt=/media/$name; base=${name%[0-9]}
+	for m in /media/${base}[0-9]; do
+		[ "$m" = "$mnt" ] && continue
+		mountpoint -q "$m" 2>/dev/null && { umount "$m" 2>/dev/null || ewarn "cannot unmount $m"; }
+	done
+	if ! mountpoint -q "$mnt" 2>/dev/null; then
+		mkdir -p "$mnt"
+		mount -t vfat -o ro "$dev" "$mnt" || ewarn "cannot mount $dev"
+	fi
+	return 0
+}
