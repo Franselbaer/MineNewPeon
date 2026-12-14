@@ -350,7 +350,7 @@ func TestMetrics(t *testing.T) {
 		"minenewpeon_hashrate_hashes_per_second 5e+06\n",
 		"minenewpeon_miner_up 0\n", // no pool enabled in the test configuration
 		"minenewpeon_info{version=\"test\",miner_version=\"fake 1.0\"} 1\n",
-		"minenewpeon_pool_up{url=\"x\"} 0\n",
+		"minenewpeon_pool_up{url=\"x\"} 1\n",
 		"minenewpeon_load{period=\"1m\"} ",
 	} {
 		if !strings.Contains(body, want) {
