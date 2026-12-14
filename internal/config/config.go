@@ -8,7 +8,43 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
+
+// APIToken is a token of the monitoring interface. Only the SHA-256 of the token is stored; the token itself is shown once
+// when it is created.
+type APIToken struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	// Scope is "read" (the only one in use today) or "write" (prepared).
+	Scope string `json:"scope"`
+
+	// Hash is the SHA-256 of the token, hex.
+	Hash string `json:"hash"`
+
+	// Hint is the last four characters of the token, to tell tokens apart.
+	Hint string `json:"hint"`
+
+	Created time.Time `json:"created"`
+}
+
+// API holds the settings of the monitoring interface (/api/v1).
+type API struct {
+	Enabled bool `json:"enabled"`
+
+	// CacheSecs is how long a status snapshot is served from memory (one query to the miner per interval at most).
+	CacheSecs int `json:"cache_secs"`
+
+	// RateLimit is the number of requests per minute and token (0: no limit).
+	RateLimit int `json:"rate_limit"`
+
+	// RateLimitAnon is the number of requests per minute and address without a valid token.
+	RateLimitAnon int `json:"rate_limit_anon"`
+
+	Tokens []APIToken `json:"tokens"`
+}
 
 type Pool struct {
 	URL     string `json:"url"`
@@ -58,6 +94,8 @@ type Config struct {
 	HTTPRedirect bool `json:"http_redirect"`
 	// TLSEnabled switches HTTPS on (default true). Off: HTTP only, no redirect.
 	TLSEnabled bool `json:"tls_enabled"`
+	// API is the monitoring interface (/api/v1, token protected, off by default).
+	API API `json:"api"`
 }
 
 // Store protects the configuration against concurrent access and saves it atomically.
@@ -77,6 +115,7 @@ func Defaults() Config {
 		Language:     "en",
 	}
 	c.ListenTLS, c.HTTPRedirect, c.TLSEnabled = ":443", true, true
+	c.API = API{CacheSecs: 300, RateLimit: 60, RateLimitAnon: 10}
 	c.PasswordFile = "/boot/firmware/minenewpeon-password"
 	c.BackupFile = "/boot/firmware/minenewpeon-backup.json"
 	c.DefaultPassword = true
@@ -104,6 +143,7 @@ func (s *Store) Get() Config {
 	c := s.cfg
 	c.Pools = append([]Pool(nil), s.cfg.Pools...)
 	c.Miner.Args = append([]string(nil), s.cfg.Miner.Args...)
+	c.API.Tokens = append([]APIToken(nil), s.cfg.API.Tokens...)
 	return c
 }
 

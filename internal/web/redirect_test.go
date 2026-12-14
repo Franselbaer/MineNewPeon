@@ -32,6 +32,8 @@ func TestRedirect(t *testing.T) {
 
 type fakeTLS struct{}
 
+func (fakeTLS) CertPEM() []byte { return []byte("-----BEGIN CERTIFICATE-----\n") }
+
 func (fakeTLS) Info() (string, time.Time, []string) {
 	return "AA:BB", time.Date(2027, 3, 4, 0, 0, 0, 0, time.UTC), []string{"pi.local", "192.168.1.5"}
 }

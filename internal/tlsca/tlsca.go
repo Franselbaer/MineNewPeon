@@ -188,6 +188,17 @@ func (m *Manager) Info() (fp string, expires time.Time, names []string) {
 	return fingerprint(m.leaf.Raw), m.leaf.NotAfter, names
 }
 
+// CertPEM returns the current certificate in PEM form (nil before the first certificate exists). Clients that want to
+// check the connection can use it as their trusted certificate.
+func (m *Manager) CertPEM() []byte {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.leaf == nil {
+		return nil
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: m.leaf.Raw})
+}
+
 // fingerprint returns the SHA-256 fingerprint of the DER certificate as openssl shows it (hex, colons).
 func fingerprint(der []byte) string {
 	sum := sha256.Sum256(der)

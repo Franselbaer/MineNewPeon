@@ -1,0 +1,453 @@
+package web
+
+// The monitoring interface /api/v1: read-only JSON for scripts and monitoring tools.
+//
+//   - Only over HTTPS, only with a token ("Authorization: Bearer ..."), off until it is switched on under "Api".
+//   - All answers come from one cached snapshot of the miner status (at most one query to the miner per interval,
+//     and a stale snapshot is served while a new one is fetched), with Cache-Control and ETag.
+//   - A request limit per minute per token, and a stricter one per address for requests without a valid token.
+//     Exceeding it answers 429 with Retry-After.
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Franselbaer/MineNewPeon/internal/config"
+	"github.com/Franselbaer/MineNewPeon/internal/system"
+)
+
+const (
+	apiVersion     = 1
+	rateWindow     = time.Minute
+	maxLimiterKeys = 8192
+	// A snapshot that holds a miner error is replaced after this time at the latest, so that a restart of the
+	// miner shows up quickly even with a long cache time.
+	errorSnapshotTTL = 15 * time.Second
+)
+
+// limiter counts requests per key in fixed one-minute windows.
+type limiter struct {
+	mu  sync.Mutex
+	win map[string]*window
+}
+
+type window struct {
+	start time.Time
+	n     int
+}
+
+// allow counts one request for key. It returns whether the request may pass, how many requests remain in the
+// window and the time until the window ends. A limit of 0 or less does not limit.
+func (l *limiter) allow(key string, limit int, now time.Time) (ok bool, remaining int, reset time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.win == nil {
+		l.win = map[string]*window{}
+	}
+	w := l.win[key]
+	if w != nil && now.Sub(w.start) >= rateWindow {
+		delete(l.win, key)
+		w = nil
+	}
+	if w == nil {
+		if len(l.win) >= maxLimiterKeys {
+			for k, v := range l.win {
+				if now.Sub(v.start) >= rateWindow {
+					delete(l.win, k)
+				}
+			}
+			if len(l.win) >= maxLimiterKeys {
+				return false, 0, rateWindow
+			}
+		}
+		w = &window{start: now}
+		l.win[key] = w
+	}
+	reset = w.start.Add(rateWindow).Sub(now)
+	if limit <= 0 {
+		w.n++
+		return true, -1, reset
+	}
+	if w.n >= limit {
+		return false, 0, reset
+	}
+	w.n++
+	return true, limit - w.n, reset
+}
+
+// apiCache holds the status snapshot that all interface answers are made from.
+type apiCache struct {
+	mu   sync.Mutex
+	have bool
+	busy bool
+	at   time.Time
+	st   Status
+	done chan struct{}
+}
+
+var errNoSnapshot = errors.New("no status available yet")
+
+// get returns the snapshot and the time it was taken. A fresh snapshot is returned as it is. A stale one is returned too,
+// while one background query fetches a new one. Only the very first call waits for the miner.
+func (c *apiCache) get(ctx context.Context, ttl time.Duration, build func(context.Context) Status) (Status, time.Time, error) {
+	c.mu.Lock()
+	if c.have {
+		limit := ttl
+		if c.st.MinerError != "" && limit > errorSnapshotTTL {
+			limit = errorSnapshotTTL
+		}
+		if time.Since(c.at) >= limit && !c.busy {
+			c.busy = true
+			go c.refresh(build)
+		}
+		st, at := c.st, c.at
+		c.mu.Unlock()
+		return st, at, nil
+	}
+	if !c.busy {
+		c.busy = true
+		c.done = make(chan struct{})
+		go c.refresh(build)
+	}
+	done := c.done
+	c.mu.Unlock()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		return Status{}, time.Time{}, ctx.Err()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.have {
+		return Status{}, time.Time{}, errNoSnapshot
+	}
+	return c.st, c.at, nil
+}
+
+func (c *apiCache) refresh(build func(context.Context) Status) {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	st := build(ctx)
+	cancel()
+	c.mu.Lock()
+	c.st, c.at, c.have, c.busy = st, time.Now(), true, false
+	if c.done != nil {
+		close(c.done)
+		c.done = nil
+	}
+	c.mu.Unlock()
+}
+
+// apiState is the memory of the interface: request counters, the snapshot and when each token was last used.
+type apiState struct {
+	lim   limiter
+	cache apiCache
+	mu    sync.Mutex
+	used  map[string]time.Time
+}
+
+func (a *apiState) markUsed(id string, t time.Time) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.used == nil {
+		a.used = map[string]time.Time{}
+	}
+	a.used[id] = t
+}
+
+func (a *apiState) lastUsed(id string) time.Time {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.used[id]
+}
+
+// The JSON of the interface is defined here, separate from the internal types, so that it stays stable.
+type apiMiner struct {
+	State      string `json:"state"`
+	Version    string `json:"version"`
+	UptimeSecs int64  `json:"uptime_secs"`
+	Error      string `json:"error,omitempty"`
+}
+
+type apiSystem struct {
+	TempC      float64 `json:"temp_c"`
+	Load1      float64 `json:"load1"`
+	Load5      float64 `json:"load5"`
+	Load15     float64 `json:"load15"`
+	UptimeSecs int64   `json:"uptime_secs"`
+}
+
+type apiStatus struct {
+	APIVersion  int       `json:"api_version"`
+	GeneratedAt time.Time `json:"generated_at"`
+	Version     string    `json:"version"`
+	Miner       apiMiner  `json:"miner"`
+	HashrateMHs float64   `json:"hashrate_mhs"`
+	Accepted    int64     `json:"accepted"`
+	Rejected    int64     `json:"rejected"`
+	HWErrors    int64     `json:"hw_errors"`
+	BestShare   float64   `json:"best_share"`
+	DeviceCount int       `json:"device_count"`
+	System      apiSystem `json:"system"`
+	Alerts      []string  `json:"alerts"`
+}
+
+type apiDevice struct {
+	Name     string  `json:"name"`
+	ID       int     `json:"id"`
+	TempC    float64 `json:"temp_c"`
+	MHs      float64 `json:"mhs"`
+	Accepted int64   `json:"accepted"`
+	Rejected int64   `json:"rejected"`
+	Errors   int64   `json:"errors"`
+	Utility  float64 `json:"utility"`
+	LastSeen int64   `json:"last_seen"`
+}
+
+type apiPool struct {
+	URL       string  `json:"url"`
+	User      string  `json:"user"`
+	Status    string  `json:"status"`
+	Priority  int     `json:"priority"`
+	GetWorks  int64   `json:"get_works"`
+	Accepted  int64   `json:"accepted"`
+	Rejected  int64   `json:"rejected"`
+	Discarded int64   `json:"discarded"`
+	LastShare int64   `json:"last_share"`
+	BestShare float64 `json:"best_share"`
+	Selected  bool    `json:"selected"`
+}
+
+type apiDevices struct {
+	APIVersion  int         `json:"api_version"`
+	GeneratedAt time.Time   `json:"generated_at"`
+	Devices     []apiDevice `json:"devices"`
+}
+
+type apiPools struct {
+	APIVersion  int       `json:"api_version"`
+	GeneratedAt time.Time `json:"generated_at"`
+	Pools       []apiPool `json:"pools"`
+}
+
+type apiSystemOut struct {
+	APIVersion  int       `json:"api_version"`
+	GeneratedAt time.Time `json:"generated_at"`
+	Version     string    `json:"version"`
+	System      apiSystem `json:"system"`
+}
+
+func hashToken(t string) string {
+	h := sha256.Sum256([]byte(t))
+	return hex.EncodeToString(h[:])
+}
+
+// findToken returns the stored token that matches the presented one. It looks at all tokens (no early exit).
+func findToken(tokens []config.APIToken, presented string) *config.APIToken {
+	if presented == "" {
+		return nil
+	}
+	sum := []byte(hashToken(presented))
+	var found *config.APIToken
+	for i := range tokens {
+		if subtle.ConstantTimeCompare(sum, []byte(tokens[i].Hash)) == 1 {
+			found = &tokens[i]
+		}
+	}
+	return found
+}
+
+// bearer returns the token of an "Authorization: Bearer ..." header ("" if there is none).
+func bearer(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if len(h) > 7 && len(h) < 300 && strings.EqualFold(h[:7], "bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	return ""
+}
+
+func clientIP(r *http.Request) string {
+	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return h
+	}
+	return r.RemoteAddr
+}
+
+func apiError(w http.ResponseWriter, code int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+// buildStatus asks the miner and collects one status snapshot (used by the web page and by the interface).
+func (s *Server) buildStatus(ctx context.Context) Status {
+	cfg := s.Cfg.Get()
+	st := Status{Version: s.Version, System: system.Read(), MinerUptime: int64(s.RT.MinerUptime().Seconds()), Alerts: []string{}}
+	if !anyEnabledPool(cfg.Pools) {
+		st.MinerState = "no_pool"
+	}
+	b := s.RT.Backend()
+	var err error
+	if st.MinerVersion, err = b.Version(ctx); err == nil {
+		st.Summary, _ = b.Summary(ctx)
+		st.Devices, _ = b.Devices(ctx)
+		st.Pools, _ = b.Pools(ctx)
+	} else {
+		st.MinerError = err.Error()
+	}
+	if cfg.ExpectedDevices > 0 && len(st.Devices) < cfg.ExpectedDevices {
+		st.Alerts = append(st.Alerts, "Fewer devices active than expected")
+	}
+	if cfg.ExpectedMHs > 0 && st.Summary.MHS < cfg.ExpectedMHs {
+		st.Alerts = append(st.Alerts, "Hashrate below the expected value")
+	}
+	return st
+}
+
+func minerState(st Status) string {
+	switch {
+	case st.MinerState != "":
+		return st.MinerState
+	case st.MinerError != "":
+		return "error"
+	}
+	return "running"
+}
+
+// apiV1 serves /api/v1/...: it does not go through the browser sign-in, it has its own token check.
+func (s *Server) apiV1(w http.ResponseWriter, r *http.Request) {
+	cfg := s.Cfg.Get()
+	// The interface does not exist while it is off, while the default password is active, or (with HTTPS on) over plain HTTP.
+	if !cfg.API.Enabled || cfg.PasswordDefault || (cfg.TLSEnabled && r.TLS == nil) {
+		apiError(w, http.StatusNotFound, "not found")
+		return
+	}
+	now := time.Now()
+	tok := findToken(cfg.API.Tokens, bearer(r))
+	key, limit := "ip:"+clientIP(r), cfg.API.RateLimitAnon
+	if limit <= 0 {
+		limit = 10
+	}
+	if tok != nil {
+		key, limit = "t:"+tok.ID, cfg.API.RateLimit
+	}
+	ok, remaining, reset := s.api.lim.allow(key, limit, now)
+	secs := int(reset.Seconds() + 0.999)
+	if limit > 0 {
+		w.Header().Set("RateLimit-Limit", strconv.Itoa(limit))
+		w.Header().Set("RateLimit-Remaining", strconv.Itoa(max(remaining, 0)))
+		w.Header().Set("RateLimit-Reset", strconv.Itoa(secs))
+	}
+	if !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(secs))
+		apiError(w, http.StatusTooManyRequests, "rate limit exceeded")
+		return
+	}
+	if tok == nil {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="MineNewPeon"`)
+		apiError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	s.api.markUsed(tok.ID, now)
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		apiError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	ttl := time.Duration(cfg.API.CacheSecs) * time.Second
+	if ttl < 5*time.Second {
+		ttl = 5 * time.Second
+	}
+	path := strings.TrimSuffix(r.URL.Path, "/")
+	if path == "/api/v1" {
+		s.apiWrite(w, r, map[string]any{"api_version": apiVersion, "endpoints": []string{"/api/v1/status", "/api/v1/devices", "/api/v1/pools", "/api/v1/system"}}, time.Now(), ttl)
+		return
+	}
+	switch path {
+	case "/api/v1/status", "/api/v1/devices", "/api/v1/pools", "/api/v1/system":
+	default:
+		apiError(w, http.StatusNotFound, "not found")
+		return
+	}
+	st, at, err := s.api.cache.get(r.Context(), ttl, s.buildStatus)
+	if err != nil {
+		apiError(w, http.StatusServiceUnavailable, "status not available yet")
+		return
+	}
+	sys := apiSystem{TempC: st.System.TempC, Load1: st.System.Load1, Load5: st.System.Load5, Load15: st.System.Load15, UptimeSecs: st.System.UptimeSecs}
+	gen := at.UTC().Truncate(time.Second)
+	switch path {
+	case "/api/v1/status":
+		s.apiWrite(w, r, apiStatus{
+			APIVersion: apiVersion, GeneratedAt: gen, Version: st.Version,
+			Miner:       apiMiner{State: minerState(st), Version: st.MinerVersion, UptimeSecs: st.MinerUptime, Error: st.MinerError},
+			HashrateMHs: st.Summary.MHS, Accepted: st.Summary.Accepted, Rejected: st.Summary.Rejected, HWErrors: st.Summary.HWErrors,
+			BestShare: st.Summary.BestShare, DeviceCount: len(st.Devices), System: sys, Alerts: st.Alerts,
+		}, at, ttl)
+	case "/api/v1/devices":
+		out := apiDevices{APIVersion: apiVersion, GeneratedAt: gen, Devices: []apiDevice{}}
+		for _, d := range st.Devices {
+			out.Devices = append(out.Devices, apiDevice{Name: d.Name, ID: d.ID, TempC: d.Temp, MHs: d.MHS, Accepted: d.Accepted, Rejected: d.Rejected, Errors: d.Errors, Utility: d.Utility, LastSeen: d.LastSeen})
+		}
+		s.apiWrite(w, r, out, at, ttl)
+	case "/api/v1/pools":
+		out := apiPools{APIVersion: apiVersion, GeneratedAt: gen, Pools: []apiPool{}}
+		for _, p := range st.Pools {
+			out.Pools = append(out.Pools, apiPool{URL: p.URL, User: p.User, Status: p.Status, Priority: p.Priority, GetWorks: p.GetWorks, Accepted: p.Accepted, Rejected: p.Rejected, Discarded: p.Discarded, LastShare: p.LastShare, BestShare: p.BestShare, Selected: p.IsSelected})
+		}
+		s.apiWrite(w, r, out, at, ttl)
+	case "/api/v1/system":
+		s.apiWrite(w, r, apiSystemOut{APIVersion: apiVersion, GeneratedAt: gen, Version: st.Version, System: sys}, at, ttl)
+	}
+}
+
+// etagMatches reports whether an If-None-Match header lists the tag (weak comparison, as for GET).
+func etagMatches(header, tag string) bool {
+	for _, p := range strings.Split(header, ",") {
+		p = strings.TrimPrefix(strings.TrimSpace(p), "W/")
+		if p == "*" || p == tag {
+			return true
+		}
+	}
+	return false
+}
+
+// apiWrite sends v as JSON with Cache-Control, Age and ETag; with a matching If-None-Match it answers 304.
+func (s *Server) apiWrite(w http.ResponseWriter, r *http.Request, v any, at time.Time, ttl time.Duration) {
+	body, err := json.Marshal(v)
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	sum := sha256.Sum256(body)
+	tag := `"` + hex.EncodeToString(sum[:8]) + `"`
+	age := time.Since(at)
+	left := max(ttl-age, 0)
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("ETag", tag)
+	h.Set("Age", strconv.Itoa(int(age.Seconds())))
+	h.Set("Cache-Control", fmt.Sprintf("private, max-age=%d", int(left.Seconds())))
+	if etagMatches(r.Header.Get("If-None-Match"), tag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	h.Set("Content-Length", strconv.Itoa(len(body)))
+	if r.Method == http.MethodHead {
+		return
+	}
+	_, _ = w.Write(body)
+}
