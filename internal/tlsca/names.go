@@ -53,7 +53,7 @@ func Names(hostname string, leaseFiles []string, addrs []net.Addr) ([]string, []
 			ips = append(ips, v.IP)
 		}
 	}
-	return normalize(dns, ips)
+	return normalize(dns, stableIPs(ips))
 }
 
 // parseLease reads HOSTNAME=/DOMAINNAME= (systemd-networkd) or host_name=/domain_name= (dhcpcd, NetworkManager).
@@ -79,6 +79,19 @@ func parseLease(path string) (host, domain string) {
 		}
 	}
 	return host, domain
+}
+
+// stableIPs keeps the IPv4 addresses that can be used to reach the device. IPv6 addresses are left out:
+// link-local ones differ per interface and privacy addresses change every day, and every change would
+// mean a new certificate and a new browser warning. IPv6 users reach the device by its name.
+func stableIPs(ips []net.IP) []net.IP {
+	var out []net.IP
+	for _, ip := range ips {
+		if v4 := ip.To4(); v4 != nil && !v4.IsLinkLocalUnicast() {
+			out = append(out, v4)
+		}
+	}
+	return out
 }
 
 // normalize lowercases names, drops invalid and duplicate entries and leaves out loopback and

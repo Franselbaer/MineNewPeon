@@ -32,7 +32,6 @@ func Diagnostics(logPath string) []Section {
 		{"Largest processes (resident memory)", topProcesses(6)},
 		{"Storage (usage per file system)", storage()},
 		{"A/B boot (tryboot, partition layout)", abBoot()},
-		{"Mounts", mounts()},
 		{"minenewpeon log (last 60 lines)", redact(tail(readFile(logPath), 60))},
 	}
 }
@@ -136,17 +135,6 @@ func udevState() string {
 		}
 	}
 	return "udevd is not running. BFGMiner finds serial USB miners through udev, so none will be detected."
-}
-
-func mounts() string {
-	var out []string
-	for _, l := range strings.Split(readFile("/proc/mounts"), "\n") {
-		f := strings.Fields(l)
-		if len(f) >= 3 && (f[1] == "/" || strings.HasPrefix(f[1], "/var/lib") || strings.HasPrefix(f[1], "/media") || strings.HasPrefix(f[1], "/boot")) {
-			out = append(out, l)
-		}
-	}
-	return strings.Join(out, "\n")
 }
 
 // Redact removes every line that mentions a password.
