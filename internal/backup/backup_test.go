@@ -35,7 +35,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 	target := config.Defaults()
 	target.Listen = ":80"
-	Apply(&target, s)
+	Apply(&target, s, true)
 	if len(target.Pools) != 2 || target.Pools[0].Pass != "x" || !target.Pools[0].Enabled || target.Pools[1].Enabled {
 		t.Fatalf("pools: %+v", target.Pools)
 	}
@@ -87,8 +87,25 @@ func TestParseKeepsOldPasswordWhenFileHasNone(t *testing.T) {
 	}
 	c := config.Defaults()
 	c.PasswordHash, c.PasswordDefault = "existing", true
-	Apply(&c, s)
+	Apply(&c, s, false)
 	if c.PasswordHash != "existing" || !c.PasswordDefault {
 		t.Fatal("a backup without a password hash must not touch the password")
+	}
+}
+
+func TestApplyUntrustedKeepsMinerArgs(t *testing.T) {
+	s := Settings{Pools: []config.Pool{{URL: "stratum+tcp://pool.example:3333", Enabled: true}}, MinerArgs: []string{"--api-listen", "--api-network"}}
+	c := config.Defaults()
+	c.Miner.Args = []string{"-S", "noauto"}
+	Apply(&c, s, false)
+	if len(c.Miner.Args) != 2 || c.Miner.Args[0] != "-S" {
+		t.Fatalf("a web upload must not change the miner arguments: %v", c.Miner.Args)
+	}
+	if len(c.Pools) != 1 {
+		t.Fatal("pools are still restored")
+	}
+	Apply(&c, s, true)
+	if c.Miner.Args[0] != "--api-listen" {
+		t.Fatalf("a file on the boot partition restores them: %v", c.Miner.Args)
 	}
 }

@@ -188,5 +188,7 @@ Writing a new image replaces the whole card, including the data partition with y
      password of the backup applies; a `minenewpeon-password` file is not needed then.
    - Or open the first setup page and use **Restore from a backup instead**. Then sign in with the password of the old system.
 
-A backup of a newer MineNewPeon version is refused by an older one; update it first. Because the certificate is not part of
+Miner arguments (for example a device selection) are restored only from the file on the boot partition, never from an
+upload in the web interface, because they are passed to the miner unchanged. A backup of a newer MineNewPeon version is
+refused by an older one; update it first. Because the certificate is not part of
 the backup, the browser asks you to accept the new certificate again after a new image.

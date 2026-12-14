@@ -125,9 +125,15 @@ func Parse(b []byte) (Settings, error) {
 
 // Apply writes the settings into c. The password hash is only taken when the backup has one; the password then counts as
 // chosen by the user (no default password). Fields that were not exported stay as they are.
-func Apply(c *config.Config, s Settings) {
+//
+// Miner arguments are taken over only when trusted is true, that is for a file on the boot partition, which needs access to
+// the card. A file uploaded through the web interface never changes them: arguments are passed to the miner unchanged
+// (they can open its API to the network or load other configuration), and the interface has no other way to set them.
+func Apply(c *config.Config, s Settings, trusted bool) {
 	c.Pools = append([]config.Pool(nil), s.Pools...)
-	c.Miner.Args = append([]string(nil), s.MinerArgs...)
+	if trusted {
+		c.Miner.Args = append([]string(nil), s.MinerArgs...)
+	}
 	if s.Timezone != "" {
 		c.Timezone = s.Timezone
 	}

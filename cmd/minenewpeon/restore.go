@@ -9,7 +9,7 @@ import (
 )
 
 // importStartBackup restores a backup file that was placed on the boot partition before the first start (next to the
-// password file). It reports whether the settings were taken over. An unusable file is left in place and ignored, so the
+// password file); as it needs access to the card it is trusted and also restores the miner arguments. It reports whether the settings were taken over. An unusable file is left in place and ignored, so the
 // normal first start still happens. After a successful import the file is deleted, because it holds pool logins.
 func importStartBackup(store *config.Store, path string) bool {
 	if path == "" {
@@ -27,7 +27,7 @@ func importStartBackup(store *config.Store, path string) bool {
 		log.Printf("backup file %s ignored: %v", path, err)
 		return false
 	}
-	if err := store.Update(func(c *config.Config) { backup.Apply(c, in) }); err != nil {
+	if err := store.Update(func(c *config.Config) { backup.Apply(c, in, true) }); err != nil {
 		log.Printf("backup file %s could not be applied: %v", path, err)
 		return false
 	}

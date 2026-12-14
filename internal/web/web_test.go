@@ -205,6 +205,15 @@ func TestBackupExportAndRestore(t *testing.T) {
 	if len(got.Pools) != 1 || got.Pools[0].Pass != "secret" || got.Timezone != "Europe/Berlin" {
 		t.Fatalf("not restored: %+v", got)
 	}
+	// Miner arguments from an upload are ignored
+	_ = s.Cfg.Update(func(c *config.Config) { c.Miner.Args = []string{"-S", "noauto"} })
+	evil := `{"format":"minenewpeon-backup","version":1,"settings":{"miner_args":["--api-listen"]}}`
+	if w := do(h, "POST", "/api/backup", evil, "geheimgeheim", nil); w.Code != 200 {
+		t.Fatalf("restore with miner arguments: %d", w.Code)
+	}
+	if a := s.Cfg.Get().Miner.Args; len(a) != 2 || a[0] != "-S" {
+		t.Fatalf("miner arguments must not come from an upload: %v", a)
+	}
 	if w := do(h, "POST", "/api/backup", `{"format":"other"}`, "geheimgeheim", nil); w.Code != 400 {
 		t.Fatalf("foreign file: %d", w.Code)
 	}

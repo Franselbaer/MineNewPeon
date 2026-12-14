@@ -38,7 +38,7 @@ func (s *Server) restoreBackup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if err := s.Cfg.Update(func(c *config.Config) { backup.Apply(c, in) }); err != nil {
+	if err := s.Cfg.Update(func(c *config.Config) { backup.Apply(c, in, false) }); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
