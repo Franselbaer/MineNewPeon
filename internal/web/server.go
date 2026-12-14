@@ -101,7 +101,7 @@ func (s *Server) Handler() http.Handler {
 	guarded := s.guard(mux)
 	// The monitoring interface has its own token check instead of the browser sign-in.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1" || strings.HasPrefix(r.URL.Path, "/api/v1/") {
+		if r.URL.Path == "/api/v1" || strings.HasPrefix(r.URL.Path, "/api/v1/") || r.URL.Path == "/metrics" {
 			s.apiV1(w, r)
 			return
 		}

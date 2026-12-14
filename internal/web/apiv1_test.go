@@ -334,3 +334,55 @@ func TestAPISettingsValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestMetrics(t *testing.T) {
+	_, _, h, token := apiSetup(t)
+	if c := apiGet(h, "/metrics", "", nil).Code; c != 401 {
+		t.Fatalf("without token: %d", c)
+	}
+	w := apiGet(h, "/metrics", token, nil)
+	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/plain; version=0.0.4") {
+		t.Fatalf("%d %v", w.Code, w.Header())
+	}
+	body := w.Body.String()
+	for _, want := range []string{
+		"# TYPE minenewpeon_hashrate_hashes_per_second gauge\n",
+		"minenewpeon_hashrate_hashes_per_second 5e+06\n",
+		"minenewpeon_miner_up 0\n", // no pool enabled in the test configuration
+		"minenewpeon_info{version=\"test\",miner_version=\"fake 1.0\"} 1\n",
+		"minenewpeon_pool_up{url=\"x\"} 0\n",
+		"minenewpeon_load{period=\"1m\"} ",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q in:\n%s", want, body)
+		}
+	}
+	for _, line := range strings.Split(strings.TrimSpace(body), "\n") {
+		if line == "" || strings.HasPrefix(line, "# HELP ") || strings.HasPrefix(line, "# TYPE ") {
+			continue
+		}
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			t.Errorf("bad line %q", line)
+		}
+	}
+	tag := w.Header().Get("ETag")
+	if c := apiGet(h, "/metrics", token, map[string]string{"If-None-Match": tag}).Code; c != 304 {
+		t.Fatalf("If-None-Match: %d", c)
+	}
+	if got := metricLabel("a\"b\\c\nd"); got != `a\"b\\c\nd` {
+		t.Fatalf("label escape: %s", got)
+	}
+}
+
+func TestSystemMemory(t *testing.T) {
+	_, _, h, token := apiSetup(t)
+	var out apiSystemOut
+	if err := json.Unmarshal(apiGet(h, "/api/v1/system", token, nil).Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	s := out.System
+	if s.MemTotal < 0 || s.MemAvailable > s.MemTotal || s.MemUsedPercent < 0 || s.MemUsedPercent > 100 {
+		t.Fatalf("memory: %+v", s)
+	}
+}
