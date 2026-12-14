@@ -34,6 +34,9 @@ const (
 	maxApkovl  = 120 << 20
 	maxUnpack  = 400 << 20
 	maxSum     = 4096
+	maxMeta    = 16 << 10
+	// baseName is the marker on the boot partition. The image build writes it; updates never replace it.
+	baseName = "minenewpeon-base"
 )
 
 var tagRe = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
@@ -50,6 +53,48 @@ type Release struct {
 	Draft      bool    `json:"draft"`
 	Body       string  `json:"body"`
 	Assets     []Asset `json:"assets"`
+	// Meta is the content of the release info file (nil for releases without one: base generation 1, no notes).
+	Meta *Meta `json:"-"`
+}
+
+// Meta is the per-release info file (minenewpeon-<tag>-info.json).
+//
+// Base is the generation of the system underneath the daemon (Alpine, kernel, partition layout). An update
+// package can only be installed on a device whose base marker is at least this high. A higher value means:
+// write a new image. Breaking lists changes the user has to acknowledge before installing.
+type Meta struct {
+	Base     int      `json:"base"`
+	Breaking []string `json:"breaking,omitempty"`
+}
+
+func metaName(tag string) string { return "minenewpeon-" + tag + "-info.json" }
+
+// parseMeta reads and validates an info file.
+func parseMeta(b []byte) (*Meta, error) {
+	var m Meta
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m.Base < 1 || m.Base > 1000 {
+		return nil, fmt.Errorf("invalid base generation %d", m.Base)
+	}
+	if len(m.Breaking) > 20 {
+		return nil, errors.New("too many breaking notes")
+	}
+	for _, t := range m.Breaking {
+		if len(t) > 400 {
+			return nil, errors.New("breaking note too long")
+		}
+	}
+	return &m, nil
+}
+
+// base returns the base generation of the release (1 without an info file).
+func (r Release) base() int {
+	if r.Meta == nil {
+		return 1
+	}
+	return r.Meta.Base
 }
 
 // Status describes the running or last operation for the web interface.
@@ -71,13 +116,29 @@ type Info struct {
 	// Versions are the last releases (newest first) that can be installed on this device, including the
 	// installed one. Older entries allow going back.
 	Versions []Version `json:"versions"`
+	// Base is the base generation of this device (marker file on the boot partition, 1 if there is none).
+	Base int `json:"base"`
+	// Breaking are the notes of the newest installable release that the user must acknowledge.
+	Breaking []string `json:"breaking,omitempty"`
+	// NewImage is set when a newer release exists that cannot be installed as an update because the base
+	// system changed. The user has to write a new image (backup first).
+	NewImage *NewImage `json:"new_image,omitempty"`
+}
+
+// NewImage describes a release that needs a freshly written boot medium.
+type NewImage struct {
+	Tag      string   `json:"tag"`
+	Base     int      `json:"base"`
+	Notes    string   `json:"notes"`
+	Breaking []string `json:"breaking,omitempty"`
 }
 
 // Version is one installable release.
 type Version struct {
-	Tag     string `json:"tag"`
-	Current bool   `json:"current"`
-	Notes   string `json:"notes"`
+	Tag      string   `json:"tag"`
+	Current  bool     `json:"current"`
+	Notes    string   `json:"notes"`
+	Breaking []string `json:"breaking,omitempty"`
 }
 
 // keepVersions is how many releases are offered (the installed one counts).
@@ -196,6 +257,26 @@ func (m *Manager) supported() (bool, string) {
 	return true, ""
 }
 
+// LocalBase returns the base generation of this device. Without a marker (images before the marker existed)
+// it is 1.
+func (m *Manager) LocalBase() int {
+	b, err := os.ReadFile(filepath.Join(m.BootDir, baseName))
+	if err != nil {
+		return 1
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || n < 1 || n > 1000 {
+		return 1
+	}
+	return n
+}
+
+// installable tells whether the release can be installed here as an update: it has the package and the
+// checksums, and the base generation fits.
+func (m *Manager) installable(r Release) bool {
+	return findAsset(r, m.assetName(r.Tag)) != nil && findAsset(r, m.sumsName()) != nil && r.base() <= m.LocalBase()
+}
+
 // bootReady checks whether the boot partition of the Alpine image is present (precondition for update and upload).
 func (m *Manager) bootReady() (bool, string) {
 	if m.Arch == "" || m.BootDir == "" || m.Remount == nil || m.Restart == nil {
@@ -233,22 +314,50 @@ func (m *Manager) fetchReleases(ctx context.Context) ([]Release, error) {
 	}
 	var out []Release
 	for _, r := range rel {
-		if r.Draft || r.Prerelease || !tagRe.MatchString(r.Tag) || findAsset(r, m.assetName(r.Tag)) == nil || findAsset(r, m.sumsName()) == nil {
+		if r.Draft || r.Prerelease || !tagRe.MatchString(r.Tag) {
+			continue
+		}
+		// A release is listed if it holds the update package, or an info file (image-only releases, which
+		// the interface shows as "new image needed").
+		pkg := findAsset(r, m.assetName(r.Tag)) != nil && findAsset(r, m.sumsName()) != nil
+		if !pkg && findAsset(r, metaName(r.Tag)) == nil {
 			continue
 		}
 		out = append(out, r)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return Newer(out[i].Tag, out[j].Tag) })
-	return out, nil
+	for i := range out {
+		if i >= keepVersions+2 {
+			break
+		}
+		out[i].Meta = m.loadMeta(ctx, out[i])
+	}
+	// An image-only release without a readable info file cannot be judged: drop it.
+	kept := out[:0]
+	for _, r := range out {
+		if findAsset(r, m.assetName(r.Tag)) == nil && r.Meta == nil {
+			continue
+		}
+		kept = append(kept, r)
+	}
+	return kept, nil
 }
 
-// latest returns the newest installable release (nil if there is none).
-func (m *Manager) latest(ctx context.Context) (*Release, error) {
-	rels, err := m.releases(ctx)
-	if err != nil || len(rels) == 0 {
-		return nil, err
+// loadMeta fetches the info file of a release. Failure gives nil (treated as base generation 1 without notes).
+func (m *Manager) loadMeta(ctx context.Context, r Release) *Meta {
+	a := findAsset(r, metaName(r.Tag))
+	if a == nil {
+		return nil
 	}
-	return &rels[0], nil
+	b, err := m.fetcher().ReadAll(ctx, a.URL, maxMeta)
+	if err != nil {
+		return nil
+	}
+	meta, err := parseMeta(b)
+	if err != nil {
+		return nil
+	}
+	return meta
 }
 
 func findAsset(r Release, name string) *Asset {
@@ -267,29 +376,47 @@ func (m *Manager) Check(ctx context.Context) (Info, error) {
 	if !ok {
 		return info, nil
 	}
+	info.Base = m.LocalBase()
 	rels, err := m.releases(ctx)
 	if err != nil {
 		return info, err
 	}
-	if len(rels) == 0 {
-		return info, nil
+	shorten := func(t string) string {
+		if len(t) > 1500 {
+			return t[:1500] + "..."
+		}
+		return t
 	}
-	for i, x := range rels {
+	var inst []Release
+	for _, x := range rels {
+		if m.installable(x) {
+			inst = append(inst, x)
+		} else if info.NewImage == nil && Newer(x.Tag, m.Current) && x.base() > info.Base {
+			info.NewImage = &NewImage{Tag: x.Tag, Base: x.base(), Notes: shorten(x.Body)}
+			if x.Meta != nil {
+				info.NewImage.Breaking = x.Meta.Breaking
+			}
+		}
+	}
+	for i, x := range inst {
 		if i >= keepVersions {
 			break
 		}
-		notes := x.Body
-		if len(notes) > 1500 {
-			notes = notes[:1500] + "..."
+		v := Version{Tag: x.Tag, Current: x.Tag == m.Current, Notes: shorten(x.Body)}
+		if x.Meta != nil {
+			v.Breaking = x.Meta.Breaking
 		}
-		info.Versions = append(info.Versions, Version{Tag: x.Tag, Current: x.Tag == m.Current, Notes: notes})
+		info.Versions = append(info.Versions, v)
 	}
-	r := &rels[0]
+	if len(inst) == 0 {
+		return info, nil
+	}
+	r := &inst[0]
 	info.Latest = r.Tag
 	info.Available = Newer(r.Tag, m.Current)
-	info.Notes = r.Body
-	if len(info.Notes) > 1500 {
-		info.Notes = info.Notes[:1500] + "..."
+	info.Notes = shorten(r.Body)
+	if r.Meta != nil {
+		info.Breaking = r.Meta.Breaking
 	}
 	return info, nil
 }
@@ -297,7 +424,8 @@ func (m *Manager) Check(ctx context.Context) (Info, error) {
 // Install downloads a version, checks it, replaces the boot configuration and restarts the device.
 // wantTag is the version to install; empty means the newest one (only if it is newer than the installed one).
 // A named version must be among the last offered releases and may be older (going back).
-func (m *Manager) Install(ctx context.Context, wantTag string) (err error) {
+// A release with breaking changes is installed only with ack set (the user saw the notes).
+func (m *Manager) Install(ctx context.Context, wantTag string, ack bool) (err error) {
 	if !m.mu.TryLock() {
 		return errors.New("an update is already running")
 	}
@@ -312,9 +440,17 @@ func (m *Manager) Install(ctx context.Context, wantTag string) (err error) {
 		return errors.New(why)
 	}
 	m.set("loading", "", "Querying the release")
-	rels, err := m.releases(ctx)
+	all, err := m.releases(ctx)
 	if err != nil {
 		return fmt.Errorf("querying the release: %w", err)
+	}
+	var rels []Release
+	for _, x := range all {
+		if m.installable(x) {
+			rels = append(rels, x)
+		} else if x.Tag == wantTag {
+			return fmt.Errorf("%s needs a new image (base generation %d, this device has %d): write the image and restore a backup", x.Tag, x.base(), m.LocalBase())
+		}
 	}
 	var r *Release
 	switch {
@@ -337,6 +473,9 @@ func (m *Manager) Install(ctx context.Context, wantTag string) (err error) {
 		}
 	}
 	tag = r.Tag
+	if r.Meta != nil && len(r.Meta.Breaking) > 0 && !ack {
+		return fmt.Errorf("%s has breaking changes: acknowledge them first", tag)
+	}
 	pkg := findAsset(*r, m.assetName(tag))
 	sumA, sigA := findAsset(*r, m.sumsName()), findAsset(*r, m.sumsName()+".sig")
 	if sumA == nil {

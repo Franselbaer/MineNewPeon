@@ -134,6 +134,30 @@ limit), remount the boot partition read-write, write `.new`, fsync, verify, keep
 read-only, reboot. A package can also be uploaded from the browser. When signatures are enforced, an uploaded package must be
 named for this device and must not go backwards.
 
+#### Base generation and release info file
+
+An update package replaces only the overlay. Changes underneath (Alpine release, kernel, partition layout) need a new
+image. To keep devices from installing a package that does not fit, two small files carry a *base generation*:
+
+- **Base marker** `minenewpeon-base` on the boot partition, written by the image build from `image/alpine/release-info.json`.
+  Updates never replace it. A missing or unreadable marker means generation 1 (all images before the marker existed).
+- **Release info file** `minenewpeon-<tag>-info.json` attached to each release: `{"base": N, "breaking": ["..."]}`. A release
+  without it counts as base 1 without notes.
+
+Rules in `internal/update`:
+
+- A release with `base` higher than the device marker is never installed as an update, also not through "other versions" (the
+  install call refuses it). The page shows "a new version needs a new image", with the notes, a backup download and the link to
+  the guide.
+- A release with `base` above 1 is published as image only (no `...apkovl.tar.gz`, no checksum list under the update
+  names). Devices from before the marker never list such a release at all; devices with the marker list it through its info
+  file and show the notice.
+- `breaking` entries are shown before the update; the page needs a tick, and the install call needs `"ack": true`.
+- The info file is read with a size limit and validated (base 1 to 1000, at most 20 notes of at most 400 characters). An
+  unreadable info file is treated as base 1 without notes for releases that have a package, and hides image-only releases.
+
+To bump the generation for a release, edit `image/alpine/release-info.json` in the release PR.
+
 ## Pipeline (GitHub Actions)
 
 CI runs on pull requests only, so a change is not tested twice:

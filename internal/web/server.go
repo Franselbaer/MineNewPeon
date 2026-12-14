@@ -533,6 +533,7 @@ func (s *Server) updateInstall(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Tag string `json:"tag"`
+		Ack bool   `json:"ack"`
 	}
 	if r.ContentLength != 0 {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
@@ -544,7 +545,7 @@ func (s *Server) updateInstall(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 		defer cancel()
-		if err := s.Update.Install(ctx, in.Tag); err != nil {
+		if err := s.Update.Install(ctx, in.Tag, in.Ack); err != nil {
 			log.Printf("update: %v", err)
 		}
 	}()

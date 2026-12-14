@@ -99,16 +99,29 @@ jobs:
           # The update through the web interface replaces only the overlay file of the boot partition.
           # The checksum file is signed with the release key (if set).
           u=minenewpeon-${GITHUB_REF_NAME}-alpine-${{ matrix.arch }}.apkovl.tar.gz
-          cp /tmp/minenewpeon.apkovl.tar.gz "$u"; sha256sum "$u" > SHA256SUMS-alpine-${{ matrix.arch }}
-          extra=""
-          if [ -n "$SIGNING_KEY" ]; then
-            umask 077
-            printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/release-key.pem"
-            openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/release-key.pem" -in SHA256SUMS-alpine-${{ matrix.arch }} -out SHA256SUMS-alpine-${{ matrix.arch }}.sig
-            rm -f "$RUNNER_TEMP/release-key.pem"
-            test "$(stat -c %s SHA256SUMS-alpine-${{ matrix.arch }}.sig)" = 64
-            extra=SHA256SUMS-alpine-${{ matrix.arch }}.sig
+          # The info file tells running devices which base generation the release needs and lists breaking changes.
+          # A release with base > 1 is delivered as image only: no update package under the old asset name, so
+          # that devices on an older base never offer it as an update.
+          info=minenewpeon-${GITHUB_REF_NAME}-info.json
+          cp image/alpine/release-info.json "$info"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert isinstance(d["base"],int) and d["base"]>=1' "$info"
+          base=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["base"])' "$info")
+          pkgfiles=""; extra=""
+          if [ "$base" -le 1 ]; then
+            cp /tmp/minenewpeon.apkovl.tar.gz "$u"; sha256sum "$u" > SHA256SUMS-alpine-${{ matrix.arch }}
+            pkgfiles="$u SHA256SUMS-alpine-${{ matrix.arch }}"
+            # The checksum file is signed with the release key (if set).
+            if [ -n "$SIGNING_KEY" ]; then
+              umask 077
+              printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/release-key.pem"
+              openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/release-key.pem" -in SHA256SUMS-alpine-${{ matrix.arch }} -out SHA256SUMS-alpine-${{ matrix.arch }}.sig
+              rm -f "$RUNNER_TEMP/release-key.pem"
+              test "$(stat -c %s SHA256SUMS-alpine-${{ matrix.arch }}.sig)" = 64
+              extra=SHA256SUMS-alpine-${{ matrix.arch }}.sig
+            else
+              echo "::notice::RELEASE_SIGNING_KEY not set, the update package stays unsigned"
+            fi
           else
-            echo "::notice::RELEASE_SIGNING_KEY not set, the update package stays unsigned"
+            echo "::notice::base generation $base: image only, no update package"
           fi
-          gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" "$u" SHA256SUMS-alpine-${{ matrix.arch }} $extra --clobber
+          gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" "$info" $pkgfiles $extra --clobber

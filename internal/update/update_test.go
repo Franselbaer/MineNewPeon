@@ -122,7 +122,7 @@ func TestCheckAndInstall(t *testing.T) {
 	if err != nil || !info.Supported || !info.Available || info.Latest != "v0.2.0" || info.Notes != "Notes" {
 		t.Fatalf("Check: %+v %v", info, err)
 	}
-	if err := f.m.Install(context.Background(), ""); err != nil {
+	if err := f.m.Install(context.Background(), "", false); err != nil {
 		t.Fatal(err)
 	}
 	cur := filepath.Join(f.boot, apkovlName)
@@ -149,7 +149,7 @@ func TestNoUpdateWhenCurrent(t *testing.T) {
 	if info.Available {
 		t.Fatalf("no newer version expected: %+v", info)
 	}
-	if err := f.m.Install(context.Background(), ""); err == nil || f.restarts != 0 {
+	if err := f.m.Install(context.Background(), "", false); err == nil || f.restarts != 0 {
 		t.Fatal("Install must refuse")
 	}
 }
@@ -157,7 +157,7 @@ func TestNoUpdateWhenCurrent(t *testing.T) {
 func TestRejectsBadSumAndContent(t *testing.T) {
 	good := apkovl(t, goodFiles...)
 	f := newFixture(t, "v0.2.0", "v0.1.6", good, strings.Repeat("0", 64))
-	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "checksum") {
+	if err := f.m.Install(context.Background(), "", false); err == nil || !strings.Contains(err.Error(), "checksum") {
 		t.Fatalf("a wrong checksum must be rejected: %v", err)
 	}
 	if read(t, filepath.Join(f.boot, apkovlName)) != "old" || f.restarts != 0 || len(f.remounts) != 0 {
@@ -165,18 +165,18 @@ func TestRejectsBadSumAndContent(t *testing.T) {
 	}
 
 	f = newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, "etc/fstab"), "")
-	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "missing") {
+	if err := f.m.Install(context.Background(), "", false); err == nil || !strings.Contains(err.Error(), "missing") {
 		t.Fatalf("an incomplete archive must be rejected: %v", err)
 	}
 	f = newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, append([]string{"../etc/passwd"}, goodFiles...)...), "")
-	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "invalid path") {
+	if err := f.m.Install(context.Background(), "", false); err == nil || !strings.Contains(err.Error(), "invalid path") {
 		t.Fatalf("a path upwards must be rejected: %v", err)
 	}
 	if read(t, filepath.Join(f.boot, apkovlName)) != "old" {
 		t.Fatal("the boot partition must not be touched")
 	}
 	f = newFixture(t, "v0.2.0", "v0.1.6", []byte("no gzip"), "")
-	if err := f.m.Install(context.Background(), ""); err == nil {
+	if err := f.m.Install(context.Background(), "", false); err == nil {
 		t.Fatal("a non-archive must be rejected")
 	}
 }
@@ -201,7 +201,7 @@ func TestRemountFailureLeavesFile(t *testing.T) {
 		}
 		return nil
 	}
-	if err := f.m.Install(context.Background(), ""); err == nil || f.restarts != 0 {
+	if err := f.m.Install(context.Background(), "", false); err == nil || f.restarts != 0 {
 		t.Fatal("a mount error must abort the operation")
 	}
 	if read(t, filepath.Join(f.boot, apkovlName)) != "old" {
@@ -215,7 +215,7 @@ func TestRejectsMissingOrWrongSignature(t *testing.T) {
 	f := newFixture(t, "v0.2.0", "v0.1.6", pkg, "")
 	other, _, _ := ed25519.GenerateKey(rand.Reader)
 	f.m.Keys = []ed25519.PublicKey{other} // the server signs with another key
-	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "signature") {
+	if err := f.m.Install(context.Background(), "", false); err == nil || !strings.Contains(err.Error(), "signature") {
 		t.Fatalf("a wrong signature must be rejected: %v", err)
 	}
 	if read(t, filepath.Join(f.boot, apkovlName)) != "old" || f.restarts != 0 {
@@ -226,12 +226,12 @@ func TestRejectsMissingOrWrongSignature(t *testing.T) {
 func TestRejectsUnsignedWhenEnforced(t *testing.T) {
 	f := newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, goodFiles...), "")
 	f.noSig = true
-	if err := f.m.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "not signed") {
+	if err := f.m.Install(context.Background(), "", false); err == nil || !strings.Contains(err.Error(), "not signed") {
 		t.Fatalf("unsigned must be rejected: %v", err)
 	}
 	// without built-in keys (transition state) the update stays possible
 	f.m.Keys, f.m.RequireSig = nil, false
-	if err := f.m.Install(context.Background(), ""); err != nil {
+	if err := f.m.Install(context.Background(), "", false); err != nil {
 		t.Fatalf("allowed without keys: %v", err)
 	}
 }
@@ -359,14 +359,14 @@ func TestVersionsAndGoingBack(t *testing.T) {
 		t.Fatal("nothing newer than v0.2.0")
 	}
 	// the newest cannot be installed again, a version outside the last three is refused
-	if err := f.m.Install(context.Background(), "v0.2.0"); err == nil {
+	if err := f.m.Install(context.Background(), "v0.2.0", false); err == nil {
 		t.Fatal("installed version must be refused")
 	}
-	if err := f.m.Install(context.Background(), "v0.1.7"); err == nil || f.restarts != 0 {
+	if err := f.m.Install(context.Background(), "v0.1.7", false); err == nil || f.restarts != 0 {
 		t.Fatalf("version outside the last three must be refused: %v", err)
 	}
 	// going back to an offered older version works
-	if err := f.m.Install(context.Background(), "v0.1.9"); err != nil || f.restarts != 1 {
+	if err := f.m.Install(context.Background(), "v0.1.9", false); err != nil || f.restarts != 1 {
 		t.Fatalf("going back: %v", err)
 	}
 	if read(t, filepath.Join(f.boot, apkovlName)+".bak") != "old" {
@@ -389,5 +389,134 @@ func TestCheckUsesCache(t *testing.T) {
 	f.m.CacheTTL = 0
 	if _, err := f.m.Check(context.Background()); err == nil {
 		t.Fatal("without a cache the closed server must fail")
+	}
+}
+
+// serveReleases serves the given releases and a package for every tag that has one.
+func serveReleases(t *testing.T, f *fixture, rels func(srvURL string) []Release, infos map[string]string) {
+	t.Helper()
+	pkg := apkovl(t, goodFiles...)
+	s := sha256.Sum256(pkg)
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	mux.HandleFunc("/repos/x/y/releases", func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(rels(srv.URL)) })
+	mux.HandleFunc("/pkg/", func(w http.ResponseWriter, r *http.Request) { w.Write(pkg) })
+	mux.HandleFunc("/info/", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(infos[strings.TrimPrefix(r.URL.Path, "/info/")]))
+	})
+	sumFor := func(tag string) []byte {
+		return []byte(hex.EncodeToString(s[:]) + "  minenewpeon-" + tag + "-alpine-armv6.apkovl.tar.gz\n")
+	}
+	mux.HandleFunc("/sum/", func(w http.ResponseWriter, r *http.Request) { w.Write(sumFor(strings.TrimPrefix(r.URL.Path, "/sum/"))) })
+	mux.HandleFunc("/sig/", func(w http.ResponseWriter, r *http.Request) {
+		w.Write(f.sig(sumFor(strings.TrimPrefix(r.URL.Path, "/sig/"))))
+	})
+	f.m.APIBase = srv.URL
+	f.m.AllowURL = func(u *url.URL) bool { return strings.HasPrefix(u.String(), srv.URL) }
+}
+
+func pkgRelease(u, tag string, withInfo bool) Release {
+	r := Release{Tag: tag, Body: "notes " + tag, Assets: []Asset{
+		{Name: "minenewpeon-" + tag + "-alpine-armv6.apkovl.tar.gz", URL: u + "/pkg/" + tag},
+		{Name: "SHA256SUMS-alpine-armv6", URL: u + "/sum/" + tag},
+		{Name: "SHA256SUMS-alpine-armv6.sig", URL: u + "/sig/" + tag},
+	}}
+	if withInfo {
+		r.Assets = append(r.Assets, Asset{Name: metaName(tag), URL: u + "/info/" + tag})
+	}
+	return r
+}
+
+func TestMetaParsing(t *testing.T) {
+	if _, err := parseMeta([]byte(`{"base":0}`)); err == nil {
+		t.Error("base 0 must be refused")
+	}
+	if _, err := parseMeta([]byte(`{"base":2,"breaking":["` + strings.Repeat("x", 401) + `"]}`)); err == nil {
+		t.Error("long note must be refused")
+	}
+	m, err := parseMeta([]byte(`{"base":2,"breaking":["a"]}`))
+	if err != nil || m.Base != 2 || len(m.Breaking) != 1 {
+		t.Fatalf("%+v %v", m, err)
+	}
+}
+
+func TestLocalBase(t *testing.T) {
+	f := newFixture(t, "v0.2.0", "v0.1.6", []byte("x"), "")
+	if f.m.LocalBase() != 1 {
+		t.Fatal("no marker means generation 1")
+	}
+	os.WriteFile(filepath.Join(f.boot, baseName), []byte("3\n"), 0o644)
+	if f.m.LocalBase() != 3 {
+		t.Fatal("marker must be read")
+	}
+	os.WriteFile(filepath.Join(f.boot, baseName), []byte("junk"), 0o644)
+	if f.m.LocalBase() != 1 {
+		t.Fatal("broken marker means generation 1")
+	}
+}
+
+// An image-only release (base 2, no package) is shown as "new image", never offered as an update.
+func TestNewImageRelease(t *testing.T) {
+	f := newFixture(t, "v0.1.12", "v0.1.12", apkovl(t, goodFiles...), "")
+	serveReleases(t, f, func(u string) []Release {
+		img := Release{Tag: "v0.1.13", Body: "Alpine 3.24", Assets: []Asset{
+			{Name: "minenewpeon-v0.1.13-alpine-armv6.img.xz", URL: u + "/img"},
+			{Name: metaName("v0.1.13"), URL: u + "/info/v0.1.13"},
+		}}
+		return []Release{img, pkgRelease(u, "v0.1.12", true)}
+	}, map[string]string{"v0.1.13": `{"base":2,"breaking":["New partition layout"]}`, "v0.1.12": `{"base":1}`})
+	info, err := f.m.Check(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Available || info.Latest != "v0.1.12" {
+		t.Fatalf("the image-only release must not be offered as an update: %+v", info)
+	}
+	if info.NewImage == nil || info.NewImage.Tag != "v0.1.13" || info.NewImage.Base != 2 || len(info.NewImage.Breaking) != 1 {
+		t.Fatalf("new image: %+v", info.NewImage)
+	}
+	if err := f.m.Install(context.Background(), "v0.1.13", true); err == nil || !strings.Contains(err.Error(), "new image") || f.restarts != 0 {
+		t.Fatalf("install of an image-only release must be refused: %v", err)
+	}
+	// device with generation 2 (new image written): nothing to do, no notice
+	os.WriteFile(filepath.Join(f.boot, baseName), []byte("2"), 0o644)
+	f.m.Current = "v0.1.13"
+	info, _ = f.m.Check(context.Background())
+	if info.NewImage != nil {
+		t.Fatalf("no notice for the running generation: %+v", info.NewImage)
+	}
+}
+
+// A package whose info file demands a higher base is refused even if it has all assets.
+func TestPackageNeedsHigherBase(t *testing.T) {
+	f := newFixture(t, "v0.1.12", "v0.1.12", apkovl(t, goodFiles...), "")
+	serveReleases(t, f, func(u string) []Release {
+		return []Release{pkgRelease(u, "v0.1.13", true), pkgRelease(u, "v0.1.12", false)}
+	}, map[string]string{"v0.1.13": `{"base":2}`})
+	info, _ := f.m.Check(context.Background())
+	if info.Available || info.NewImage == nil {
+		t.Fatalf("%+v", info)
+	}
+	if err := f.m.Install(context.Background(), "", false); err == nil {
+		t.Fatal("no update may be installed")
+	}
+}
+
+// Breaking changes are installed only after the user acknowledged them.
+func TestBreakingNeedsAck(t *testing.T) {
+	f := newFixture(t, "v0.1.12", "v0.1.11", apkovl(t, goodFiles...), "")
+	serveReleases(t, f, func(u string) []Release {
+		return []Release{pkgRelease(u, "v0.1.12", true), pkgRelease(u, "v0.1.11", false)}
+	}, map[string]string{"v0.1.12": `{"base":1,"breaking":["The default port changed"]}`})
+	info, _ := f.m.Check(context.Background())
+	if !info.Available || len(info.Breaking) != 1 {
+		t.Fatalf("%+v", info)
+	}
+	if err := f.m.Install(context.Background(), "", false); err == nil || !strings.Contains(err.Error(), "breaking") || f.restarts != 0 {
+		t.Fatalf("without acknowledgement: %v", err)
+	}
+	if err := f.m.Install(context.Background(), "", true); err != nil || f.restarts != 1 {
+		t.Fatalf("with acknowledgement: %v", err)
 	}
 }
