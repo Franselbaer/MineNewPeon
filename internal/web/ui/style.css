@@ -22,4 +22,4 @@ input,select{padding:6px;width:100%;box-sizing:border-box}
 nav a.cur{color:#000;font-weight:bold}
 pre.diag{background:#fff;border:1px solid #ccc;padding:8px;overflow:auto;max-height:320px;text-align:left;font-size:12px;white-space:pre-wrap}
 
-.clock{font-size:2em;font-variant-numeric:tabular-nums;margin:6px 0}.clock.red{color:#d00}.clock.green{color:#2a7a2a}
+.clock{font-size:2em;font-variant-numeric:tabular-nums;margin:6px 0}.clock.grey{color:#888}.clock.red{color:#d00}.clock.green{color:#2a7a2a}
