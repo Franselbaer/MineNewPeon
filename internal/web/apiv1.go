@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,13 +31,15 @@ import (
 const (
 	apiVersion     = 1
 	rateWindow     = time.Minute
-	maxLimiterKeys = 8192
+	maxLimiterKeys = 4096
 	// A snapshot that holds a miner error is replaced after this time at the latest, so that a restart of the
 	// miner shows up quickly even with a long cache time.
 	errorSnapshotTTL = 15 * time.Second
 )
 
-// limiter counts requests per key in fixed one-minute windows.
+// limiter counts requests per key in fixed one-minute windows. The interface keeps two: one for valid tokens (its keys are
+// the few token IDs) and one for clients without a valid token (its keys come from the network), so that a flood of
+// addresses cannot take away the budget of a token.
 type limiter struct {
 	mu  sync.Mutex
 	win map[string]*window
@@ -62,13 +65,18 @@ func (l *limiter) allow(key string, limit int, now time.Time) (ok bool, remainin
 	}
 	if w == nil {
 		if len(l.win) >= maxLimiterKeys {
+			// Table full: drop expired entries, and if all are still fresh, the oldest one. A new key is never refused
+			// because of the table, so a flood of addresses cannot lock anyone out (it only resets old counters).
+			oldest, oldestKey := now, ""
 			for k, v := range l.win {
 				if now.Sub(v.start) >= rateWindow {
 					delete(l.win, k)
+				} else if v.start.Before(oldest) || oldestKey == "" {
+					oldest, oldestKey = v.start, k
 				}
 			}
-			if len(l.win) >= maxLimiterKeys {
-				return false, 0, rateWindow
+			if len(l.win) >= maxLimiterKeys && oldestKey != "" {
+				delete(l.win, oldestKey)
 			}
 		}
 		w = &window{start: now}
@@ -150,7 +158,8 @@ func (c *apiCache) refresh(build func(context.Context) Status) {
 
 // apiState is the memory of the interface: request counters, the snapshot and when each token was last used.
 type apiState struct {
-	lim   limiter
+	lim   limiter // keys: token IDs
+	anon  limiter // keys: client addresses
 	cache apiCache
 	mu    sync.Mutex
 	used  map[string]time.Time
@@ -276,11 +285,23 @@ func bearer(r *http.Request) string {
 	return ""
 }
 
+// clientIP returns the address that counts for the limit: IPv4 as it is, IPv6 as its /64 network (one customer or
+// home network owns a whole /64, so single addresses must not be a way around the limit).
 func clientIP(r *http.Request) string {
-	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-		return h
+	h, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		h = r.RemoteAddr
 	}
-	return r.RemoteAddr
+	if a, err := netip.ParseAddr(h); err == nil {
+		a = a.Unmap()
+		if a.Is6() {
+			if p, err := a.Prefix(64); err == nil {
+				return p.String()
+			}
+		}
+		return a.String()
+	}
+	return h
 }
 
 func apiError(w http.ResponseWriter, code int, msg string) {
@@ -336,14 +357,14 @@ func (s *Server) apiV1(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	tok := findToken(cfg.API.Tokens, bearer(r))
-	key, limit := "ip:"+clientIP(r), cfg.API.RateLimitAnon
+	lim, key, limit := &s.api.anon, clientIP(r), cfg.API.RateLimitAnon
 	if limit <= 0 {
 		limit = 10
 	}
 	if tok != nil {
-		key, limit = "t:"+tok.ID, cfg.API.RateLimit
+		lim, key, limit = &s.api.lim, tok.ID, cfg.API.RateLimit
 	}
-	ok, remaining, reset := s.api.lim.allow(key, limit, now)
+	ok, remaining, reset := lim.allow(key, limit, now)
 	secs := int(reset.Seconds() + 0.999)
 	if limit > 0 {
 		w.Header().Set("RateLimit-Limit", strconv.Itoa(limit))

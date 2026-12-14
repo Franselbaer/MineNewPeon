@@ -225,6 +225,42 @@ func TestLimiterWindowAndKeys(t *testing.T) {
 	if len(l2.win) > maxLimiterKeys {
 		t.Fatalf("%d entries", len(l2.win))
 	}
+	// A new key is not refused when the table is full.
+	if ok, _, _ := l2.allow("new", 5, t0); !ok {
+		t.Fatal("new key refused with a full table")
+	}
+	if len(l2.win) > maxLimiterKeys {
+		t.Fatalf("%d entries after eviction", len(l2.win))
+	}
+}
+
+func TestClientIP(t *testing.T) {
+	for in, want := range map[string]string{
+		"192.0.2.7:5555":                     "192.0.2.7",
+		"[2001:db8:1:2:aaaa:bbbb:cccc:1]:80": "2001:db8:1:2::/64",
+		"[2001:db8:1:2:1::9]:80":             "2001:db8:1:2::/64",
+		"[::ffff:192.0.2.7]:80":              "192.0.2.7",
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = in
+		if got := clientIP(r); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+}
+
+func TestAddressFloodDoesNotLockOutToken(t *testing.T) {
+	s, _, h, token := apiSetup(t)
+	_ = s.Cfg.Update(func(c *config.Config) { c.API.RateLimitAnon = 1 })
+	for i := 0; i < maxLimiterKeys+50; i++ {
+		r := httptest.NewRequest("GET", "/api/v1/status", nil)
+		r.TLS = &tls.ConnectionState{}
+		r.RemoteAddr = "10." + strconv.Itoa(i/65536) + "." + strconv.Itoa(i/256%256) + "." + strconv.Itoa(i%256) + ":1"
+		h.ServeHTTP(httptest.NewRecorder(), r)
+	}
+	if c := apiGet(h, "/api/v1/status", token, nil).Code; c != 200 {
+		t.Fatalf("token after an address flood: %d", c)
+	}
 }
 
 func TestAPITokenLifecycle(t *testing.T) {
