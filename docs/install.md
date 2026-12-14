@@ -170,6 +170,11 @@ for a moment, write the new file under a temporary name, save the old one as `mi
 mount read-only again, reboot. If the power fails before the rename, the old file stays unchanged. If the device does not
 boot properly after an update, put the SD card into a PC and rename the `.bak` file back to `minenewpeon.apkovl.tar.gz`.
 
+Some releases cannot be installed this way, because the base system (Alpine, kernel, partition layout) changed. The page then
+says "a new version needs a new image" instead of offering an update, and links to the backup download and to this guide. The
+running system keeps working. Releases can also list breaking changes; you have to tick a box that you read them before the
+update starts.
+
 Limits: this way does not change the kernel, firmware or the Alpine base system; that still needs a new image (which loses
 the data partition; see the next section to keep your settings). The checksum list comes from the same release as the file, so it protects against transfer errors, not
 yet against a manipulated release. The signature comes later.
