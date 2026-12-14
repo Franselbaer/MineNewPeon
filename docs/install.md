@@ -162,8 +162,9 @@ start there because it needs the Pi firmware to boot.
 The device updates itself from the web interface (**Settings**, section **Software update**). Password, pools and settings
 are kept, because only the file `minenewpeon.apkovl.tar.gz` on the boot partition (daemon, BFGMiner, system settings) is
 replaced, never the data partition. The page checks for new versions only when you open it (one request to GitHub); there is
-no background polling. It offers the newest version and the last three releases, so you can also go back. Alternatively,
-install from a file you uploaded (the update package and, optionally, its checksum file and signature).
+no background polling. It offers the newest version and the last three releases, so you can also go back. There is no
+install from a file: a miner without internet is of little use, and a boot set needs the trial boot described in
+[ab-boot.md](ab-boot.md).
 
 Steps: ask for the newest version, download the file, check SHA-256, check the content, mount the boot partition writable
 for a moment, write the new file under a temporary name, save the old one as `minenewpeon.apkovl.tar.gz.bak`, rename,

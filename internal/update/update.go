@@ -107,6 +107,9 @@ type Status struct {
 	State   string `json:"state"` // idle, loading, verifying, writing, restarting, error
 	Tag     string `json:"tag"`
 	Message string `json:"message"`
+	// Done and Total are bytes of the boot set that went into the second slot (Total 0: no progress known).
+	Done  int64 `json:"done,omitempty"`
+	Total int64 `json:"total,omitempty"`
 }
 
 // SlotOps is the A/B boot support (package slot); nil or not ready means: replace the overlay in place.
@@ -213,6 +216,13 @@ func (m *Manager) set(state, tag, msg string) {
 	m.st = Status{State: state, Tag: tag, Message: msg}
 }
 
+// setProgress records how many bytes of total are done (same state as before).
+func (m *Manager) setProgress(done, total int64) {
+	m.smu.Lock()
+	defer m.smu.Unlock()
+	m.st.Done, m.st.Total = done, total
+}
+
 // MarkStarted resets the status before a background update starts, so that the interface
 // does not show the error of an earlier attempt while the new one begins.
 func (m *Manager) MarkStarted() { m.set("loading", "", "Starting") }
@@ -317,7 +327,7 @@ func (m *Manager) installable(r Release) bool {
 	return findAsset(r, m.assetName(r.Tag)) != nil && findAsset(r, m.sumsName()) != nil && r.base() <= m.LocalBase()
 }
 
-// bootReady checks whether the boot partition of the Alpine image is present (precondition for update and upload).
+// bootReady checks whether the boot partition of the Alpine image is present (precondition for the update).
 func (m *Manager) bootReady() (bool, string) {
 	if m.Arch == "" || m.BootDir == "" || m.Remount == nil || m.Restart == nil {
 		return false, "Update is not set up here"
@@ -598,9 +608,18 @@ func (m *Manager) Install(ctx context.Context, wantTag string, ack bool) (err er
 }
 
 // counter counts the bytes that pass through a writer.
-type counter struct{ n int64 }
+type counter struct {
+	n  int64
+	fn func(int64) // called with the running total (optional)
+}
 
-func (c *counter) Write(p []byte) (int, error) { c.n += int64(len(p)); return len(p), nil }
+func (c *counter) Write(p []byte) (int, error) {
+	c.n += int64(len(p))
+	if c.fn != nil {
+		c.fn(c.n)
+	}
+	return len(p), nil
+}
 
 // installSlot streams the boot set into the second slot (nothing is kept in memory or on the data partition),
 // checks the checksum of the whole stream and starts the trial boot. The running slot stays untouched. A boot set
@@ -617,7 +636,7 @@ func (m *Manager) installSlot(ctx context.Context, tag string, a *Asset, sums []
 	}
 	defer rc.Close()
 	h := sha256.New()
-	var n counter
+	n := counter{fn: func(done int64) { m.setProgress(done, a.Size) }}
 	// Whatever fails from here on, the second slot is cleared again: content that was not verified must not stay
 	// bootable (the next trial boot would start it).
 	fail := func(err error) error {
