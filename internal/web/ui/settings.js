@@ -74,7 +74,7 @@ async function checkUpdate() {
     if (!r.ok) { $('#u').hidden = true; return; }
     const u = await r.json();
     const info = $('#uinfo'), btn = $('#ubtn');
-    btn.hidden = true; $('#unotes').hidden = true; $('#ubreak').hidden = true; renderVersions(u); renderNewImage(u);
+    btn.hidden = true; $('#unotes').hidden = true; $('#ubreak').hidden = true; renderVersions(u); renderNewImage(u); renderSlot(u);
     if (!u.supported) { info.textContent = 'Version ' + u.current + '. ' + (u.reason || 'Updates are not available here.'); return; }
     if (u.error) { info.textContent = 'Version ' + u.current + '. Could not check for updates: ' + u.error; return; }
     if (!u.available) { info.textContent = 'Version ' + u.current + '. You are up to date.'; return; }
@@ -89,6 +89,21 @@ async function checkUpdate() {
       startUpdate(u.latest, true, breaking.length > 0);
     };
   } catch (e) { $('#uinfo').textContent = 'Could not check for updates: ' + e; }
+}
+// A/B boot: which slot runs and what the last slot switch did.
+function renderSlot(u) {
+  const el = $('#uslot'), sl = u.slot;
+  el.hidden = !sl || !u.supported;
+  if (el.hidden) return;
+  const names = { 1: 'A (partition 1)', 2: 'B (partition 2)' };
+  let t;
+  if (!sl.enabled) t = 'A/B boot is not available on this system' + (sl.reason ? ' (' + sl.reason + ')' : '') + '. Updates replace the overlay in place.';
+  else t = 'A/B boot: slot ' + (names[sl.active] || sl.active) + ' is running' + (sl.trial ? ', this is a trial boot that commits itself once the system is healthy' : '') + '. An update is written into the other slot and tried once; if the new system does not come up, restart the device and it returns to this one.';
+  if (sl.last) {
+    const l = sl.last;
+    t += ' Last switch: ' + l.tag + ', ' + ({ committed: 'worked', failed: 'did not work', trial: 'trial boot started' }[l.phase] || l.phase) + (l.message ? ' (' + l.message + ')' : '') + '.';
+  }
+  el.textContent = t;
 }
 function fillList(ul, items) {
   ul.textContent = '';

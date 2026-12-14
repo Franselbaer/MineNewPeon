@@ -22,6 +22,7 @@ import (
 	"github.com/Franselbaer/MineNewPeon/internal/config"
 	"github.com/Franselbaer/MineNewPeon/internal/installer"
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
+	"github.com/Franselbaer/MineNewPeon/internal/slot"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
 	"github.com/Franselbaer/MineNewPeon/internal/system"
 	"github.com/Franselbaer/MineNewPeon/internal/tlsca"
@@ -164,16 +165,25 @@ func main() {
 			return err
 		},
 	}
+	// With A/B boot the system may run from the second slot: its mount point replaces the fixed first one.
+	slots := slot.New(filepath.Join(cfg.StateDir, "ab-state.json"))
+	boot := slots.BootDir(bootDir)
 	upd := &update.Manager{
 		APIBase: "https://api.github.com", Repo: "Franselbaer/MineNewPeon", Current: version,
 		Arch: strings.TrimPrefix(installer.PackageArch(goruntime.GOARCH), "alpine-"),
 		Keys: keys, RequireSig: verify.Enforced(), CacheTTL: 10 * time.Minute,
-		BootDir: bootDir, WorkDir: filepath.Join(cfg.StateDir, "update"),
-		Remount: func(rw bool) error { return system.RemountBoot(bootDir, rw) },
+		BootDir: boot, WorkDir: filepath.Join(cfg.StateDir, "update"),
+		// The boot set is about 80 MB: allow more time than for the small requests.
+		Client:  &http.Client{Timeout: 20 * time.Minute},
+		Remount: func(rw bool) error { return system.RemountBoot(boot, rw) },
 		Restart: func() error { return system.Power("reboot") },
 	}
 	if !strings.HasPrefix(installer.PackageArch(goruntime.GOARCH), "alpine-") {
 		upd.Arch = "" // only the Alpine image knows this update path
+	} else {
+		upd.Slots = slots
+		// A slot mounted writable by the initramfs (second slot) goes back to read-only; this is a no-op elsewhere.
+		_ = system.RemountBoot(boot, false)
 	}
 	ws := &web.Server{Cfg: store, RT: rt, Stats: st, Version: version, Miners: miners, Update: upd}
 	var servers []*http.Server
@@ -214,6 +224,18 @@ func main() {
 	} else {
 		serve(&http.Server{Addr: cfg.Listen, Handler: ws.Handler(), ReadHeaderTimeout: 10 * time.Second}, false)
 		log.Printf("minenewpeon %s listening on %s (HTTP only)", version, cfg.Listen)
+	}
+	if upd.Arch != "" {
+		// After a trial boot of a new slot: commit it once the system is healthy (the miner answers, or no pool is set).
+		slots.Resume(func() bool {
+			if !hasEnabledPool(store.Get()) {
+				return true
+			}
+			c, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			_, err := rt.Backend().Version(c)
+			return err == nil
+		}, func() error { return system.Power("reboot") }, 60*time.Second, 5*time.Minute, log.Printf)
 	}
 	select {
 	case <-ctx.Done():

@@ -73,6 +73,7 @@ jobs:
         env:
           CACHE_DIR: /home/runner/mnp-cache
           APKOVL_OUT: /tmp/minenewpeon.apkovl.tar.gz
+          SLOT_OUT: /tmp/minenewpeon.slot.tar.gz
         run: |
           image/alpine/build.sh ${{ matrix.arch }} "$PWD/minenewpeon-alpine-${{ matrix.arch }}.img" /tmp/minenewpeon /tmp/bfg/bfgminer-*-alpine-${{ matrix.arch }}.tar.gz "${BFGMINER_TAG#v}"
       - name: Boot test in QEMU
@@ -96,20 +97,25 @@ jobs:
           for i in $(seq 1 40); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
           f=minenewpeon-${GITHUB_REF_NAME}-alpine-${{ matrix.arch }}.img.xz
           mv minenewpeon-alpine-${{ matrix.arch }}.img.xz "$f"; sha256sum "$f" > "$f.sha256"
-          # The update through the web interface replaces only the overlay file of the boot partition.
-          # The checksum file is signed with the release key (if set).
+          # The update through the web interface replaces only the overlay file of the boot partition (devices of
+          # the first A/B release, which cannot take a boot set). Newer devices write the complete boot set into
+          # the second boot slot (.slot.tar.gz) and start it once as a trial boot.
+          # The checksum file (covers both) is signed with the release key (if set).
           u=minenewpeon-${GITHUB_REF_NAME}-alpine-${{ matrix.arch }}.apkovl.tar.gz
+          sl=minenewpeon-${GITHUB_REF_NAME}-alpine-${{ matrix.arch }}.slot.tar.gz
           # The info file tells running devices which base generation the release needs and lists breaking changes.
-          # A release with base > 1 is delivered as image only: no update package under the old asset name, so
-          # that devices on an older base never offer it as an update.
+          # A release with "image_only": true is delivered as image only: no update package, so that no device
+          # offers it as an update (a change of the base generation that update packages cannot carry).
           info=minenewpeon-${GITHUB_REF_NAME}-info.json
           cp image/alpine/release-info.json "$info"
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert isinstance(d["base"],int) and d["base"]>=1' "$info"
           base=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["base"])' "$info")
           pkgfiles=""; extra=""
-          if [ "$base" -le 1 ]; then
-            cp /tmp/minenewpeon.apkovl.tar.gz "$u"; sha256sum "$u" > SHA256SUMS-alpine-${{ matrix.arch }}
-            pkgfiles="$u SHA256SUMS-alpine-${{ matrix.arch }}"
+          image_only=$(python3 -c 'import json,sys; print("1" if json.load(open(sys.argv[1])).get("image_only") else "0")' "$info")
+          if [ "$image_only" = 0 ]; then
+            cp /tmp/minenewpeon.apkovl.tar.gz "$u"; cp /tmp/minenewpeon.slot.tar.gz "$sl"
+            sha256sum "$u" "$sl" > SHA256SUMS-alpine-${{ matrix.arch }}
+            pkgfiles="$u $sl SHA256SUMS-alpine-${{ matrix.arch }}"
             # The checksum file is signed with the release key (if set).
             if [ -n "$SIGNING_KEY" ]; then
               umask 077
@@ -122,6 +128,6 @@ jobs:
               echo "::notice::RELEASE_SIGNING_KEY not set, the update package stays unsigned"
             fi
           else
-            echo "::notice::base generation $base: image only, no update package"
+            echo "::notice::image only (base generation $base), no update package"
           fi
           gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" "$info" $pkgfiles $extra --clobber

@@ -1,7 +1,4 @@
 {
   "base": 2,
-  "breaking": [
-    "The base system moves from Alpine 3.20 to Alpine 3.24 (new kernel and system libraries). This release cannot be installed as an update: write the new image to the boot medium.",
-    "Writing a new image erases the data partition. Download the backup in Settings first and restore it on the first-start page of the new system."
-  ]
+  "breaking": []
 }
