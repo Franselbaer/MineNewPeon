@@ -91,6 +91,49 @@ Sources: [BIP repository](https://github.com/bitcoin/bips) (BIP 54, 110, 141, 14
 [ckpool](https://github.com/ckolivas/ckpool), [libblkmaker](https://github.com/bitcoin/libblkmaker),
 [luke-jr/bfgminer](https://github.com/luke-jr/bfgminer).
 
+## Which miner hardware BFGMiner does not know (research, 2026-12-14)
+
+Checked in the source of the fork (driver list, `README.ASIC`, `configure.ac`) and in the sources of the actively
+maintained `cgminer` fork of Kano (`kanoi/cgminer`, last commit 2026-07-02, GPL-3.0; the GekkoScience driver is in
+`driver-gekko.c`, 7.6k lines).
+
+| Device | Chip | BFGMiner (fork, from 5.5.5) | Note |
+|---|---|---|---|
+| Block Erupter (AMU, BES), Antminer U1 to U3, Cairnsmore, other Icarus devices | various | yes (`icarus`, `antminer`, `erupter`) | what the devices in use run on |
+| GekkoScience Compac | BM1384 | yes, through the `antminer` driver (`--set compac:clock=...`) | in `README.ASIC` |
+| GekkoScience 2Pac | BM1384 | probably (same chip), untested | |
+| GekkoScience NewPac | BM1387 | **no** | no BM1387 code in the tree |
+| GekkoScience Compac F | BM1397 | **no** | the most common USB stick today |
+| GekkoScience Terminus R606/R909 | BM1387/BM1397 class | **no** | hubs with many chips |
+| Boards with the newer chips BM1362 and BM1370 | BM1362, BM1370 | **no** | the Gekko driver of Kano already handles them |
+| Avalon Nano (2018, A3233 dongle) | A3233 | probably through the Icarus protocol | |
+| Avalon Nano 3 and 3S (2024) | A3197S class | not applicable | stand-alone devices with their own firmware, web interface and pool settings; no host miner is needed |
+| Bitaxe, NerdQAxe, NerdMiner (ESP32 boards) | BM1366/1368/1370 and software | not applicable | speak Stratum themselves, no USB miner protocol |
+| Antminer S9 and newer, Whatsminer | | not applicable | stand-alone devices |
+
+So the gap is the **GekkoScience family from the NewPac on** (NewPac, Compac F, Terminus). They are the sensible USB sticks
+for a Raspberry Pi host today.
+
+### Ways to close the gap
+
+1. **Offer Kano's `cgminer` as a second miner in MineNewPeon** (recommended first step). The supervisor, the miner packages
+   (install, switch, fall back) and the cgminer-style API on port 4028 already exist, and `cgminer` speaks the same API. It
+   supports the Gekko sticks and, according to the fork's README, Icarus devices on the same machine. Needed: build it for
+   Alpine (musl) on armv6, armv7 and aarch64 as packages in the same release format as the BFGMiner ones, a device-scan
+   configuration for it, and a note in the interface about which miner suits which stick. Cost: a build workflow and tests,
+   no driver work. It keeps one miner running at a time, as today.
+2. **Port the Gekko driver to BFGMiner.** The driver is tied to cgminer's USB layer (`usb_write`, `usb_transfer_data`,
+   direct CP210x GPIO control for reset and power) and to its work and thread model. BFGMiner has a different low-level layer
+   (`lowl-usb`, `lowl-vcom`) and device API, so this is a real port of several thousand lines, with hardware tests that need
+   the sticks. License is compatible (GPL-3.0). Worth it only if running BFGMiner and these sticks together is a goal.
+3. **Do nothing for the sticks** and document that they need `cgminer`.
+
+Recommendation: (1) after the Alpine step, as a separate feature. (2) only if (1) shows a concrete need. A different idea
+outside this document: MineNewPeon could also *monitor* stand-alone miners on the network (Bitaxe, Nano 3S) through their HTTP
+APIs, next to its own USB devices; that belongs to the monitoring round.
+
+Open: which of these devices are in use. Only the USB miners of the testing rig (AMU, BES) are known to work today.
+
 ## Stale and discarded work on fast pool changes
 
 Observation (maintainer, 2026-12-12, about 8 GH/s, good experience with public-pool.io): on shared pools new work can arrive
