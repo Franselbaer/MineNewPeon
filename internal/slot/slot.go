@@ -361,7 +361,7 @@ func writeSet(dir string, target int, dev, mnt string, r io.Reader, base int) er
 		return err
 	}
 	for _, e := range ents {
-		if keep[e.Name()] {
+		if keep[strings.ToLower(e.Name())] { // FAT ignores the case of names
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
@@ -373,7 +373,7 @@ func writeSet(dir string, target int, dev, mnt string, r io.Reader, base int) er
 		return fmt.Errorf("boot set: %w", err)
 	}
 	tr := tar.NewReader(gz)
-	seen := map[string]bool{}
+	seen := map[string]bool{} // keyed by the lower-case name: FAT ignores the case, so "Autoboot.TXT" is autoboot.txt
 	var total int64
 	var cmdline []byte
 	for {
@@ -401,11 +401,15 @@ func writeSet(dir string, target int, dev, mnt string, r io.Reader, base int) er
 		default:
 			return fmt.Errorf("boot set: unsupported entry %q", h.Name)
 		}
-		if name == autoName || name == baseName {
+		lname := strings.ToLower(name)
+		if lname == autoName || lname == baseName {
 			continue
 		}
-		if name == "minenewpeon.apkovl.tar.gz" {
-			name = OvlName
+		if lname == "minenewpeon.apkovl.tar.gz" {
+			name, lname = OvlName, OvlName
+		}
+		if seen[lname] {
+			return fmt.Errorf("boot set: %q appears twice (names differing only in case are the same file on FAT)", h.Name)
 		}
 		if h.Size < 0 || h.Size > maxFile {
 			return fmt.Errorf("boot set: %q is too large", h.Name)
@@ -413,19 +417,19 @@ func writeSet(dir string, target int, dev, mnt string, r io.Reader, base int) er
 		if total += h.Size; total > maxSet {
 			return errors.New("boot set: too large")
 		}
-		if name == "cmdline.txt" {
+		if lname == "cmdline.txt" {
 			b, err := io.ReadAll(io.LimitReader(tr, 4096))
 			if err != nil {
 				return err
 			}
 			cmdline = b
-			seen[name] = true
+			seen[lname] = true
 			continue
 		}
 		if err := writeFile(filepath.Join(dir, filepath.FromSlash(name)), tr, h.Size); err != nil {
 			return fmt.Errorf("writing %s: %w", name, err)
 		}
-		seen[name] = true
+		seen[lname] = true
 	}
 	// Read the end of the stream (gzip trailer), so that the caller can finish its checksum.
 	if _, err := io.Copy(io.Discard, gz); err != nil {
@@ -501,6 +505,33 @@ func syncDir(d string) {
 func (s *Slots) setAutoboot(l Layout, boot, try int) error {
 	return s.withSlot(l, 1, true, func(dir string) error {
 		return writeBytes(filepath.Join(dir, autoName), []byte(autoboot(boot, try)))
+	})
+}
+
+// Invalidate clears the slot that is not running, so that a boot set that failed its check cannot be started.
+// autoboot.txt and bootcode.bin on partition 1 stay.
+func (s *Slots) Invalidate() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l, err := s.Ready()
+	if err != nil {
+		return err
+	}
+	return s.withSlot(l, l.Other, true, func(dir string) error {
+		ents, err := os.ReadDir(dir)
+		if err != nil {
+			return err
+		}
+		for _, e := range ents {
+			if l.Other == 1 && (strings.EqualFold(e.Name(), autoName) || strings.EqualFold(e.Name(), "bootcode.bin")) {
+				continue
+			}
+			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+				return err
+			}
+		}
+		syncDir(dir)
+		return nil
 	})
 }
 

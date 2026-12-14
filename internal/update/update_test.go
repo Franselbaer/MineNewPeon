@@ -552,6 +552,7 @@ type fakeSlots struct {
 	got      []byte
 	base     int
 	trial    string
+	cleared  bool
 }
 
 func (s *fakeSlots) Ready() (slot.Layout, error) {
@@ -569,6 +570,8 @@ func (s *fakeSlots) WriteSet(r io.Reader, base int) error {
 	}
 	return s.writeErr
 }
+
+func (s *fakeSlots) Invalidate() error { s.cleared = true; return nil }
 
 func (s *fakeSlots) Trial(tag string) error { s.trial = tag; return nil }
 
@@ -599,8 +602,8 @@ func TestSlotChecksumMismatchNoTrial(t *testing.T) {
 	if err := f.m.Install(context.Background(), "", false); err == nil {
 		t.Fatal("wrong checksum accepted")
 	}
-	if fs.trial != "" {
-		t.Fatal("trial boot started with a wrong checksum")
+	if fs.trial != "" || !fs.cleared {
+		t.Fatalf("wrong checksum: trial %q, slot cleared %v", fs.trial, fs.cleared)
 	}
 }
 
@@ -609,8 +612,8 @@ func TestSlotWriteErrorNoTrial(t *testing.T) {
 	f.slot = []byte("pretend boot set")
 	fs := &fakeSlots{writeErr: errors.New("disk full")}
 	f.m.Slots = fs
-	if err := f.m.Install(context.Background(), "", false); err == nil || fs.trial != "" {
-		t.Fatalf("err %v, trial %q", err, fs.trial)
+	if err := f.m.Install(context.Background(), "", false); err == nil || fs.trial != "" || !fs.cleared {
+		t.Fatalf("err %v, trial %q, cleared %v", err, fs.trial, fs.cleared)
 	}
 }
 

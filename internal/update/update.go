@@ -114,6 +114,7 @@ type SlotOps interface {
 	Ready() (slot.Layout, error)
 	WriteSet(r io.Reader, base int) error
 	Trial(tag string) error
+	Invalidate() error
 	Status() slot.Status
 }
 
@@ -613,15 +614,23 @@ func (m *Manager) installSlot(ctx context.Context, tag string, a *Asset, sums []
 	defer rc.Close()
 	h := sha256.New()
 	var n counter
+	// Whatever fails from here on, the second slot is cleared again: content that was not verified must not stay
+	// bootable (the next trial boot would start it).
+	fail := func(err error) error {
+		if e := m.Slots.Invalidate(); e != nil {
+			return fmt.Errorf("%w (and clearing the slot failed: %v)", err, e)
+		}
+		return err
+	}
 	if err := m.Slots.WriteSet(io.TeeReader(rc, io.MultiWriter(h, &n)), m.LocalBase()); err != nil {
-		return fmt.Errorf("writing the boot slot: %w", err)
+		return fail(fmt.Errorf("writing the boot slot: %w", err))
 	}
 	if n.n > maxSlotPkg {
-		return errors.New("boot set too large")
+		return fail(errors.New("boot set too large"))
 	}
 	m.set("verifying", tag, "Checking the checksum of the boot set")
 	if err := verify.CheckSum(sums, a.Name, hex.EncodeToString(h.Sum(nil))); err != nil {
-		return fmt.Errorf("checksum of the boot set does not match: %w", err)
+		return fail(fmt.Errorf("checksum of the boot set does not match: %w", err))
 	}
 	m.set("restarting", tag, "Device restarts into the new system (trial boot)")
 	if err := m.Slots.Trial(tag); err != nil {

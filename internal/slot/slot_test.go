@@ -119,6 +119,48 @@ func TestWriteSetKeepsFirmwareFilesOnSlot1(t *testing.T) {
 	}
 }
 
+func TestWriteSetFatCaseTricks(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "autoboot.txt"), []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	order := []string{}
+	for _, n := range goodOrder {
+		files[n] = goodSet[n]
+		order = append(order, n)
+	}
+	files["./AUTOBOOT.TXT"] = "evil"
+	order = append(order, "./AUTOBOOT.TXT")
+	files["./CmdLine.txt"] = "evil"
+	order = append(order, "./CmdLine.txt")
+	err := writeSet(dir, 1, "/dev/mmcblk0p1", "/media/mmcblk0p1", bytes.NewReader(mkSet(t, files, order)), 2)
+	if err == nil {
+		t.Fatal("duplicate names differing in case accepted")
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "autoboot.txt")); string(b) != "keep" {
+		t.Fatalf("autoboot.txt overwritten: %q", b)
+	}
+}
+
+func TestInvalidateKeepsFirmwareFilesOfSlot1(t *testing.T) {
+	s, _ := fake(t, 2, 0, "")
+	dir := filepath.Join(s.Root, "media/mmcblk0p1")
+	for _, n := range []string{"bootcode.bin", "start.elf", "cmdline.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Invalidate(); err != nil {
+		t.Fatal(err)
+	}
+	for n, want := range map[string]bool{"autoboot.txt": true, "bootcode.bin": true, "start.elf": false, "cmdline.txt": false} {
+		if _, err := os.Stat(filepath.Join(dir, n)); (err == nil) != want {
+			t.Errorf("%s present=%v, want %v", n, err == nil, want)
+		}
+	}
+}
+
 func TestWriteSetRejects(t *testing.T) {
 	cases := map[string]func() []byte{
 		"traversal": func() []byte {
