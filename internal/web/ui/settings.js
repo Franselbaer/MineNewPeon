@@ -133,7 +133,7 @@ async function startUpdate(tag, explicit, ack) {
 }
 
 function pollUpdate(tag) {
-  let restarting = false, down = false;
+  let restarting = false, down = false, failures = 0;
   startClock();
   // The device answers again after the restart: the daemon starts with the status "idle", which a running update never has.
   const finished = () => {
@@ -155,8 +155,9 @@ function pollUpdate(tag) {
     } catch (e) {
       clearTimeout(timer);
       if (restarting) {
-        down = true;
-        $('#busytext').textContent = 'The device restarts and installs ' + tag + '. This takes a few minutes. This page continues by itself.';
+        down = true; failures++;
+        $('#busytext').textContent = 'The device restarts and installs ' + tag + '. This takes a few minutes. This page continues by itself.' +
+          (failures > 25 ? ' Still no answer? The browser may block the page because of a new certificate: open this address in a new tab and accept it, then come back: ' + location.origin + '/' : '');
       }
     }
     setTimeout(poll, 3000);

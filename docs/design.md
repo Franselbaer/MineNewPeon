@@ -207,12 +207,14 @@ its own or Let's Encrypt stays open as a later option.
 - Name list (SAN), determined before issuing:
   - the system host name, `minenewpeon.local` and `localhost`
   - the name the Pi got from DHCP (from the lease of the network service), also with the domain from the lease
-  - all local IP addresses (v4 and v6, without loopback)
+  - the local IPv4 addresses (without loopback and link-local). IPv6 addresses stay out: they change (privacy addresses),
+    and every change would mean a new certificate and a new browser warning; IPv6 users reach the device by its name
 - The daemon checks the list at every service start (so after every reboot) and then once a day. A connection with a name or IP
   that is not in the certificate triggers a re-check at once (at most every 5 minutes). So the check costs nothing while idle, and
-  a DHCP change of the IP is fixed at the next request. If the list differs or the certificate expires in less than 30 days,
-  it issues a new one (same key) and loads it without a restart (`tls.Config.GetCertificate`). The fingerprint changes
-  then and the browser warning can appear again.
+  a DHCP change of the IP is fixed at the next request. If a wanted name or address is missing in the certificate or the certificate expires in less
+  than 30 days, it issues a new one. Names that disappear (for example the IP right after boot, before the network is up) do
+  not replace the certificate; stale entries go away at the next renewal. The new certificate (same key) is loaded without a restart
+  (`tls.Config.GetCertificate`). The fingerprint changes then and the browser warning can appear again.
 - Configuration: `listen_tls` (default `:443`), `http_redirect` (default `true`, HTTP on `listen` answers with 308 to
   `https://<host>/`) and `tls_enabled` (default `true`).
 - HTTP only stays as a deliberate switch for test environments (`tls_enabled: false`).
