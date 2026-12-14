@@ -113,7 +113,7 @@ func (f *fixture) slotAssets(tag string) []Asset {
 	if f.slot == nil {
 		return nil
 	}
-	return []Asset{{Name: "minenewpeon-" + tag + "-alpine-armv6.slot.tar.gz", URL: f.srv.URL + "/slot"}}
+	return []Asset{{Name: "minenewpeon-" + tag + "-alpine-armv6.slot.tar.gz", URL: f.srv.URL + "/slot", Size: int64(len(f.slot))}}
 }
 
 func (f *fixture) sig(b []byte) []byte { return ed25519.Sign(f.priv, b) }
@@ -554,6 +554,8 @@ type fakeSlots struct {
 	base     int
 	trial    string
 	cleared  bool
+	m        *Manager
+	status   Status // status seen while the boot set was written
 }
 
 func (s *fakeSlots) Ready() (slot.Layout, error) {
@@ -566,6 +568,9 @@ func (s *fakeSlots) Ready() (slot.Layout, error) {
 func (s *fakeSlots) WriteSet(r io.Reader, base int) error {
 	b, err := io.ReadAll(r)
 	s.got, s.base = b, base
+	if s.m != nil {
+		s.status = s.m.Status()
+	}
 	if err != nil {
 		return err
 	}
@@ -582,9 +587,13 @@ func TestInstallIntoSlot(t *testing.T) {
 	f := newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, goodFiles...), "")
 	f.slot = []byte("pretend boot set")
 	fs := &fakeSlots{}
+	fs.m = f.m
 	f.m.Slots = fs
 	if err := f.m.Install(context.Background(), "", false); err != nil {
 		t.Fatal(err)
+	}
+	if fs.status.Total != int64(len(f.slot)) || fs.status.Done != int64(len(f.slot)) {
+		t.Fatalf("progress %d of %d bytes", fs.status.Done, fs.status.Total)
 	}
 	if string(fs.got) != "pretend boot set" || fs.trial != "v0.2.0" {
 		t.Fatalf("slot write %q, trial %q", fs.got, fs.trial)

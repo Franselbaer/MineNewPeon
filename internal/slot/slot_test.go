@@ -333,6 +333,21 @@ func TestResumeMarksFailedWhenOldSlotRuns(t *testing.T) {
 	}
 }
 
+func TestBootDirMountsRunningSlotWhenMissing(t *testing.T) {
+	s, _ := fake(t, 2, 0, "")
+	mounts := "/dev/mmcblk0p1 /media/mmcblk0p1 vfat ro 0 0\n/dev/mmcblk0p3 /var/lib/minenewpeon ext4 rw 0 0\n"
+	if err := os.WriteFile(filepath.Join(s.Root, "proc/mounts"), []byte(mounts), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var gotDev, gotDir string
+	var gotRW bool
+	s.Mount = func(dev, dir string, rw bool) error { gotDev, gotDir, gotRW = dev, dir, rw; return nil }
+	d := s.BootDir("/media/mmcblk0p1")
+	if d != filepath.Join(s.RunDir, "p2") || gotDev != "/dev/mmcblk0p2" || gotDir != d || gotRW {
+		t.Fatalf("BootDir %q, mounted %q on %q (rw %v)", d, gotDev, gotDir, gotRW)
+	}
+}
+
 func TestBootDir(t *testing.T) {
 	s, _ := fake(t, 2, 0, "")
 	if d := s.BootDir("/media/default"); d != "/media/mmcblk0p2" {

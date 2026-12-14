@@ -166,7 +166,15 @@ function pollUpdate(tag) {
       if (st.state === 'error') { stopClock(); $('#busy').hidden = true; $('#umsg').textContent = 'Update failed: ' + st.message; return; }
       if (st.state === 'idle' || down) { finished(); return; }
       if (st.state === 'restarting') restarting = true;
-      $('#busytext').textContent = (stateText[st.state] || 'Working...') + ' Do not unplug the device.';
+      const bar = $('#busybar'), mb = n => Math.round(n / 1048576);
+      if (st.state === 'loading' && st.total > 0 && st.done > 0) {
+        const pct = Math.min(100, Math.floor(st.done * 100 / st.total));
+        bar.hidden = false; bar.value = pct;
+        $('#busytext').textContent = 'Writing the new system into the second boot slot: ' + pct + ' % (' + mb(st.done) + ' of ' + mb(st.total) + ' MB). Do not unplug the device.';
+      } else {
+        bar.hidden = true;
+        $('#busytext').textContent = (stateText[st.state] || 'Working...') + ' Do not unplug the device.';
+      }
     } catch (e) {
       clearTimeout(timer);
       if (restarting) {

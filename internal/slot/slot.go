@@ -175,8 +175,15 @@ func (s *Slots) BootDir(def string) string {
 	if err != nil {
 		return def
 	}
-	if d := s.mountPoint(l.Prefix + strconv.Itoa(l.Active)); d != "" {
+	dev := l.Prefix + strconv.Itoa(l.Active)
+	if d := s.mountPoint(dev); d != "" {
 		return d
+	}
+	// Running from the second slot: the initramfs may have mounted it only while it read the overlay. Mount it
+	// read-only here, so that the daemon never mistakes the first slot (which is not running) for its boot partition.
+	dir := filepath.Join(s.RunDir, "p"+strconv.Itoa(l.Active))
+	if err := os.MkdirAll(dir, 0o755); err == nil && s.Mount(dev, dir, false) == nil {
+		return dir
 	}
 	return def
 }
