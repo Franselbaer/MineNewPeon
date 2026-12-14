@@ -19,8 +19,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ARG BFGMINER_REPO=https://github.com/Franselbaer/bfgminer.git
 ARG BFGMINER_TAG=v5.5.4
 # The submodules use git:// URLs, which GitHub no longer serves.
+# git.ozlabs.org (ccan) does not answer from the runners any more: take the GitHub mirror (the commit is pinned by its hash).
 RUN git config --global url."https://github.com/".insteadOf git://github.com/ \
- && git clone --depth 1 --branch "${BFGMINER_TAG}" --recurse-submodules --shallow-submodules "${BFGMINER_REPO}" /bfgminer
+ && git config --global url."https://github.com/rustyrussell/ccan.git".insteadOf git://git.ozlabs.org/~ccan/ccan \
+ && timeout 600 git clone --depth 1 --branch "${BFGMINER_TAG}" --recurse-submodules --shallow-submodules "${BFGMINER_REPO}" /bfgminer
 WORKDIR /bfgminer
 # CPU mining only in this test image: without a USB device it is the only way to test a real hashrate.
 # Source code from 2018: newer compilers need -fcommon and must not treat warnings as errors.
