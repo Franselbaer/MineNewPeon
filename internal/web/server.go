@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Franselbaer/MineNewPeon/internal/config"
+	"github.com/Franselbaer/MineNewPeon/internal/found"
 	"github.com/Franselbaer/MineNewPeon/internal/installer"
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
 	"github.com/Franselbaer/MineNewPeon/internal/poollist"
@@ -51,6 +52,8 @@ type Server struct {
 	TLS     TLSControl
 	// Miners downloads and manages miner versions (can be nil, then the page "Miner" is empty).
 	Miners *installer.Manager
+	// Blocks counts found blocks across restarts (can be nil).
+	Blocks *found.Tracker
 	// Update replaces the boot overlay on the Alpine image with a new version (can be nil).
 	Update *update.Manager
 
@@ -59,7 +62,8 @@ type Server struct {
 }
 
 type Status struct {
-	// MinerState: "no_pool" (no active pool, miner stopped on purpose) or empty.
+	// MinerState: "no_pool" (no active pool, miner stopped on purpose) or empty. BlocksFound counts the blocks the miner has
+	// found (kept across restarts of the miner), LastBlockAt is the time of the last one.
 	MinerState   string             `json:"miner_state,omitempty"`
 	Version      string             `json:"version"`
 	MinerVersion string             `json:"miner_version"`
@@ -70,6 +74,8 @@ type Status struct {
 	System       system.Info        `json:"system"`
 	MinerError   string             `json:"miner_error,omitempty"`
 	Alerts       []string           `json:"alerts"`
+	BlocksFound  int64              `json:"blocks_found"`
+	LastBlockAt  string             `json:"last_block_at,omitempty"`
 }
 
 func (s *Server) Handler() http.Handler {
@@ -177,9 +183,13 @@ func defaultGate(r *http.Request) int {
 
 // diag returns diagnostic data (kernel, USB, drivers, udev, log) for the page "Diagnostics".
 func (s *Server) diag(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]any{"sections": s.diagSections()})
+}
+
+// diagSections collects the sections of the diagnostics page (without the pool connection tests).
+func (s *Server) diagSections() []system.Section {
 	secs := system.Diagnostics("/var/log/minenewpeon.log")
-	secs = append(secs, system.Section{Title: "Miner output (last 60 lines)", Text: system.Redact(s.RT.MinerOutput(60))})
-	writeJSON(w, map[string]any{"sections": secs})
+	return append(secs, system.Section{Title: "Miner output (last 60 lines)", Text: system.Redact(s.RT.MinerOutput(60))})
 }
 
 func (s *Server) tlsInfo(w http.ResponseWriter, r *http.Request) {

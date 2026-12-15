@@ -88,7 +88,8 @@ input[type=file]::file-selector-button{margin-right:10px;padding:5px 10px;border
 .row .ctl{grid-column:1/-1;display:flex;align-items:center;gap:6px}.row .act{display:inline-flex;align-items:center;gap:4px;margin-right:auto}.row .act input{width:auto}
 
 /* notices */
-.alert,.warn{padding:10px 14px;margin:10px 0;border-radius:10px;border:1px solid}
+.alert,.warn,.good{padding:10px 14px;margin:10px 0;border-radius:10px;border:1px solid}
+.good{border-color:var(--ok);color:var(--ok);font-weight:600}
 .alert{background:var(--alert-bg);border-color:var(--alert-line)}
 .warn{background:var(--warn-bg);border-color:var(--warn-line)}
 .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;letter-spacing:.03em}.badge.solo{background:#8e44ad}.badge.shared{background:#2e8b57}
