@@ -4,8 +4,10 @@ BFGMiner only speaks Stratum V1. MineNewPeon serves pools with Stratum V2 throug
 implementation ([stratum-mining/sv2-apps](https://github.com/stratum-mining/sv2-apps), `translator_sv2`, MIT or Apache-2.0).
 The proxy ships with the image. The daemon starts it only while a Stratum V2 pool is active.
 
-```
-BFGMiner --(Stratum V1, 127.0.0.1:34255)--> translator proxy --(Stratum V2, encrypted)--> pool
+```mermaid
+flowchart LR
+    M["BFGMiner"] -- "Stratum V1<br>127.0.0.1:34255" --> P["Translator proxy"]
+    P -- "Stratum V2<br>(encrypted)" --> Pool["Pool"]
 ```
 
 ## Use a V2 pool
@@ -31,6 +33,9 @@ stratum2+tcp://host:port/KEY
   ones the miner sees. The page **Diagnostics** has a section "Stratum V2 proxy output" and the connection test of every pool.
 
 ## What to know
+
+- **BFGMiner 5.5.6 or newer.** Older versions send `mining.authorize` with the text id `"auth"`. The translator proxy only accepts
+  numeric request ids, treats that request as a notification and closes the connection, so the local pool stays "Dead".
 
 - **Clock.** The encrypted connection checks a certificate of the pool with a validity period, so the clock must be right within
   a few seconds. The device synchronises with NTP at the start. If a V2 pool never connects, look at the proxy output for
