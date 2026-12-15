@@ -354,3 +354,21 @@ func TestBootDir(t *testing.T) {
 		t.Fatalf("BootDir %q", d)
 	}
 }
+
+// After the commit the firmware still reports the trial flag. The next update must not be refused for that.
+func TestReadyAfterCommitIsNoTrial(t *testing.T) {
+	s, _ := fake(t, 2, 1, "trial")
+	l, err := s.Ready()
+	if err != nil || !l.Trial {
+		t.Fatalf("before the commit: %+v, %v", l, err)
+	}
+	s.Resume(func() bool { return true }, func() error { return nil }, 0, time.Minute, nopLog)
+	waitPhase(t, s, "committed")
+	l, err = s.Ready()
+	if err != nil || l.Trial {
+		t.Fatalf("after the commit: %+v, %v", l, err)
+	}
+	if st := s.Status(); !st.Enabled || st.Trial {
+		t.Fatalf("status after the commit: %+v", st)
+	}
+}
