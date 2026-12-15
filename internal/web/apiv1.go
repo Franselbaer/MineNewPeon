@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/Franselbaer/MineNewPeon/internal/config"
+	"github.com/Franselbaer/MineNewPeon/internal/sv2"
 	"github.com/Franselbaer/MineNewPeon/internal/system"
 )
 
@@ -355,6 +356,15 @@ func (s *Server) buildStatus(ctx context.Context) Status {
 		st.Pools, _ = b.Pools(ctx)
 	} else {
 		st.MinerError = err.Error()
+	}
+	// The miner sees the Stratum V2 pools as one local pool (the translator proxy): say what it stands for.
+	for i := range st.Pools {
+		if st.Pools[i].URL == sv2.LocalURL() {
+			st.Pools[i].URL = "Stratum V2 pools, through the local proxy"
+		}
+	}
+	if note := s.RT.ProxyNote(); note != "" {
+		st.Alerts = append(st.Alerts, note)
 	}
 	if cfg.ExpectedDevices > 0 && len(st.Devices) < cfg.ExpectedDevices {
 		st.Alerts = append(st.Alerts, "Fewer devices active than expected")

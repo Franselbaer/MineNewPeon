@@ -10,7 +10,8 @@ Menu: Status, Pools, Settings, Api, Https, Diagnostics.
   getworks, accepted, rejected, discarded, best share) and devices (name, ID, temperature, hashrate, accepted, rejected,
   errors, utility, last share). Best share is shown as a whole number from 100 up and with at most two decimals below.
 - **Pools**: up to four pools (URL, user, password). The order of the rows is the priority, every pool can be switched on or
-  off. Saving restarts the miner with the new configuration.
+  off. Saving restarts the miner with the new configuration. A pool URL is `stratum+tcp://`, `stratum+tls://` or, for Stratum V2,
+  `stratum2+tcp://host:port/KEY` (see [stratum-v2.md](stratum-v2.md)).
 - **Settings**: first setup (password and time zone on one page), time zone, expected device count and hashrate (warning
   when below), change password, backup and restore of the settings (package `internal/backup`: pools, time zone, expected values,
   miner arguments and password hash as a versioned JSON file; restore through the interface, also while the default password
@@ -43,6 +44,7 @@ Browser -> web (HTTPS, login) -> service logic
                                   |-- slot    (A/B boot: second slot, trial boot, commit, rollback)
                                   |-- web/api (read-only REST API and /metrics: tokens, cache, rate limit)
                                   |-- found   (counter of blocks found, survives restarts)
+                                  |-- sv2     (Stratum V2 pools: address check, plan, translator proxy file)
                                   `-- tlsca   (self-signed certificate that follows names and IPs)
 ```
 
@@ -80,10 +82,13 @@ page "Miner" could download further versions to the data partition; the daemon n
 
 ### Protocols: Stratum V1 and V2
 
-BFGMiner and cgminer only speak Stratum V1. For pools with Stratum V2 (`stratum2+tcp://`) the daemon will put the translator
-proxy of the Stratum reference implementation in front of the miner:
-miner -> `127.0.0.1` (V1) -> proxy -> pool (V2). This is planned, not built. The proxy will come with the system image, like
-the miner. New protocols come in as an adapter without changing the rest.
+BFGMiner and cgminer only speak Stratum V1. For pools with Stratum V2 (`stratum2+tcp://host:port/KEY`) the daemon puts the
+translator proxy of the Stratum reference implementation in front of the miner:
+miner -> `127.0.0.1:34255` (V1) -> proxy -> pool (V2). The proxy ships with the system image, like the miner (built in the image
+workflow, static, for armv6, armv7 and aarch64). The package `internal/sv2` checks the V2 address, plans the pool list (all V2 pools
+become one local pool for the miner, the proxy does the failover between them) and writes the proxy file; the runtime in
+`cmd/minenewpeon` starts and stops the proxy with its own supervisor when a V2 pool is active. Details and limits:
+[stratum-v2.md](stratum-v2.md). New protocols come in as an adapter without changing the rest.
 
 ### Staying current (Bitcoin protocol changes, post-quantum and more)
 

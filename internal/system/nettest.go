@@ -6,9 +6,12 @@ import (
 	"net"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Franselbaer/MineNewPeon/internal/sv2"
 )
 
 // ProbePool resolves the host of a pool URL and tries a TCP connection to every address (IPv4 and IPv6),
@@ -22,6 +25,9 @@ func ProbePool(ctx context.Context, rawURL string) []string {
 	port := u.Port()
 	if port == "" {
 		port = "3333"
+		if sv2.IsV2(rawURL) {
+			port = strconv.Itoa(sv2.DefaultPort)
+		}
 	}
 	host := u.Hostname()
 	out := []string{fmt.Sprintf("%s:%s", host, port)}

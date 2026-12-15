@@ -16,6 +16,7 @@ import (
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
 	"github.com/Franselbaer/MineNewPeon/internal/poollist"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
+	"github.com/Franselbaer/MineNewPeon/internal/sv2"
 	"github.com/Franselbaer/MineNewPeon/internal/system"
 	"github.com/Franselbaer/MineNewPeon/internal/update"
 )
@@ -32,6 +33,10 @@ type Runtime interface {
 	MinerUptime() time.Duration
 	// MinerOutput returns the last n lines the miner printed.
 	MinerOutput(n int) string
+	// ProxyOutput returns the last n lines of the Stratum V2 proxy (empty while it does not run).
+	ProxyOutput(n int) string
+	// ProxyNote is a hint for the status page when a Stratum V2 pool cannot be served (empty: nothing to say).
+	ProxyNote() string
 }
 
 // TLSControl is the connection to the certificate (nil when HTTPS is off).
@@ -182,7 +187,11 @@ func (s *Server) diag(w http.ResponseWriter, r *http.Request) {
 // diagSections collects the sections of the diagnostics page (without the pool connection tests).
 func (s *Server) diagSections() []system.Section {
 	secs := system.Diagnostics("/var/log/minenewpeon.log")
-	return append(secs, system.Section{Title: "Miner output (last 60 lines)", Text: system.Redact(s.RT.MinerOutput(60))})
+	secs = append(secs, system.Section{Title: "Miner output (last 60 lines)", Text: system.Redact(s.RT.MinerOutput(60))})
+	if out := s.RT.ProxyOutput(60); out != "" {
+		secs = append(secs, system.Section{Title: "Stratum V2 proxy output (last 60 lines)", Text: system.Redact(out)})
+	}
+	return secs
 }
 
 func (s *Server) tlsInfo(w http.ResponseWriter, r *http.Request) {
@@ -247,7 +256,11 @@ func (s *Server) setPools(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if !validPoolURL(in[i].URL) {
-			http.Error(w, "invalid pool URL: "+in[i].URL, http.StatusBadRequest)
+			msg := "invalid pool URL: " + in[i].URL
+			if sv2.IsV2(in[i].URL) {
+				msg += " (a Stratum V2 pool needs the form stratum2+tcp://host:port/<key of the pool>)"
+			}
+			http.Error(w, msg, http.StatusBadRequest)
 			return
 		}
 		// An empty password field keeps the stored password. The pool is found by URL and user, not by position,

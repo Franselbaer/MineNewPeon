@@ -47,15 +47,15 @@ Note: the Raspberry Pi 1 is supported but slow. Booting takes several minutes an
 | Counter of blocks found by the miner (status page, API, `/metrics`) | built |
 | Monitoring: SNMP, MQTT, ntfy | planned |
 | Translated web interface (German, English, Spanish, French) | planned |
-| Stratum V2 pools through a translator proxy | planned |
+| Stratum V2 pools through the translator proxy of the reference implementation ([docs/stratum-v2.md](docs/stratum-v2.md)) | built, not yet tried against a real pool |
 | Raspberry Pi Zero (no Ethernet) | later |
 | XMRig as an optional second miner | planned |
 
 The design is in [docs/design.md](docs/design.md), the installation in [docs/install.md](docs/install.md), the A/B boot
 and system update in [docs/ab-boot.md](docs/ab-boot.md), the monitoring interface in [docs/api.md](docs/api.md), the clean-up
 list for BFGMiner in [docs/bfgminer-entstauben.md](docs/bfgminer-entstauben.md), maintenance of the pool list in
-[docs/pool-liste.md](docs/pool-liste.md), signing in [docs/signing.md](docs/signing.md) and development notes in
-[docs/development.md](docs/development.md).
+[docs/pool-liste.md](docs/pool-liste.md), signing in [docs/signing.md](docs/signing.md) Stratum V2 in
+[docs/stratum-v2.md](docs/stratum-v2.md) and development notes in [docs/development.md](docs/development.md).
 
 ## Services and data flow
 
@@ -70,7 +70,7 @@ flowchart LR
     M -->|"Stratum V1"| P["Pool"]
 ```
 
-With a Stratum V2 pool the daemon puts a translator in front. BFGMiner and cgminer only speak V1:
+With a Stratum V2 pool (`stratum2+tcp://host:port/KEY`) the daemon starts a translator in front of the miner. BFGMiner and cgminer only speak V1:
 
 ```mermaid
 flowchart LR

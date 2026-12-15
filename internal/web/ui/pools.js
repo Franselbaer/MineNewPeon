@@ -6,7 +6,7 @@ const attr = v => String(v || '').replace(/"/g, '&quot;');
 const rowHTML = p => `<div class="row">
     <div class="ctl"><label class="act"><input type="checkbox" data-f="on" ${p.url && p.enabled !== false ? 'checked' : ''}> Active ${info("Switch a pool off to keep its entry without using it. The miner only uses active pools.")}</label>
     <button type="button" data-m="up" title="Higher priority">&#9650;</button><button type="button" data-m="down" title="Lower priority">&#9660;</button></div>
-    <label>URL ${info("Stratum address of the pool, e.g. stratum+tcp://host:3333. Use stratum+tls:// if the pool offers TLS.")}<input data-f="url" value="${attr(p.url)}" placeholder="stratum+tcp://host:3333"></label>
+    <label>URL ${info("Stratum address of the pool, e.g. stratum+tcp://host:3333. Use stratum+tls:// if the pool offers TLS. Stratum V2 pools: stratum2+tcp://host:port/KEY, where KEY is the public key of the pool (the pool publishes it). They are served by a local translator proxy; the password is not used for them.")}<input data-f="url" value="${attr(p.url)}" placeholder="stratum+tcp://host:3333 or stratum2+tcp://host:3336/KEY"></label>
     <label>Username ${info("Usually your Bitcoin address, optionally with .workername. Some pools need an account name instead.")}<input data-f="user" value="${attr(p.user)}"></label>
     <label>Password (optional) ${info("Most pools ignore it, use x. Some read options from it, check the pool documentation.")}<input data-f="pass" type="password" placeholder="${p.url ? 'unchanged' : ''}"></label></div>`;
 (async () => {
