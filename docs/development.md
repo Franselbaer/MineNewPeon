@@ -17,3 +17,14 @@ Enable it once per clone (worktrees share the setting):
 Names that must never appear in this public repository (internal host names and the like) go into the local, unversioned file `.git/info/precommit-deny`, one extended regular expression per line.
 
 CI runs `tools/precommit.sh --all` on every pull request, so the checks cannot be skipped with `--no-verify`. The hook never talks to the network.
+
+## Pipeline notes
+
+- CI runs on pull requests only (into `dev`: Go checks; into `main`: also the functional test with the real BFGMiner; pull requests that touch `image/alpine` also build and boot-test the image). A tag `vX.Y.Z` builds the release and the images. Details are in [design.md](design.md).
+- Nothing is built or run locally: there is no Go toolchain, Docker or npm on the development machines. `gofmt` differences show up in the CI step "Formatting"; fix them by hand or with the diff the step prints.
+- The workflow `spiegel.yml` copies the base images pinned in `ci/base-images.txt` to `ghcr.io` (same digest), so that the builds do not hit the rate limits of Docker Hub and ECR. It runs only when the list changes or by hand.
+- The workflow `pool-review.yml` opens a yearly issue for the review of the pool list (see [pool-liste.md](pool-liste.md)).
+
+## Language
+
+Documents, code comments, commit messages, release texts, daemon messages and scripts are in English. The web interface will be translated later.

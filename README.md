@@ -4,9 +4,11 @@ A rebuild of [MinePeon](https://mineforeman.com/minepeon/) (Neil Fincham, GPLv3,
 for the Raspberry Pi that starts a miner automatically and has a simple web interface to control and monitor it. It is
 meant for hobby hardware (USB ASIC and FPGA sticks), not as a profit project.
 
-Status: pre-release (v0.1.x). The Raspberry Pi 1 image (Alpine Linux) runs on real hardware with nine USB sticks, updates
-itself from the web interface and keeps its settings across updates. The daemon is tested against a real BFGMiner in
-the pipeline, and the image is boot-tested in an emulator. How to install it: see the [installation guide](docs/install.md).
+Status: pre-release (v0.1.x). The Raspberry Pi 1 image (Alpine Linux) runs on real hardware with nine USB sticks. It updates
+itself from the web interface as a whole system (A/B boot: the new system is written into a second slot, started once and
+kept only if it comes up; otherwise the device returns to the previous one) and keeps its settings across updates. The
+daemon is tested against a real BFGMiner in the pipeline, and the image is boot-tested in an emulator. How to install it: see
+the [installation guide](docs/install.md).
 
 ## Quick start
 
@@ -33,7 +35,7 @@ Note: the Raspberry Pi 1 is supported but slow. Booting takes several minutes an
 | Pools: priority by order, switch on and off, suggestions for slow miners (solo and shared) | built |
 | Diagnostics page: kernel messages, USB devices, drivers, memory, storage and RAM file systems, largest processes, miner output, pool connection test | built |
 | Backup and restore of the settings (download, restore on the first setup page or from a file on the boot partition) | built |
-| Update from the web interface without losing settings (download, last three versions, go back) | built |
+| System update from the web interface with A/B boot: new system into the second slot, one trial boot, automatic return to the previous system, progress and reboot display; settings stay | built, runs on a Pi 1 in both directions |
 | Functional test in the pipeline: real BFGMiner 5.5.0, mock pool, CPU mining with a time limit | built |
 | BFGMiner fork with packages for amd64, arm64, armhf and Alpine (armv6, armv7, aarch64) | built |
 | Miner comes with the system image; a system update (A/B boot) brings the current version | built |
@@ -41,16 +43,17 @@ Note: the Raspberry Pi 1 is supported but slow. Booting takes several minutes an
 | Signed releases (Ed25519 over SHA256SUMS) | prepared, no key yet |
 | Alpine image for the Pi 1 (ARMv6, about 70 MB, system in RAM, data partition), boot test in an emulator | built, runs on hardware |
 | Alpine images for the Pi 2 and 3 (ARMv7) and the Pi 3, 4 and 5 (AArch64), same layout, boot test in an emulator | built, not yet tried on hardware |
-| Images for the Pi 2 to 5 (armv7, aarch64) | planned, BFGMiner packages are built |
-| Monitoring: versioned REST API with token, cache and rate limit ([docs/api.md](docs/api.md)) | built |
-| Monitoring: `/metrics`, SNMP, MQTT, ntfy | planned |
+| Monitoring: versioned REST API (status, devices, pools, system, whole diagnostics page) with token, cache and rate limit, and `/metrics` for Prometheus ([docs/api.md](docs/api.md)) | built |
+| Counter of blocks found by the miner (status page, API, `/metrics`) | built |
+| Monitoring: SNMP, MQTT, ntfy | planned |
 | Translated web interface (German, English, Spanish, French) | planned |
 | Stratum V2 pools through a translator proxy | planned |
 | Raspberry Pi Zero (no Ethernet) | later |
 | XMRig as an optional second miner | planned |
 
-The design is in [docs/design.md](docs/design.md), the installation in [docs/install.md](docs/install.md), the clean-up list
-for BFGMiner in [docs/bfgminer-entstauben.md](docs/bfgminer-entstauben.md), maintenance of the pool list in
+The design is in [docs/design.md](docs/design.md), the installation in [docs/install.md](docs/install.md), the A/B boot
+and system update in [docs/ab-boot.md](docs/ab-boot.md), the monitoring interface in [docs/api.md](docs/api.md), the clean-up
+list for BFGMiner in [docs/bfgminer-entstauben.md](docs/bfgminer-entstauben.md), maintenance of the pool list in
 [docs/pool-liste.md](docs/pool-liste.md), signing in [docs/signing.md](docs/signing.md) and development notes in
 [docs/development.md](docs/development.md).
 
@@ -102,9 +105,9 @@ the previous one.
 flowchart LR
     U["luke-jr/bfgminer<br/>upstream, state of 2018"] -->|"fork"| F["Franselbaer/bfgminer"]
     F -->|"pipeline: build for amd64, arm64, armhf, Alpine"| R["Release with<br/>packages and SHA256SUMS"]
-    R -->|"when the image is built"| I["Raspberry Pi image"]
-    R -->|"click in the interface"| G["Device: new version<br/>on the data partition"]
-    G -->|"start fails"| Z["automatically back<br/>to the old version"]
+    R -->|"when the image is built"| I["Raspberry Pi image<br/>with the miner"]
+    R -->|"system update"| G["Device: new system<br/>in the second slot"]
+    G -->|"does not come up"| Z["automatically back<br/>to the previous system"]
 ```
 
 ## Image layout
@@ -114,14 +117,18 @@ Writes are the risk on SD cards, so the system lives in RAM and only a small dat
 ```mermaid
 flowchart TB
     subgraph Card["SD card"]
-        BOOT["Boot partition (FAT)<br/>kernel, minenewpeon.apkovl.tar.gz: daemon, BFGMiner, system settings"]
-        DATA["Data partition ext4, commit=600<br/>configuration, statistics, certificates, installed miners"]
+        A["Partition 1, slot A (FAT32)<br/>kernel, firmware, overlay: daemon, BFGMiner, system settings; autoboot.txt"]
+        B["Partition 2, slot B (FAT32)<br/>the same, for the other system"]
+        DATA["Partition 3, data (ext4, commit=600)<br/>configuration, statistics, certificates"]
     end
-    RAM["RAM: root file system, logs"] -.-> BOOT
+    RAM["RAM: root file system, logs"] -.-> A
+    RAM -.-> B
 ```
 
-An update replaces only `minenewpeon.apkovl.tar.gz` on the boot partition; the data partition is never touched. The previous
-file is kept as `minenewpeon.apkovl.tar.gz.bak`.
+A system update writes a complete boot set into the slot that is not running, starts it once and makes it the normal boot
+partition after a health check. The data partition is never touched. If the new system does not come up, the next restart
+returns to the previous slot. Only devices with an older single-partition layout still replace the overlay in place (the
+previous file stays as `minenewpeon.apkovl.tar.gz.bak`). Details: [docs/ab-boot.md](docs/ab-boot.md).
 
 ## Pipeline and releases
 
