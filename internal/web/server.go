@@ -8,13 +8,11 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/Franselbaer/MineNewPeon/internal/config"
 	"github.com/Franselbaer/MineNewPeon/internal/found"
-	"github.com/Franselbaer/MineNewPeon/internal/installer"
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
 	"github.com/Franselbaer/MineNewPeon/internal/poollist"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
@@ -50,8 +48,6 @@ type Server struct {
 	Stats   *stats.Store
 	Version string
 	TLS     TLSControl
-	// Miners downloads and manages miner versions (can be nil, then the page "Miner" is empty).
-	Miners *installer.Manager
 	// Blocks counts found blocks across restarts (can be nil).
 	Blocks *found.Tracker
 	// Update replaces the boot overlay on the Alpine image with a new version (can be nil).
@@ -83,9 +79,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/status", s.status)
 	mux.HandleFunc("GET /api/config", s.getConfig)
 	mux.HandleFunc("GET /api/poollist", s.poolList)
-	mux.HandleFunc("GET /api/miner/versions", s.minerVersions)
-	mux.HandleFunc("POST /api/miner/install", s.minerInstall)
-	mux.HandleFunc("POST /api/miner/activate", s.minerActivate)
 	mux.HandleFunc("POST /api/pools", s.setPools)
 	mux.HandleFunc("POST /api/settings", s.setSettings)
 	mux.HandleFunc("POST /api/password", s.setPassword)
@@ -401,100 +394,6 @@ func (s *Server) poolList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, l)
-}
-
-type minerRelease struct {
-	Tag        string `json:"tag"`
-	Name       string `json:"name"`
-	Prerelease bool   `json:"prerelease"`
-	Published  string `json:"published"`
-	Notes      string `json:"notes"`
-	Installed  bool   `json:"installed"`
-}
-
-type minerVersionsOut struct {
-	Arch        string           `json:"arch"`
-	Current     string           `json:"current"`
-	Bundled     bool             `json:"bundled"`
-	BundledTag  string           `json:"bundled_tag,omitempty"`
-	Installed   []string         `json:"installed"`
-	Available   []minerRelease   `json:"available"`
-	ReleasesErr string           `json:"releases_error,omitempty"`
-	SigEnforced bool             `json:"signature_enforced"`
-	Status      installer.Status `json:"status"`
-	Repo        string           `json:"repo"`
-}
-
-func (s *Server) minerVersions(w http.ResponseWriter, r *http.Request) {
-	if s.Miners == nil {
-		http.Error(w, "Miner management is not active", http.StatusNotFound)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-	defer cancel()
-	tags, cur := s.Miners.Installed()
-	out := minerVersionsOut{Arch: s.Miners.Arch, Current: cur, Installed: tags, SigEnforced: len(s.Miners.Keys) > 0 && s.Miners.RequireSig, Status: s.Miners.Status(), Repo: s.Miners.Repo, Available: []minerRelease{}}
-	if out.Installed == nil {
-		out.Installed = []string{}
-	}
-	have := map[string]bool{}
-	for _, t := range tags {
-		have[t] = true
-	}
-	out.BundledTag, out.Bundled = bundledVersion()
-	rels, err := s.Miners.Releases(ctx)
-	if err != nil {
-		out.ReleasesErr = err.Error()
-	}
-	for _, rel := range rels {
-		notes := rel.Body
-		if len(notes) > 1500 {
-			notes = notes[:1500] + "..."
-		}
-		out.Available = append(out.Available, minerRelease{Tag: rel.Tag, Name: rel.Name, Prerelease: rel.Prerelease, Published: rel.Published, Notes: notes, Installed: have[rel.Tag]})
-	}
-	writeJSON(w, out)
-}
-
-// bundledVersion reports whether a shipped version is present in the image.
-func bundledVersion() (string, bool) {
-	t, err := os.Readlink("/opt/minenewpeon/miners/bfgminer/current")
-	return t, err == nil
-}
-
-func (s *Server) minerAction(w http.ResponseWriter, r *http.Request, run func(ctx context.Context, tag string) error) {
-	if s.Miners == nil {
-		http.Error(w, "Miner management is not active", http.StatusNotFound)
-		return
-	}
-	var in struct {
-		Tag string `json:"tag"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&in); err != nil || in.Tag == "" {
-		http.Error(w, "Tag missing", http.StatusBadRequest)
-		return
-	}
-	if s.Miners.Busy() {
-		http.Error(w, "An operation is already running", http.StatusConflict)
-		return
-	}
-	// The operation takes a while (download, restart) and continues independently of the request.
-	s.Update.MarkStarted()
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
-		defer cancel()
-		_ = run(ctx, in.Tag)
-	}()
-	w.WriteHeader(http.StatusAccepted)
-	writeJSON(w, map[string]bool{"started": true})
-}
-
-func (s *Server) minerInstall(w http.ResponseWriter, r *http.Request) {
-	s.minerAction(w, r, func(ctx context.Context, tag string) error { return s.Miners.Install(ctx, tag) })
-}
-
-func (s *Server) minerActivate(w http.ResponseWriter, r *http.Request) {
-	s.minerAction(w, r, func(ctx context.Context, tag string) error { return s.Miners.Activate(ctx, tag) })
 }
 
 type updateOut struct {

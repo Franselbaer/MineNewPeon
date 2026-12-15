@@ -32,6 +32,8 @@ All `GET` (and `HEAD`), version in the path. Field names will not change inside 
 `miner.state` is `running`, `no_pool` (no pool enabled, the miner is stopped on purpose) or `error` (the miner does not answer,
 with `miner.error`). Every answer has `api_version` and `generated_at` (time of the snapshot, UTC).
 
+The API returns `best_share` unrounded. The web interface shows it as a whole number from 100 up and with at most two decimals below that.
+
 `/api/v1/status` also carries `blocks_found` (blocks the miner has found; kept across restarts of the miner and the device in
 `blocks.json` on the data partition) and `last_block_at` (time of the last one, only after the first block). `/metrics` has
 `minenewpeon_blocks_found_total`. The web interface shows a note on the status page when a block was found.

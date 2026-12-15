@@ -69,10 +69,8 @@ type Miner struct {
 }
 
 type Config struct {
-	Listen   string `json:"listen"`
-	StateDir string `json:"state_dir"`
-	// ReleasesRepo is the fork miner versions are downloaded from.
-	ReleasesRepo    string  `json:"releases_repo"`
+	Listen          string  `json:"listen"`
+	StateDir        string  `json:"state_dir"`
 	Miner           Miner   `json:"miner"`
 	Pools           []Pool  `json:"pools"`
 	PasswordHash    string  `json:"password_hash"`
@@ -111,12 +109,11 @@ type Store struct {
 
 func Defaults() Config {
 	c := Config{
-		Listen:       ":80",
-		StateDir:     "/var/lib/minenewpeon",
-		ReleasesRepo: "Franselbaer/bfgminer",
-		Miner:        Miner{Backend: "bfgminer", Binary: "bfgminer", APIAddr: "127.0.0.1:4028"},
-		Timezone:     "Europe/Berlin",
-		Language:     "en",
+		Listen:   ":80",
+		StateDir: "/var/lib/minenewpeon",
+		Miner:    Miner{Backend: "bfgminer", Binary: "bfgminer", APIAddr: "127.0.0.1:4028"},
+		Timezone: "Europe/Berlin",
+		Language: "en",
 	}
 	c.ListenTLS, c.HTTPRedirect, c.TLSEnabled = ":443", true, true
 	c.API = API{CacheSecs: 300, RateLimit: 60, RateLimitAnon: 10}

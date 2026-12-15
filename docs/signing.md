@@ -58,6 +58,6 @@ sha256sum -c SHA256SUMS --ignore-missing
 
 ## Still open
 
-- The catalogue installer in the web interface calls `verify.VerifySums` and `verify.CheckFile` before it unpacks anything.
+- The system update calls `verify.VerifySums` and `verify.CheckFile` before it writes anything.
 - Image build: sign the `SHA256SUMS` of the images and build the public key into the image.
 - Additionally GitHub artifact attestations as proof of origin (`gh attestation verify`), only as a bonus for humans.
