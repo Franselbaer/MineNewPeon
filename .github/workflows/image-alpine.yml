@@ -21,9 +21,80 @@ permissions:
 env:
   BFGMINER_REPO: Franselbaer/bfgminer
   BFGMINER_TAG: v5.5.5
+  # Stratum V2 translator proxy of the reference implementation (MIT OR Apache-2.0), built from source for the Pi targets.
+  SV2_REPO: https://github.com/stratum-mining/sv2-apps
+  SV2_TAG: v0.9.2
+  SV2_COMMIT: b37785efcffb765beb7e41396291774bd2e9858f
+  SV2_RUST: 1.88.0
+  SV2_ZIGLANG: 0.14.1
+  SV2_ZIGBUILD: 0.25.0
 
 jobs:
+  sv2-proxy:
+    name: Stratum V2 proxy (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: armv6,   target: arm-unknown-linux-musleabihf,   cpu: v6, qemu: qemu-arm-static }
+          - { arch: armv7,   target: armv7-unknown-linux-musleabihf, cpu: v7, qemu: qemu-arm-static }
+          - { arch: aarch64, target: aarch64-unknown-linux-musl,     cpu: '', qemu: qemu-aarch64-static }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: sv2-out
+          key: sv2-proxy-${{ matrix.arch }}-${{ env.SV2_COMMIT }}-${{ env.SV2_RUST }}-${{ env.SV2_ZIGLANG }}-${{ env.SV2_ZIGBUILD }}-1
+      - name: Fetch the source (fixed tag, commit checked)
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          git clone --quiet --depth 1 --branch "$SV2_TAG" "$SV2_REPO" sv2-apps
+          test "$(git -C sv2-apps rev-parse HEAD)" = "$SV2_COMMIT" || { echo "::error::tag $SV2_TAG does not point at $SV2_COMMIT"; exit 1; }
+      - name: Rust and Zig
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install "$SV2_RUST" --profile minimal --target ${{ matrix.target }}
+          echo "RUSTUP_TOOLCHAIN=$SV2_RUST" >> "$GITHUB_ENV"
+          pip install --quiet --break-system-packages "ziglang==$SV2_ZIGLANG"
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user-static binutils >/dev/null
+      - uses: actions/cache@v4
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cargo/bin/cargo-zigbuild
+          key: zigbuild-${{ env.SV2_ZIGBUILD }}
+      - name: Build the translator (cargo --locked, without the monitoring feature)
+        if: steps.built.outputs.cache-hit != 'true'
+        working-directory: sv2-apps
+        run: |
+          command -v cargo-zigbuild || cargo install --quiet --locked --version "$SV2_ZIGBUILD" cargo-zigbuild
+          cargo zigbuild --locked --release -p translator_sv2 --no-default-features --target ${{ matrix.target }}
+          mkdir -p ../sv2-out
+          cp target/${{ matrix.target }}/release/translator_sv2 ../sv2-out/
+          cp LICENSE-MIT LICENSE-APACHE ../sv2-out/
+          { echo "Third-party components of the Stratum V2 translator proxy (translator_sv2 from $SV2_REPO, $SV2_TAG)."
+            echo "Name, version and licence of every crate in the build:"; echo
+            cargo tree --locked -p translator_sv2 --no-default-features --target ${{ matrix.target }} -e normal --prefix none --format '{p} {l}' | sort -u
+          } > ../sv2-out/THIRD-PARTY-LICENSES.txt
+          strip ../sv2-out/translator_sv2
+      - name: Check the result
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          f=sv2-out/translator_sv2
+          file "$f"; ls -l "$f"
+          if [ -n "${{ matrix.cpu }}" ]; then
+            readelf -A "$f" | grep -q 'Tag_CPU_arch: ${{ matrix.cpu }}$' || { echo "::error::wrong CPU architecture in the binary (wanted ${{ matrix.cpu }})"; exit 1; }
+          fi
+          ${{ matrix.qemu }} "./$f" --help | head -5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sv2-proxy-${{ matrix.arch }}
+          path: sv2-out
+          retention-days: 7
+
   image:
+    needs: sv2-proxy
     name: Image (Alpine, ${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -63,6 +134,10 @@ jobs:
         run: |
           GOOS=linux GOARCH=${{ matrix.goarch }} GOARM=${{ matrix.goarm }} CGO_ENABLED=0 go build -trimpath \
             -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o /tmp/minenewpeon ./cmd/minenewpeon
+      - uses: actions/download-artifact@v4
+        with:
+          name: sv2-proxy-${{ matrix.arch }}
+          path: /tmp/sv2
       - name: Download and check BFGMiner (Alpine, ${{ matrix.arch }}) from the fork
         env:
           GH_TOKEN: ${{ github.token }}
@@ -75,7 +150,8 @@ jobs:
           APKOVL_OUT: /tmp/minenewpeon.apkovl.tar.gz
           SLOT_OUT: /tmp/minenewpeon.slot.tar.gz
         run: |
-          image/alpine/build.sh ${{ matrix.arch }} "$PWD/minenewpeon-alpine-${{ matrix.arch }}.img" /tmp/minenewpeon /tmp/bfg/bfgminer-*-alpine-${{ matrix.arch }}.tar.gz "${BFGMINER_TAG#v}"
+          chmod 755 /tmp/sv2/translator_sv2   # artifacts do not keep the executable bit
+          image/alpine/build.sh ${{ matrix.arch }} "$PWD/minenewpeon-alpine-${{ matrix.arch }}.img" /tmp/minenewpeon /tmp/bfg/bfgminer-*-alpine-${{ matrix.arch }}.tar.gz "${BFGMINER_TAG#v}" /tmp/sv2
       - name: Boot test in QEMU
         timeout-minutes: 12
         env:

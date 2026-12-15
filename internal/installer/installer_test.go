@@ -24,6 +24,29 @@ func TestAlpineArch(t *testing.T) {
 	}
 }
 
+func TestResolveProxy(t *testing.T) {
+	dir := t.TempDir()
+	if got := ResolveProxy(dir); got != "" {
+		t.Errorf("empty dir: %q", got)
+	}
+	p := filepath.Join(dir, "translator_sv2")
+	if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := ResolveProxy(dir); got != "" {
+		t.Errorf("not executable: %q", got)
+	}
+	if err := os.Chmod(p, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := ResolveProxy(dir); got != p {
+		t.Errorf("shipped proxy: %q", got)
+	}
+	if got := ResolveProxy(""); got != "" {
+		t.Errorf("no dir: %q", got)
+	}
+}
+
 func TestResolveBinary(t *testing.T) {
 	dir := t.TempDir()
 	if got := ResolveBinary(dir, "bfgminer"); got != "bfgminer" {

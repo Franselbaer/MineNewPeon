@@ -25,6 +25,7 @@ import (
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
 	"github.com/Franselbaer/MineNewPeon/internal/slot"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
+	"github.com/Franselbaer/MineNewPeon/internal/sv2"
 	"github.com/Franselbaer/MineNewPeon/internal/system"
 	"github.com/Franselbaer/MineNewPeon/internal/tlsca"
 	"github.com/Franselbaer/MineNewPeon/internal/update"
@@ -39,13 +40,18 @@ type runtime struct {
 	cfg *config.Store
 	b   miner.Backend
 	sup miner.Supervisor
-	dir string
+	// proxy is the Stratum V2 translator proxy, started only while a Stratum V2 pool is active.
+	proxy     miner.Supervisor
+	proxyNote string
+	dir       string
 }
 
 func (r *runtime) Backend() miner.Backend     { r.mu.Lock(); defer r.mu.Unlock(); return r.b }
 func (r *runtime) Restart()                   { r.sup.Restart() }
 func (r *runtime) MinerUptime() time.Duration { return r.sup.Uptime() }
 func (r *runtime) MinerOutput(n int) string   { return r.sup.Output(n) }
+func (r *runtime) ProxyOutput(n int) string   { return r.proxy.Output(n) }
+func (r *runtime) ProxyNote() string          { r.mu.Lock(); defer r.mu.Unlock(); return r.proxyNote }
 
 func (r *runtime) Apply() error {
 	r.mu.Lock()
@@ -53,6 +59,10 @@ func (r *runtime) Apply() error {
 	c := r.cfg.Get()
 	// Order: shipped version (image), otherwise configuration/PATH.
 	c.Miner.Binary = installer.ResolveBinary(bundledMinersDir, c.Miner.Binary)
+	// Stratum V2 pools go through the translator proxy: the miner gets one local V1 pool in their place.
+	if err := r.applyProxy(&c); err != nil {
+		return err
+	}
 	b, err := miner.New(c, r.dir)
 	if err != nil {
 		return err
@@ -73,6 +83,58 @@ func (r *runtime) Apply() error {
 	return nil
 }
 
+// applyProxy starts or stops the Stratum V2 proxy and replaces the V2 pools in c by the local entry for the miner.
+// A V2 pool the system cannot serve (no proxy in this image) is left out and reported through ProxyNote.
+// The caller holds r.mu.
+func (r *runtime) applyProxy(c *config.Config) error {
+	var in []sv2.Pool
+	for _, p := range c.Pools {
+		if p.Enabled && p.URL != "" {
+			in = append(in, sv2.Pool{URL: p.URL, User: p.User, Pass: p.Pass})
+		}
+	}
+	plan := sv2.Build(in)
+	note := strings.Join(plan.Problems, "; ")
+	bin := ""
+	if len(plan.Upstreams) > 0 {
+		if bin = installer.ResolveProxy(bundledProxyDir); bin == "" {
+			note = "Stratum V2 pools are active, but this system has no Stratum V2 proxy: they are not used"
+			plan = sv2.Plan{Pools: dropLocal(plan.Pools)}
+		}
+	}
+	r.proxyNote = note
+	pools := make([]config.Pool, 0, len(plan.Pools))
+	for _, p := range plan.Pools {
+		pools = append(pools, config.Pool{URL: p.URL, User: p.User, Pass: p.Pass, Enabled: true})
+	}
+	c.Pools = pools
+	if len(plan.Upstreams) == 0 {
+		r.proxy.Stop()
+		return nil
+	}
+	if err := os.MkdirAll(r.dir, 0o755); err != nil {
+		return err
+	}
+	path := filepath.Join(r.dir, "translator.toml")
+	if err := os.WriteFile(path, []byte(plan.Config(c.ExpectedMHs)), 0o600); err != nil {
+		return err
+	}
+	log.Printf("proxy: Stratum V2, %d pool(s) through the translator on %s:%d", len(plan.Upstreams), sv2.LocalHost, sv2.LocalPort)
+	r.proxy.Start([]string{bin, "-c", path})
+	return nil
+}
+
+// dropLocal removes the entry for the proxy from the pool list of the miner.
+func dropLocal(pools []sv2.Pool) []sv2.Pool {
+	var out []sv2.Pool
+	for _, p := range pools {
+		if p.URL != sv2.LocalURL() {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func hasEnabledPool(c config.Config) bool {
 	for _, p := range c.Pools {
 		if p.Enabled {
@@ -87,6 +149,9 @@ func hasEnabledPool(c config.Config) bool {
 const bootDir = "/media/mmcblk0p1"
 
 const bundledMinersDir = "/opt/minenewpeon/miners/bfgminer"
+
+// bundledProxyDir contains the Stratum V2 translator proxy shipped with the image (a variable for the tests).
+var bundledProxyDir = "/opt/minenewpeon/sv2"
 
 func main() {
 	confPath := flag.String("config", "/etc/minenewpeon/config.json", "configuration file")

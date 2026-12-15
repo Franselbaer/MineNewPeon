@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Franselbaer/MineNewPeon/internal/sv2"
 )
 
 // APIToken is a token of the monitoring interface. Only the SHA-256 of the token is stored; the token itself is shown once
@@ -172,9 +174,14 @@ func (s *Store) Update(fn func(*Config)) error {
 	return nil
 }
 
-// ValidPoolURL says whether u has a scheme the miner can use and contains no whitespace or quotes.
+// ValidPoolURL says whether u has a scheme the miner can use and contains no whitespace or quotes. A Stratum V2 pool
+// (served by the translator proxy) also needs the key of the pool in the URL.
 func ValidPoolURL(u string) bool {
-	for _, p := range []string{"stratum+tcp://", "stratum+ssl://", "stratum+tls://", "http://", "https://", "stratum2+tcp://"} {
+	if sv2.IsV2(u) {
+		_, err := sv2.ParseURL(u)
+		return err == nil
+	}
+	for _, p := range []string{"stratum+tcp://", "stratum+ssl://", "stratum+tls://", "http://", "https://"} {
 		if strings.HasPrefix(u, p) && len(u) > len(p) && !strings.ContainsAny(u, " \t\r\n\"") {
 			return true
 		}
