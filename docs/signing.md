@@ -6,7 +6,9 @@ with fixed, built-in public keys (`internal/verify/keys.txt`) and then the check
 own list `SHA256SUMS-alpine-<arch>` with a signature next to it.
 
 State: prepared, not enforced yet. As long as `keys.txt` is empty the pipeline does not sign (a note appears in the run) and
-`verify.Enforced()` is `false`. The signature check in the installer and the updater is only required once keys are entered.
+`verify.Enforced()` is `false`. The signature check in the updater is only required once keys are entered. The device no longer
+installs miner packages of its own (the miner comes with the system image), so the key of the `bfgminer` repository only
+protects the release of the fork itself, not a download on the device.
 
 ## Setup (once, by the maintainer)
 
@@ -58,6 +60,6 @@ sha256sum -c SHA256SUMS --ignore-missing
 
 ## Still open
 
-- The catalogue installer in the web interface calls `verify.VerifySums` and `verify.CheckFile` before it unpacks anything.
+- The system update calls `verify.VerifySums` and `verify.CheckFile` before it writes anything.
 - Image build: sign the `SHA256SUMS` of the images and build the public key into the image.
 - Additionally GitHub artifact attestations as proof of origin (`gh attestation verify`), only as a bonus for humans.

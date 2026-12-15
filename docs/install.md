@@ -1,7 +1,7 @@
 # Installation
 
-State: v0.1.x, pre-release. The image (Alpine Linux) runs on a Raspberry Pi 1 with nine USB miners and passes the boot test
-in the pipeline emulator (QEMU). First target is the Raspberry Pi 1. Please report feedback and bugs as an issue in the repository.
+State: v0.1.x, pre-release. The image (Alpine Linux) runs on a Raspberry Pi 1 with nine USB miners, updates itself there in
+both slots and passes the boot test in the pipeline emulator (QEMU). First target is the Raspberry Pi 1. Please report feedback and bugs as an issue in the repository.
 
 > **The Raspberry Pi 1 is supported but needs patience.** It has a single 700 MHz processor and 256 to 512 MB of RAM.
 > Booting takes several minutes (mostly loading the drivers), the first sign-in after boot takes a few seconds, and the web
@@ -26,8 +26,8 @@ The [releases](https://github.com/Franselbaer/MineNewPeon/releases) page has the
 | `minenewpeon-<version>-alpine-aarch64.img.xz` | Raspberry Pi 3, 4 and 5 (64-bit). Recommended for the Pi 4 and 5. | boot-tested in an emulator, not yet tried on hardware |
 
 The Pi 3 runs both the armv7 and the aarch64 image. If you are unsure, take the one that matches the model in the table; an
-image for another model does not boot. Each image brings its own matching BFGMiner package, and the software update in the web
-interface picks the update package for the architecture it runs on.
+image for another model does not boot. Each image brings its own matching BFGMiner, and the software update in the web
+interface picks the files for the architecture it runs on.
 
 The earlier images based on Raspberry Pi OS are no longer built; Alpine is the base of all images.
 
@@ -79,7 +79,7 @@ Steps:
    resolves it) and open `https://<IP address>` in a browser. The name `minenewpeon.local` does not work in the Alpine image yet
    (the mDNS service is missing, it is planned).
 4. The browser warns about the certificate. The device creates its own self-signed certificate, so the warning is normal.
-   Confirm under "Advanced" ("Proceed anyway"). The page **HTTPS** shows the fingerprint of the certificate; if you want to be
+   Confirm under "Advanced" ("Proceed anyway"). The page **Https** shows the fingerprint of the certificate; if you want to be
    sure, compare it with the one shown in the browser warning.
 5. First setup: one page asks for the password and the time zone (default `Europe/Berlin`). Click "Save and sign in".
    If you set a password file (below) the setup page is skipped.
@@ -119,15 +119,17 @@ It is better to use the password file, then the default password never applies.
    small miners are marked *solo* (one block wins everything, rare, but all of it) or *shared* (many small shares, regular).
    The explanations are in the tooltips of the (i) symbols. The user name is usually your own Bitcoin address, often with a
    suffix `.name` for the miner; the password is usually `x`.
-2. **Miner:** page "Miner". The image ships BFGMiner 5.5.5. Newer versions can be installed and switched there; if the start
-   fails, the daemon switches back to the previous version after 60 seconds.
-3. **Settings:** time zone, expected devices and hashrate for warnings, **change password**, and **Software update** (see below).
-4. **Diagnostics:** kernel messages, detected USB devices and serial ports, drivers, udev, uptime, load and CPU temperature,
+2. **Settings:** time zone, expected devices and hashrate for warnings, **change password**, and **Software update** (see below).
+3. **Diagnostics:** kernel messages, detected USB devices and serial ports, drivers, udev, uptime, load and CPU temperature,
    memory (including RAM held by tmpfs), the largest processes, the usage of every file system (size, used, free, inodes,
    read-only or writable; the RAM-backed root file system and the data partition `MNPDATA` are listed separately), the daemon
    log and the miner's own output, with a button to copy everything. A button tests the connection from the device to every configured
    pool (name lookup and TCP connection per address). This helps with problems with USB miners or pools without console access.
-5. **Status:** graphs (hour to year), temperature, load, detected devices, pools, restart of miner or device.
+4. **Status:** graphs (hour to year), four tiles (hashrate, temperature and load, best share, uptime), detected devices, pools,
+   the number of blocks found and buttons to restart the miner or the device.
+5. **Api:** optional. Turn the monitoring interface (`/api/v1`) and `/metrics` on, create tokens, download the certificate for
+   scripts and monitoring tools. Both are off until you switch them on. See [api.md](api.md).
+6. **Https:** the fingerprint, expiry and names of the certificate (to compare with the browser warning).
 
 ## Try without the image
 
@@ -144,8 +146,9 @@ start there because it needs the Pi firmware to boot.
 ## Known limits
 
 - The system runs in RAM (Alpine, "diskless"); only the data partition `MNPDATA` is written (configuration, password,
-  certificate, history). Updates of the daemon and BFGMiner come through the web interface (below), not through `apk upgrade`.
-  Kernel, firmware and the Alpine base are only replaced by a new image.
+  certificate, history). Updates of the whole system (daemon, BFGMiner, kernel, firmware, Alpine base) come through the web
+  interface (below), not through `apk upgrade`. There is no separate page to install other miner versions: the miner comes with
+  the system image.
 - The miner only starts when at least one pool is active. After a crash the daemon waits at least 10 seconds before restarting.
 - The interface loads noticeably slower on the Pi 1 than on a PC (700 MHz processor, HTTPS). The password check is cached,
   graphs load once a minute and only while the tab is visible.
@@ -159,26 +162,39 @@ start there because it needs the Pi firmware to boot.
 
 ## Update without losing data
 
-The device updates itself from the web interface (**Settings**, section **Software update**). Password, pools and settings
-are kept, because only the file `minenewpeon.apkovl.tar.gz` on the boot partition (daemon, BFGMiner, system settings) is
-replaced, never the data partition. The page checks for new versions only when you open it (one request to GitHub); there is
-no background polling. It offers the newest version and the last three releases, so you can also go back. There is no
-install from a file: a miner without internet is of little use, and a boot set needs the trial boot described in
-[ab-boot.md](ab-boot.md).
+The device updates itself from the web interface (**Settings**, section **Software update**). Password, pools and settings are
+kept, because the data partition is never touched. The page checks for new versions only when you open it (one request to
+GitHub); there is no background polling. It offers the newest version and the last three releases, so you can also go back.
+There is no install from a file: a miner without internet is of little use.
 
-Steps: ask for the newest version, download the file, check SHA-256, check the content, mount the boot partition writable
-for a moment, write the new file under a temporary name, save the old one as `minenewpeon.apkovl.tar.gz.bak`, rename,
-mount read-only again, reboot. If the power fails before the rename, the old file stays unchanged. If the device does not
-boot properly after an update, put the SD card into a PC and rename the `.bak` file back to `minenewpeon.apkovl.tar.gz`.
+How it works on an image since v0.1.13 (A/B boot, details in [ab-boot.md](ab-boot.md)): the new system is written into the
+second boot slot while the running one stays untouched, and the device starts it once. About 80 seconds after the start the
+new system has checked itself and makes itself the normal boot partition. If it does not come up, restart the device (or pull the
+power once): it returns to the previous system by itself.
 
-Some releases cannot be installed this way, because the base system (Alpine, kernel, partition layout) changed. The page then
-says "a new version needs a new image" instead of offering an update, and links to the backup download and to this guide. The
-running system keeps working. Releases can also list breaking changes; you have to tick a box that you read them before the
-update starts.
+What you see:
 
-Limits: this way does not change the kernel, firmware or the Alpine base system; that still needs a new image (which loses
-the data partition; see the next section to keep your settings). The checksum list comes from the same release as the file, so it protects against transfer errors, not
-yet against a manipulated release. The signature comes later.
+1. A progress bar while the new system is written (several minutes on a Pi 1; do not unplug the device).
+2. At 100 % the bar goes away and the page shows "Rebooting". A clock starts when the device stops answering. On a Pi 1 the
+   device is back after about four to five minutes. The page continues by itself when the device answers again with a smaller
+   uptime than before; that is the proof of the restart. If the device is not back after about six minutes, the page says so;
+   pull the power once, then the previous system starts.
+3. After the restart the page reloads. The browser may ask again to accept the certificate, because the new system can issue a
+   new one. Under Settings the section shows the running slot and "Last switch: ... worked" (or "did not work").
+
+An update is refused while a trial boot is still running (about the first 80 seconds after a start).
+
+Devices with an older single-partition layout (images before v0.1.13) replace only the file `minenewpeon.apkovl.tar.gz` on the boot
+partition: download, check SHA-256, check the content, write the new file under a temporary name, save the old one as
+`minenewpeon.apkovl.tar.gz.bak`, rename, reboot. If such a device does not boot properly after an update, put the SD card into a
+PC and rename the `.bak` file back. Such a device cannot get a new kernel or Alpine base this way; it needs a new image once.
+
+Some releases cannot be installed as an update, because the base system (the partition layout) changed. The page then says "a
+new version needs a new image" instead of offering an update, and links to the backup download and to this guide. The running
+system keeps working. Releases can also list breaking changes; you have to tick a box that you read them before the update starts.
+
+The checksum list comes from the same release as the files, so it protects against transfer errors, not yet against a
+manipulated release. The signature comes later (see [signing.md](signing.md)).
 
 ## Keep your settings across a new image (backup)
 
@@ -186,7 +202,7 @@ Writing a new image replaces the whole card, including the data partition with y
 
 1. **Settings**, section **Backup and restore**, **Download backup**. The file `minenewpeon-backup-<date>.json` holds the pools
    with their logins, time zone, expected values, miner arguments and the password (as a hash). **Keep it private.** It does
-   not hold the history graphs, the certificate or the installed miner versions.
+   not hold the history graphs or the certificate.
 2. Write the new image.
 3. Restore in one of two ways:
    - Before the first start, copy the file to the boot partition (the drive `ALPINE`) as `minenewpeon-backup.json`, next to

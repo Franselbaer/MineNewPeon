@@ -1,17 +1,18 @@
 # A/B boot
 
-State: **working on a Raspberry Pi 1 Model B**. Layout in the images since v0.1.13, slot update since v0.1.14; the first slot switch (v0.1.14 to v0.1.15, slot 1 to slot 2) ran on hardware on 2026-12-14 and committed after about 80 s. Since
-v0.1.13 the images have the A/B layout (slot A running, slot B reserved, `autoboot.txt` in place). The update flow that
-writes the second slot and boots it once (`tryboot`) is in v0.1.14 and needs no new image. This page records what the Raspberry Pi firmware offers, the
-layout, the planned flow and what has to be tested on hardware. The Diagnostics page reports the relevant facts of a device
-(section "A/B boot").
+State: **working on a Raspberry Pi 1 Model B**, in both directions. Layout in the images since v0.1.13, slot update since
+v0.1.14. The first slot switch (slot 1 to 2) ran on hardware on 2026-12-14, the way back (slot 2 to 1, v0.1.18 to v0.1.20) on
+2026-12-15; both committed after about 80 s. This page records what the Raspberry Pi firmware offers, the layout, the update
+flow, what was tested on hardware and what is still open. The Diagnostics page reports the relevant facts of a device (section
+"A/B boot").
 
 ## Why
 
-The software update replaces only the overlay (`minenewpeon.apkovl.tar.gz`) on the boot partition. Everything below it
-(kernel, firmware, Alpine base, `musl`) changes only with a new image, which today means writing the SD card again and
+Before v0.1.14 the software update replaced only the overlay (`minenewpeon.apkovl.tar.gz`) on the boot partition. Everything
+below it (kernel, firmware, Alpine base, `musl`) changed only with a new image, which meant writing the SD card again and
 starting from scratch. A/B boot makes a full system update possible on the device: the new system is written into the
-inactive slot and tried once. If it does not come up, the next power cycle returns to the old slot, as with `pfSense`.
+inactive slot and tried once. If it does not come up, the next power cycle returns to the old slot, as with `pfSense`. It also
+carries the miner: there is no separate miner installer, the current BFGMiner always arrives with the system.
 
 ## What the firmware offers
 
@@ -44,8 +45,8 @@ MBR with three primary partitions (the diskless system needs no root partition):
 | Partition | Content | Size |
 |---|---|---|
 | 1 | FAT32 `ALPINE`: **slot A**, the running system (Alpine boot files, `minenewpeon.apkovl.tar.gz`, `cmdline.txt`) plus `autoboot.txt` | 256 MiB |
-| 2 | FAT32 `MNPSLOTB`: **slot B**, reserved and empty. A later update writes the new system here | 256 MiB |
-| 3 | ext4 `MNPDATA` (configuration, history, certificates, miner versions), shared by both slots | 128 MiB |
+| 2 | FAT32 `MNPSLOTB`: **slot B**, empty in a new image. The update writes the new system into whichever slot is not running | 256 MiB |
+| 3 | ext4 `MNPDATA` (configuration, history, certificates), shared by both slots | 128 MiB |
 
 `autoboot.txt` in partition 1:
 
@@ -67,12 +68,10 @@ firmware.
 
 Sizes, calculated from the Alpine archives (3.24.4: about 75 MiB extracted for armhf) and the release assets:
 
-- Alpine base per slot: about 75 MiB (armv6, armv7) and 95 MiB (aarch64) extracted; the build refuses a boot set that leaves
-  less than 64 MiB free in the slot.
-- Update packages (overlay): about 10 MiB each, and the daemon keeps the last three versions, so 30 to 40 MiB.
-- Together 115 to 135 MiB per slot today. A slot of 256 MiB leaves about twice that for the growth of kernel and firmware
-  over several Alpine releases.
-- The data partition holds the configuration, history, certificates and miner versions and uses under 1 MiB today, so
+- Alpine base per slot: about 75 MiB (armv6, armv7) and 95 MiB (aarch64) extracted, plus the overlay of about 10 MiB; a Pi 1
+  slot uses 84 MiB (measured). The build refuses a boot set that leaves less than 64 MiB free in the slot.
+- A slot of 256 MiB leaves about twice that for the growth of kernel and firmware over several Alpine releases.
+- The data partition holds the configuration, history, certificates and uses under 1 MiB today, so
   128 MiB are plenty.
 - The image is about 645 MiB (256 + 256 + 128 + 1 + 4). A card of **4 GB** is therefore enough; 8 GB are not needed. The rest
   of the card stays unused, which also helps the wear levelling of the card.
@@ -112,21 +111,28 @@ also how a device on v0.1.13 gets the first release with this flow (v0.1.13 does
 - Pi 1 Model B Rev 1 (bootcode.bin): boots normally with `autoboot.txt`; `reboot '0 tryboot'` from the daemon boots partition 2 once
   (firmware properties `partition=2`, `tryboot=1`); slot 2 loads its own overlay through `apkovl=/dev/mmcblk0p2:vfat:...`; the
   daemon commits after the health check and `autoboot.txt` then has `[all] boot_partition=2`.
-- Download and writing of the 81 MB boot set takes about 3 minutes on the Pi 1 (the Settings page shows the progress since v0.1.16).
+- Slot 2 to slot 1 (v0.1.18 to v0.1.20, 2026-12-15): booted from partition 1, only `/media/mmcblk0p1` mounted (`mnp-bootmedia`),
+  the commit followed after 80 s (`slot: slot 1 is now the normal boot partition`), `autoboot.txt` then had `[all] boot_partition=1`.
+  The firmware files in partition 1 (`autoboot.txt`, `bootcode.bin`) stayed in place while the slot was rewritten.
+- The firmware keeps reporting `tryboot=1` until the next restart, also after the commit. Until v0.1.19 the daemon took that as a
+  running trial and refused the next update ("a trial boot is running or A/B boot is not ready: restart the device first").
+  Since v0.1.20 a trial counts as over when `autoboot.txt` names the running slot as the normal boot partition.
+- Download and writing of the boot set (about 81 MB) takes several minutes on the Pi 1 (the Settings page shows the progress since
+  v0.1.16); the restart after the write takes another four to five minutes.
 - The initramfs does not leave partition 2 mounted when slot 2 runs; since v0.1.16 the daemon mounts the running slot read-only
-  itself (`slot.BootDir`).
-- Not yet tried: slot 2 to slot 1 (partition 1 as target, firmware files protected), and a trial boot that does not become healthy.
+  itself (`slot.BootDir`). The Diagnostics page reads `autoboot.txt` from partition 1 through a short read-only mount when slot 2
+  runs (since v0.1.19), so it no longer reports it as missing.
+- Not yet tried: a trial boot that does not become healthy (the rollback). That test needs a deliberately broken release.
 
 ## Open points (to be tested on hardware)
 
-- Models Pi 1 to 3 start from `bootcode.bin` in the first partition. That is where it is now (slot A is partition 1). v0.1.13
-  was started on a Pi 1 (Model B Rev 1) with `autoboot.txt` and boots normally. Whether the firmware really switches
-  to partition 2 for a trial boot (`reboot '0 tryboot'` on this kernel and firmware) is the open test of the first slot
-  update. On the Pi 4 and 5 the EEPROM bootloader reads `autoboot.txt` itself.
+- Models Pi 1 to 3 start from `bootcode.bin` in the first partition. That is where it is (slot A is partition 1), and the
+  Pi 1 switches slots with `reboot '0 tryboot'`. Pi 2 and 3 have not been tried yet; on the Pi 4 and 5 the EEPROM bootloader
+  reads `autoboot.txt` itself.
 - Alpine 3.24's initramfs (checked in the 3.24.4 `init`): `apkovl=<device>:<fstype>:<path>` mounts the device under
   `/media/<name>` and takes the overlay from there. The device has to be given as `/dev/<name>` (the `init` mounts it as
-  written). `alpine_repo=` replaces the search for `.boot_repository` and sets the package repository explicitly. Not tested
-  on hardware yet.
+  written). `alpine_repo=` replaces the search for `.boot_repository` and sets the package repository explicitly. Works on the
+  Pi 1 in both slots.
 - The slot that was written by an update boots with explicit options; the first slot (from the image) does not. If both slots
   hold packages of different Alpine versions, the first slot may see the packages of the other one when it searches for
   repositories. It does not matter while both run the same Alpine version; to be watched at the first base change.
@@ -137,7 +143,8 @@ also how a device on v0.1.13 gets the first release with this flow (v0.1.13 does
   a rollback into slot B after an update of slot A would have loaded the modules of the new system. The overlay now has the
   service `mnp-bootmedia` (sysinit, before `modloop`): it reads the slot from `apkovl=` on the command line, unmounts the other
   slot's partition and mounts its own at `/media/<disk><n>`. Then each slot uses its own module image and packages, and the
-  other slot is never mounted when the daemon writes it. A device that runs an older overlay needs a new image once.
+  other slot is never mounted when the daemon writes it. Since v0.1.17; verified on hardware in slot 2 (v0.1.18) and slot 1
+  (v0.1.20). A device that runs an older overlay needs a new image once.
 - The daemon finds the running slot from the firmware property `partition` and the mount point of that partition
   (`/media/mmcblk0p<n>`). The slot mounted by the initramfs for the second slot is read-write; the daemon remounts it
   read-only at start.
@@ -147,5 +154,7 @@ also how a device on v0.1.13 gets the first release with this flow (v0.1.13 does
 ## What exists today
 
 - Diagnostics, section "A/B boot (tryboot, partition layout)": model, the bootloader properties `partition` and `tryboot`,
-  the partitions of the boot medium with size and file system, the content of `autoboot.txt` and a verdict. On a current
-  single-partition image the verdict says that there is no A/B boot.
+  the partitions of the boot medium with size and file system, the content of `autoboot.txt` and a verdict. On an older
+  single-partition image the verdict says that there is no A/B boot. The same text is part of `GET /api/v1/diag`.
+- Settings, section Software update: the running slot, whether this is a trial boot, the result of the last switch, the progress
+  of the write and the reboot display.

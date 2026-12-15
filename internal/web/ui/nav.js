@@ -1,6 +1,6 @@
 // Shared navigation for all pages (one source, so menu entries do not drift apart).
 (() => {
-  const pages = [['/', 'Status'], ['pools.html', 'Pools'], ['miner.html', 'Miner'], ['settings.html', 'Settings'], ['api.html', 'Api'], ['https.html', 'HTTPS'], ['diag.html', 'Diagnostics']];
+  const pages = [['/', 'Status'], ['pools.html', 'Pools'], ['settings.html', 'Settings'], ['api.html', 'Api'], ['https.html', 'Https'], ['diag.html', 'Diagnostics']];
   const here = location.pathname.split('/').pop() || '/';
   // simple pickaxe-free mark: a block with a spark, in the accent colour
   const logo = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="7" fill="var(--accent)"/><path d="M9 21l5-10 3 6 2-4 4 8z" fill="var(--accent-ink)"/></svg>';
