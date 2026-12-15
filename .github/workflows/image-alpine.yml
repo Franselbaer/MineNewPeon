@@ -77,7 +77,7 @@ jobs:
             echo "Name, version and licence of every crate in the build:"; echo
             cargo tree --locked -p translator_sv2 --no-default-features --target ${{ matrix.target }} -e normal --prefix none --format '{p} {l}' | sort -u
           } > ../sv2-out/THIRD-PARTY-LICENSES.txt
-          strip ../sv2-out/translator_sv2
+          strip ../sv2-out/translator_sv2 2>/dev/null || true   # host strip cannot read ARM files; the binary is already stripped
       - name: Check the result
         if: steps.built.outputs.cache-hit != 'true'
         run: |
