@@ -231,7 +231,17 @@ type apiStatus struct {
 	LastBlockAt string    `json:"last_block_at,omitempty"`
 	DeviceCount int       `json:"device_count"`
 	System      apiSystem `json:"system"`
+	Proxy       *apiProxy `json:"proxy,omitempty"`
 	Alerts      []string  `json:"alerts"`
+}
+
+// apiProxy is the state of the Stratum V2 translator proxy, present when a Stratum V2 pool is active.
+type apiProxy = ProxyInfo
+
+type apiProxyOut struct {
+	APIVersion  int       `json:"api_version"`
+	GeneratedAt time.Time `json:"generated_at"`
+	Proxy       apiProxy  `json:"proxy"`
 }
 
 type apiDevice struct {
@@ -363,8 +373,11 @@ func (s *Server) buildStatus(ctx context.Context) Status {
 			st.Pools[i].URL = "Stratum V2 pools, through the local proxy"
 		}
 	}
-	if note := s.RT.ProxyNote(); note != "" {
-		st.Alerts = append(st.Alerts, note)
+	if pi := s.RT.Proxy(); pi.Configured || pi.Note != "" {
+		st.Proxy = &pi
+		if pi.Note != "" {
+			st.Alerts = append(st.Alerts, pi.Note)
+		}
 	}
 	if cfg.ExpectedDevices > 0 && len(st.Devices) < cfg.ExpectedDevices {
 		st.Alerts = append(st.Alerts, "Fewer devices active than expected")
@@ -475,11 +488,11 @@ func (s *Server) apiV1(w http.ResponseWriter, r *http.Request) {
 	}
 	path := strings.TrimSuffix(r.URL.Path, "/")
 	if path == "/api/v1" {
-		s.apiWrite(w, r, map[string]any{"api_version": apiVersion, "endpoints": []string{"/api/v1/status", "/api/v1/devices", "/api/v1/pools", "/api/v1/system", "/api/v1/diag"}, "metrics": "/metrics"}, time.Now(), ttl)
+		s.apiWrite(w, r, map[string]any{"api_version": apiVersion, "endpoints": []string{"/api/v1/status", "/api/v1/devices", "/api/v1/pools", "/api/v1/system", "/api/v1/proxy", "/api/v1/diag"}, "metrics": "/metrics"}, time.Now(), ttl)
 		return
 	}
 	switch path {
-	case "/api/v1/status", "/api/v1/devices", "/api/v1/pools", "/api/v1/system", "/metrics":
+	case "/api/v1/status", "/api/v1/devices", "/api/v1/pools", "/api/v1/system", "/api/v1/proxy", "/metrics":
 	case "/api/v1/diag":
 		secs, at, err := s.api.diag.get(r.Context(), ttl, s.buildDiag)
 		if err != nil {
@@ -511,7 +524,7 @@ func (s *Server) apiV1(w http.ResponseWriter, r *http.Request) {
 			APIVersion: apiVersion, GeneratedAt: gen, Version: st.Version,
 			Miner:       apiMiner{State: minerState(st), Version: st.MinerVersion, UptimeSecs: st.MinerUptime, Error: st.MinerError},
 			HashrateMHs: st.Summary.MHS, Accepted: st.Summary.Accepted, Rejected: st.Summary.Rejected, HWErrors: st.Summary.HWErrors,
-			BestShare: st.Summary.BestShare, BlocksFound: st.BlocksFound, LastBlockAt: st.LastBlockAt, DeviceCount: len(st.Devices), System: sys, Alerts: st.Alerts,
+			BestShare: st.Summary.BestShare, BlocksFound: st.BlocksFound, LastBlockAt: st.LastBlockAt, DeviceCount: len(st.Devices), System: sys, Proxy: st.Proxy, Alerts: st.Alerts,
 		}, at, ttl)
 	case "/api/v1/devices":
 		out := apiDevices{APIVersion: apiVersion, GeneratedAt: gen, Devices: []apiDevice{}}
@@ -523,6 +536,12 @@ func (s *Server) apiV1(w http.ResponseWriter, r *http.Request) {
 		out := apiPools{APIVersion: apiVersion, GeneratedAt: gen, Pools: []apiPool{}}
 		for _, p := range st.Pools {
 			out.Pools = append(out.Pools, apiPool{URL: p.URL, User: p.User, Status: p.Status, Priority: p.Priority, GetWorks: p.GetWorks, Accepted: p.Accepted, Rejected: p.Rejected, Discarded: p.Discarded, LastShare: p.LastShare, BestShare: p.BestShare, Selected: p.IsSelected})
+		}
+		s.apiWrite(w, r, out, at, ttl)
+	case "/api/v1/proxy":
+		out := apiProxyOut{APIVersion: apiVersion, GeneratedAt: gen, Proxy: apiProxy{Upstreams: []ProxyUpstream{}}}
+		if st.Proxy != nil {
+			out.Proxy = *st.Proxy
 		}
 		s.apiWrite(w, r, out, at, ttl)
 	case "/api/v1/system":

@@ -37,8 +37,8 @@ func TestApplyProxyWithoutBinary(t *testing.T) {
 	if len(c.Pools) != 1 || c.Pools[0].URL != "stratum+tcp://v1.example:3333" {
 		t.Fatalf("pools %+v", c.Pools)
 	}
-	if !strings.Contains(r.ProxyNote(), "no Stratum V2 proxy") {
-		t.Fatalf("note %q", r.ProxyNote())
+	if pi := r.Proxy(); !strings.Contains(pi.Note, "no Stratum V2 proxy") || !pi.Configured || pi.Available || pi.Running || pi.Settings != nil {
+		t.Fatalf("proxy info %+v", pi)
 	}
 }
 
@@ -57,8 +57,8 @@ func TestApplyProxyStartsProxy(t *testing.T) {
 	if err := r.applyProxy(&c); err != nil {
 		t.Fatal(err)
 	}
-	if r.ProxyNote() != "" {
-		t.Fatalf("note %q", r.ProxyNote())
+	if pi := r.Proxy(); pi.Note != "" || !pi.Configured || !pi.Available || len(pi.Upstreams) != 1 || pi.Upstreams[0].Host != "v2.example" || pi.Upstreams[0].Port != 3336 || pi.Settings == nil {
+		t.Fatalf("proxy info %+v", pi)
 	}
 	if len(c.Pools) != 2 || c.Pools[0].URL != "stratum+tcp://v1.example:3333" || c.Pools[1].URL != sv2.LocalURL() || !c.Pools[1].Enabled {
 		t.Fatalf("pools %+v", c.Pools)
@@ -90,7 +90,7 @@ func TestApplyProxyStartsProxy(t *testing.T) {
 	if err := r.applyProxy(&c); err != nil {
 		t.Fatal(err)
 	}
-	if len(c.Pools) != 1 || r.ProxyNote() != "" {
-		t.Fatalf("v1 only: %+v %q", c.Pools, r.ProxyNote())
+	if pi := r.Proxy(); len(c.Pools) != 1 || pi.Configured || pi.Note != "" || pi.Running {
+		t.Fatalf("v1 only: %+v %+v", c.Pools, pi)
 	}
 }

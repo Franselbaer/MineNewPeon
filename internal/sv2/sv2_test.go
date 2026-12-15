@@ -83,6 +83,10 @@ func TestConfig(t *testing.T) {
 	if !strings.Contains(pl.Config(0), "min_individual_miner_hashrate = 1000000000.0") {
 		t.Error("default hashrate")
 	}
+	st := pl.Settings(5600)
+	if st.Listen != "127.0.0.1:34255" || st.MinMinerHashrate != 5.6e9 || st.SharesPerMinute != 6 || !st.Vardiff || !st.AggregateChannels || st.Extranonce2Size != 4 || st.KeepaliveSecs != 60 {
+		t.Errorf("settings %+v", st)
+	}
 	if got := tomlString("a\nb\x00"); got != `"a\u000Ab\u0000"` {
 		t.Errorf("escape: %s", got)
 	}

@@ -35,8 +35,29 @@ type Runtime interface {
 	MinerOutput(n int) string
 	// ProxyOutput returns the last n lines of the Stratum V2 proxy (empty while it does not run).
 	ProxyOutput(n int) string
-	// ProxyNote is a hint for the status page when a Stratum V2 pool cannot be served (empty: nothing to say).
-	ProxyNote() string
+	// Proxy describes the Stratum V2 translator proxy (Configured false: no Stratum V2 pool is active).
+	Proxy() ProxyInfo
+}
+
+// ProxyUpstream is a Stratum V2 pool the proxy connects to, in the order of the pool list.
+type ProxyUpstream struct {
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Priority int    `json:"priority"`
+}
+
+// ProxyInfo is the state of the Stratum V2 translator proxy. The keys and the user names of the pools are not part of it.
+type ProxyInfo struct {
+	// Configured: at least one Stratum V2 pool is active.
+	Configured bool `json:"configured"`
+	// Available: this system has the proxy program.
+	Available  bool            `json:"available"`
+	Running    bool            `json:"running"`
+	UptimeSecs int64           `json:"uptime_secs"`
+	Upstreams  []ProxyUpstream `json:"upstreams"`
+	Settings   *sv2.Settings   `json:"settings,omitempty"`
+	// Note is a hint when something is wrong (for example no proxy in the image).
+	Note string `json:"note,omitempty"`
 }
 
 // TLSControl is the connection to the certificate (nil when HTTPS is off).
@@ -74,6 +95,7 @@ type Status struct {
 	Pools        []miner.PoolStatus `json:"pools"`
 	System       system.Info        `json:"system"`
 	MinerError   string             `json:"miner_error,omitempty"`
+	Proxy        *ProxyInfo         `json:"proxy,omitempty"`
 	Alerts       []string           `json:"alerts"`
 	BlocksFound  int64              `json:"blocks_found"`
 	LastBlockAt  string             `json:"last_block_at,omitempty"`
@@ -84,6 +106,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/status", s.status)
 	mux.HandleFunc("GET /api/config", s.getConfig)
 	mux.HandleFunc("GET /api/poollist", s.poolList)
+	mux.HandleFunc("GET /api/proxy", s.proxyInfo)
 	mux.HandleFunc("POST /api/pools", s.setPools)
 	mux.HandleFunc("POST /api/settings", s.setSettings)
 	mux.HandleFunc("POST /api/password", s.setPassword)
@@ -398,6 +421,11 @@ func (s *Server) graph(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/svg+xml")
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write([]byte(stats.SVG(title, s.Stats.Series(tier))))
+}
+
+// proxyInfo is the state of the Stratum V2 proxy for the page Pools.
+func (s *Server) proxyInfo(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, s.RT.Proxy())
 }
 
 func (s *Server) poolList(w http.ResponseWriter, r *http.Request) {
