@@ -10,7 +10,6 @@ Menu: Status, Pools, Miner, Settings, HTTPS, Diagnostics.
   errors, utility, last share).
 - **Pools**: up to four pools (URL, user, password). The order of the rows is the priority, every pool can be switched on or
   off. Saving restarts the miner with the new configuration.
-- **Miner**: installed and available BFGMiner versions, install and switch (see below).
 - **Settings**: first setup (password and time zone on one page), time zone, expected device count and hashrate (warning
   when below), change password, backup and restore of the settings (package `internal/backup`: pools, time zone, expected values,
   miner arguments and password hash as a versioned JSON file; restore through the interface, also while the default password
@@ -67,31 +66,20 @@ type Backend interface {
 - Other miners (e.g. cpuminer-opt, xmrig) get their own adapter behind the same interface.
 - The backend is chosen in the configuration (`"miner": "bfgminer"`).
 
-### Choose and install miners from the web interface
+### The miner comes with the system image
 
-The image ships one BFGMiner version. On the page "Miner" you pick an entry from the catalogue (`internal/miner/catalog.go`);
-the daemon downloads the package for its own architecture, checks the SHA-256 sum, unpacks it to
-`/var/lib/minenewpeon/miners/<id>/<version>/` (data partition) and switches the backend. The pipeline builds the packages
-from source and publishes them with checksums as release files. XMRig (GPL-3.0, CPU miner, built-in donation fee) is optional.
-
-#### Load miner versions straight from the fork
-
-- The page "Miner" asks the releases of `Franselbaer/bfgminer` (GitHub API), shows versions with date and change notes and
-  marks the installed one.
-- "Install" downloads `bfgminer-<version>-<platform>.tar.gz` for the device (Debian-based: amd64, arm64, armhf; Alpine:
-  `alpine-armv6`, `alpine-armv7`, `alpine-aarch64`) with `SHA256SUMS`, checks the sum, unpacks into a new version directory,
-  switches the `current` symlink on the data partition and restarts the miner. If the start fails (API not reachable after 60 s),
-  the daemon switches back to the previous version automatically.
-- Checksums from the same release protect against damaged downloads, not against a manipulated release. Signatures are
-  prepared (see [signing.md](signing.md)); until keys exist the owner of the fork is the basis of trust.
-- Downloads happen only on a click, never automatically. Without internet the shipped version keeps running.
+The image ships one BFGMiner version (`/opt/minenewpeon/miners/bfgminer/current`). There is no page to install other versions:
+the A/B system update always brings the current build, and a failed update returns to the previous system by itself. The
+pipeline builds the miner from the fork and publishes it with checksums (see [signing.md](signing.md)). Before v0.1.21 a
+page "Miner" could download further versions to the data partition; the daemon no longer looks there, and leftover files in
+`/var/lib/minenewpeon/miners/` can be deleted.
 
 ### Protocols: Stratum V1 and V2
 
 BFGMiner and cgminer only speak Stratum V1. For pools with Stratum V2 (`stratum2+tcp://`) the daemon will put the translator
-proxy of the Stratum reference implementation (catalogue entry `sv2-translator`) in front of the miner:
-miner -> `127.0.0.1` (V1) -> proxy -> pool (V2). This is planned, not built. New protocols come in as a catalogue entry or an
-adapter without changing the rest.
+proxy of the Stratum reference implementation in front of the miner:
+miner -> `127.0.0.1` (V1) -> proxy -> pool (V2). This is planned, not built. The proxy will come with the system image, like
+the miner. New protocols come in as an adapter without changing the rest.
 
 ### Staying current (Bitcoin protocol changes, post-quantum and more)
 
@@ -102,9 +90,8 @@ Bitcoin will change several times in the coming years, so:
   point; needed changes (protocol, compiler, libraries) come as a patch or a fork commit and go through the same tests.
 - A scheduled pipeline (weekly) checks upstream for new tags and commits of the miners and the Stratum V2 components and opens
   a pull request with the raised state. Test green, merge, release.
-- Every release publishes packages per architecture and `catalog.json` with checksums.
-- The daemon checks the catalogue, shows "update available" and installs miner updates on a click (falling back to the
-  previous version if the functional test after the update fails).
+- Every release publishes the system images and packages per architecture with checksums. The miner comes with the system
+  image; the system update (A/B boot) installs it and falls back to the previous system if the new one does not come up.
 - The functional test runs against a mock pool. New protocol features get a test case there before the miner is changed.
 
 ## Image
@@ -117,7 +104,7 @@ Base: Alpine Linux, diskless (the system lives in RAM), first for the Raspberry 
   update replaces only the overlay file.
 - **Slot B** (FAT32, label `MNPSLOTB`, partition 2): reserved and empty, for the system update of a later release.
 - **Data** (ext4, label `MNPDATA`, `noatime,commit=600`, mounted at `/var/lib/minenewpeon`): configuration, password hash,
-  statistics, certificates, installed miner versions. It survives updates. Rewriting the whole image erases it.
+  statistics, certificates. It survives updates. Rewriting the whole image erases it.
 
 Services (OpenRC): `sysinit` loads devfs, udev, cgroups and the modloop; `boot` loads kernel modules (cp210x, ftdi_sio,
 ch341, pl2303, cdc_acm for USB serial adapters), sets the clock and mounts; `default` starts networking, ntpd and
@@ -230,8 +217,7 @@ in the range of minutes are fine.
 
 - **System in RAM**: Alpine runs diskless, the root file system is a tmpfs; the boot partition is mounted read-only and only
   remounted writable for a moment during an update. A power failure cannot damage the system.
-- **Small data partition** (ext4, `noatime,commit=600`) for `/var/lib/minenewpeon`: configuration, statistics, certificates,
-  installed miner versions.
+- **Small data partition** (ext4, `noatime,commit=600`) for `/var/lib/minenewpeon`: configuration, statistics, certificates.
 - **Logs in RAM**: syslog and `/tmp` live in RAM, no swap.
 - **Daemon**: statistics in RAM, saved every 10 to 30 minutes (adjustable) and on a clean shutdown. The configuration is written
   only on change, then at once with `fsync`. Certificates only when reissued.

@@ -119,15 +119,13 @@ It is better to use the password file, then the default password never applies.
    small miners are marked *solo* (one block wins everything, rare, but all of it) or *shared* (many small shares, regular).
    The explanations are in the tooltips of the (i) symbols. The user name is usually your own Bitcoin address, often with a
    suffix `.name` for the miner; the password is usually `x`.
-2. **Miner:** page "Miner". The image ships BFGMiner 5.5.5. Newer versions can be installed and switched there; if the start
-   fails, the daemon switches back to the previous version after 60 seconds.
-3. **Settings:** time zone, expected devices and hashrate for warnings, **change password**, and **Software update** (see below).
-4. **Diagnostics:** kernel messages, detected USB devices and serial ports, drivers, udev, uptime, load and CPU temperature,
+2. **Settings:** time zone, expected devices and hashrate for warnings, **change password**, and **Software update** (see below).
+3. **Diagnostics:** kernel messages, detected USB devices and serial ports, drivers, udev, uptime, load and CPU temperature,
    memory (including RAM held by tmpfs), the largest processes, the usage of every file system (size, used, free, inodes,
    read-only or writable; the RAM-backed root file system and the data partition `MNPDATA` are listed separately), the daemon
    log and the miner's own output, with a button to copy everything. A button tests the connection from the device to every configured
    pool (name lookup and TCP connection per address). This helps with problems with USB miners or pools without console access.
-5. **Status:** graphs (hour to year), temperature, load, detected devices, pools, restart of miner or device.
+4. **Status:** graphs (hour to year), temperature, load, detected devices, pools, restart of miner or device.
 
 ## Try without the image
 
@@ -186,7 +184,7 @@ Writing a new image replaces the whole card, including the data partition with y
 
 1. **Settings**, section **Backup and restore**, **Download backup**. The file `minenewpeon-backup-<date>.json` holds the pools
    with their logins, time zone, expected values, miner arguments and the password (as a hash). **Keep it private.** It does
-   not hold the history graphs, the certificate or the installed miner versions.
+   not hold the history graphs or the certificate.
 2. Write the new image.
 3. Restore in one of two ways:
    - Before the first start, copy the file to the boot partition (the drive `ALPINE`) as `minenewpeon-backup.json`, next to

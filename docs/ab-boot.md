@@ -45,7 +45,7 @@ MBR with three primary partitions (the diskless system needs no root partition):
 |---|---|---|
 | 1 | FAT32 `ALPINE`: **slot A**, the running system (Alpine boot files, `minenewpeon.apkovl.tar.gz`, `cmdline.txt`) plus `autoboot.txt` | 256 MiB |
 | 2 | FAT32 `MNPSLOTB`: **slot B**, reserved and empty. A later update writes the new system here | 256 MiB |
-| 3 | ext4 `MNPDATA` (configuration, history, certificates, miner versions), shared by both slots | 128 MiB |
+| 3 | ext4 `MNPDATA` (configuration, history, certificates), shared by both slots | 128 MiB |
 
 `autoboot.txt` in partition 1:
 
@@ -72,7 +72,7 @@ Sizes, calculated from the Alpine archives (3.24.4: about 75 MiB extracted for a
 - Update packages (overlay): about 10 MiB each, and the daemon keeps the last three versions, so 30 to 40 MiB.
 - Together 115 to 135 MiB per slot today. A slot of 256 MiB leaves about twice that for the growth of kernel and firmware
   over several Alpine releases.
-- The data partition holds the configuration, history, certificates and miner versions and uses under 1 MiB today, so
+- The data partition holds the configuration, history, certificates and uses under 1 MiB today, so
   128 MiB are plenty.
 - The image is about 645 MiB (256 + 256 + 128 + 1 + 4). A card of **4 GB** is therefore enough; 8 GB are not needed. The rest
   of the card stays unused, which also helps the wear levelling of the card.

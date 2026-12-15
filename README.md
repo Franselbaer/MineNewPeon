@@ -36,7 +36,7 @@ Note: the Raspberry Pi 1 is supported but slow. Booting takes several minutes an
 | Update from the web interface without losing settings (download, last three versions, go back) | built |
 | Functional test in the pipeline: real BFGMiner 5.5.0, mock pool, CPU mining with a time limit | built |
 | BFGMiner fork with packages for amd64, arm64, armhf and Alpine (armv6, armv7, aarch64) | built |
-| Install other miner versions from the fork, checksum, fall back on a failed start | built |
+| Miner comes with the system image; a system update (A/B boot) brings the current version | built |
 | HTTPS with a self-signed certificate that follows the DHCP name and IP | built |
 | Signed releases (Ed25519 over SHA256SUMS) | prepared, no key yet |
 | Alpine image for the Pi 1 (ARMv6, about 70 MB, system in RAM, data partition), boot test in an emulator | built, runs on hardware |
@@ -94,8 +94,9 @@ flowchart TB
 
 ## Where the miners come from
 
-The image contains one BFGMiner version. The web interface loads further versions from the releases of the project's own
-fork on a click, checks the checksum and can switch back to the previous version after an error.
+The image contains one BFGMiner version, built in the pipeline from the project's own fork. A newer miner arrives with the
+next system update (A/B boot, see [docs/ab-boot.md](docs/ab-boot.md)); if the new system does not come up, the device returns to
+the previous one.
 
 ```mermaid
 flowchart LR

@@ -51,8 +51,8 @@ func (r *runtime) Apply() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	c := r.cfg.Get()
-	// Order: downloaded version (data partition), shipped version (image), otherwise configuration/PATH.
-	c.Miner.Binary = installer.ResolveBinary(minersDir(c), bundledMinersDir, c.Miner.Binary)
+	// Order: shipped version (image), otherwise configuration/PATH.
+	c.Miner.Binary = installer.ResolveBinary(bundledMinersDir, c.Miner.Binary)
 	b, err := miner.New(c, r.dir)
 	if err != nil {
 		return err
@@ -87,8 +87,6 @@ func hasEnabledPool(c config.Config) bool {
 const bootDir = "/media/mmcblk0p1"
 
 const bundledMinersDir = "/opt/minenewpeon/miners/bfgminer"
-
-func minersDir(c config.Config) string { return filepath.Join(c.StateDir, "miners", "bfgminer") }
 
 func main() {
 	confPath := flag.String("config", "/etc/minenewpeon/config.json", "configuration file")
@@ -158,15 +156,6 @@ func main() {
 	go sample(ctx, rt, st, statsFile, blocks)
 
 	keys, _ := verify.EmbeddedKeys()
-	miners := &installer.Manager{
-		APIBase: "https://api.github.com", Repo: cfg.ReleasesRepo, Dir: minersDir(cfg),
-		Arch: installer.PackageArch(goruntime.GOARCH), Keys: keys, RequireSig: verify.Enforced(),
-		Apply: rt.Apply,
-		Healthy: func(ctx context.Context) error {
-			_, err := rt.Backend().Version(ctx)
-			return err
-		},
-	}
 	// With A/B boot the system may run from the second slot: its mount point replaces the fixed first one.
 	slots := slot.New(filepath.Join(cfg.StateDir, "ab-state.json"))
 	boot := slots.BootDir(bootDir)
@@ -187,7 +176,7 @@ func main() {
 		// A slot mounted writable by the initramfs (second slot) goes back to read-only; this is a no-op elsewhere.
 		_ = system.RemountBoot(boot, false)
 	}
-	ws := &web.Server{Cfg: store, RT: rt, Stats: st, Blocks: blocks, Version: version, Miners: miners, Update: upd}
+	ws := &web.Server{Cfg: store, RT: rt, Stats: st, Blocks: blocks, Version: version, Update: upd}
 	var servers []*http.Server
 	errc := make(chan error, 2)
 	serve := func(srv *http.Server, useTLS bool) {
