@@ -116,8 +116,12 @@ for a Raspberry Pi host today.
 
 ### Ways to close the gap
 
-1. **Offer Kano's `cgminer` as a second miner in MineNewPeon** (recommended first step). The supervisor, the miner packages
-   (install, switch, fall back) and the cgminer-style API on port 4028 already exist, and `cgminer` speaks the same API. It
+Decision of 2026-12-15: MineNewPeon stays with BFGMiner for now, and the Stratum V2 translator proxy comes first. The options
+below are kept for later.
+
+1. **Offer Kano's `cgminer` as a second miner in MineNewPeon.** The supervisor and the cgminer-style API on port 4028 already
+   exist, and `cgminer` speaks the same API. Since v0.1.21 the miner comes only with the system image (the page for installing
+   miner versions is gone), so a second miner would ship in the image as well. It
    supports the Gekko sticks and, according to the fork's README, Icarus devices on the same machine. Needed: build it for
    Alpine (musl) on armv6, armv7 and aarch64 as packages in the same release format as the BFGMiner ones, a device-scan
    configuration for it, and a note in the interface about which miner suits which stick. Cost: a build workflow and tests,

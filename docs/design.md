@@ -2,30 +2,32 @@
 
 ## Scope (modelled on MinePeon 0.2.4.6)
 
-Menu: Status, Pools, Miner, Settings, HTTPS, Diagnostics.
+Menu: Status, Pools, Settings, Api, Https, Diagnostics.
 
-- **Status**: graphs hour / day / week / month / year (hashrate), temperature, CPU load (1/5/15 min), miner version, miner
-  uptime, system uptime, best share; buttons to restart the miner, reboot, shut down; tables of pools (URL, user, status,
-  priority, getworks, accepted, rejected, discarded, best) and devices (name, ID, temperature, hashrate, accepted, rejected,
-  errors, utility, last share).
+- **Status**: four tiles (hashrate and device count; temperature and CPU load; best share; uptime and miner uptime), graphs
+  hour / day / week / month / year (hashrate), the versions of the daemon and the miner, the number of blocks found (with a note
+  when the miner found one); buttons to restart the miner, reboot, shut down; tables of pools (URL, user, status, priority,
+  getworks, accepted, rejected, discarded, best share) and devices (name, ID, temperature, hashrate, accepted, rejected,
+  errors, utility, last share). Best share is shown as a whole number from 100 up and with at most two decimals below.
 - **Pools**: up to four pools (URL, user, password). The order of the rows is the priority, every pool can be switched on or
   off. Saving restarts the miner with the new configuration.
 - **Settings**: first setup (password and time zone on one page), time zone, expected device count and hashrate (warning
   when below), change password, backup and restore of the settings (package `internal/backup`: pools, time zone, expected values,
   miner arguments and password hash as a versioned JSON file; restore through the interface, also while the default password
-  applies, or from `minenewpeon-backup.json` on the boot partition on the first start), software update. A `language` field exists in the configuration; the translated interface
+  applies, or from `minenewpeon-backup.json` on the boot partition on the first start), software update (progress, then a
+  reboot display that measures the restart). A `language` field exists in the configuration; the translated interface
   (German, English, Spanish, French, English default) is planned.
-- **HTTPS**: certificate fingerprint, expiry and names.
+- **Api**: settings and tokens of the monitoring interface (see [api.md](api.md)).
+- **Https**: certificate fingerprint, expiry and names.
 - **Diagnostics**: kernel messages, USB devices, serial ports, drivers, udev state, uptime/load/CPU temperature, memory (with tmpfs
   and swap), the largest processes, storage usage per file system (size, used, free, inodes, mode), mounts, daemon log, the miner's own
   output (last 60 lines, secrets redacted) and a test of the connection to every configured pool.
 - The original's donation feature is not included.
 
-- **Api**: settings and tokens of the monitoring interface (see [api.md](api.md)).
-
-Built: versioned read-only REST API (`/api/v1`, token, cache, rate limit). Planned: `/metrics`, SNMP v2c read-only, MQTT with
-Home Assistant discovery, ntfy. All monitoring interfaces share one server-side state cached for about five minutes by default,
-so many queries cannot overload a Pi.
+Built: versioned read-only REST API (`/api/v1`: status, devices, pools, system and the whole diagnostics page; token, cache,
+rate limit) and `/metrics` in the Prometheus format, each with its own switch. Planned: SNMP v2c read-only, MQTT with Home
+Assistant discovery, ntfy. All monitoring interfaces share one server-side state cached for about five minutes by default, so
+many queries cannot overload a Pi.
 
 ## Architecture
 
@@ -37,9 +39,11 @@ Browser -> web (HTTPS, login) -> service logic
                                   |-- miner.Backend  (exchangeable)
                                   |-- stats   (ring buffers per period, own SVG graphs, JSON file)
                                   |-- system  (temperature, load, uptime, reboot, shutdown, time zone, diagnostics)
-                                  |-- update  (software update of the boot-partition package)
-                                  |-- tlsca   (self-signed certificate that follows names and IPs)
-                                  `-- alert   (SMTP)
+                                  |-- update  (software update: release check, download, checksum)
+                                  |-- slot    (A/B boot: second slot, trial boot, commit, rollback)
+                                  |-- web/api (read-only REST API and /metrics: tokens, cache, rate limit)
+                                  |-- found   (counter of blocks found, survives restarts)
+                                  `-- tlsca   (self-signed certificate that follows names and IPs)
 ```
 
 ### Exchangeable miners (`internal/miner`)
@@ -85,11 +89,11 @@ the miner. New protocols come in as an adapter without changing the rest.
 
 Bitcoin will change several times in the coming years, so:
 
-- Every miner is built from source in the pipeline, never taken as a foreign binary package. Each miner has
-  `miners/<id>/source.env` (upstream URL, tag or commit) and `miners/<id>/patches/*.patch`. BFGMiner 5.5.x is the starting
-  point; needed changes (protocol, compiler, libraries) come as a patch or a fork commit and go through the same tests.
-- A scheduled pipeline (weekly) checks upstream for new tags and commits of the miners and the Stratum V2 components and opens
-  a pull request with the raised state. Test green, merge, release.
+- Every miner is built from source in the pipeline, never taken as a foreign binary package. BFGMiner comes from the fork
+  `Franselbaer/bfgminer` (pinned by `BFGMINER_REPO` and `BFGMINER_TAG` in the build); needed changes (protocol, compiler,
+  libraries) come as a commit in the fork and go through the same tests.
+- Planned: a scheduled pipeline (weekly) that checks upstream for new tags and commits of the miners and the Stratum V2
+  components and opens a pull request with the raised state. Test green, merge, release.
 - Every release publishes the system images and packages per architecture with checksums. The miner comes with the system
   image; the system update (A/B boot) installs it and falls back to the previous system if the new one does not come up.
 - The functional test runs against a mock pool. New protocol features get a test case there before the miner is changed.
@@ -100,13 +104,14 @@ Base: Alpine Linux, diskless (the system lives in RAM), first for the Raspberry 
 (`image/alpine/build.sh`, no local build). Three partitions since v0.1.13 (A/B layout, see [ab-boot.md](ab-boot.md)):
 
 - **Boot, slot A** (FAT32, label `ALPINE`, partition 1, mounted read-only at `/media/mmcblk0p1`): kernel, firmware, modloop,
-  `autoboot.txt` and `minenewpeon.apkovl.tar.gz`, the overlay with the daemon, BFGMiner and the system settings. The software
-  update replaces only the overlay file.
-- **Slot B** (FAT32, label `MNPSLOTB`, partition 2): reserved and empty, for the system update of a later release.
+  `autoboot.txt` and `minenewpeon.apkovl.tar.gz`, the overlay with the daemon, BFGMiner and the system settings.
+- **Slot B** (FAT32, label `MNPSLOTB`, partition 2): the same set of files for the other system. The system update writes
+  the new system into whichever slot is not running (the overlay there is `minenewpeon.ovl.tar.gz`).
 - **Data** (ext4, label `MNPDATA`, `noatime,commit=600`, mounted at `/var/lib/minenewpeon`): configuration, password hash,
   statistics, certificates. It survives updates. Rewriting the whole image erases it.
 
-Services (OpenRC): `sysinit` loads devfs, udev, cgroups and the modloop; `boot` loads kernel modules (cp210x, ftdi_sio,
+Services (OpenRC): `sysinit` loads devfs, udev, cgroups, `mnp-bootmedia` (mounts only the boot partition of the running slot,
+so that each slot uses its own module image) and the modloop; `boot` loads kernel modules (cp210x, ftdi_sio,
 ch341, pl2303, cdc_acm for USB serial adapters), sets the clock and mounts; `default` starts networking, ntpd and
 `minenewpeon`. The Pi has no battery-backed clock, so the service waits up to 45 seconds for the time (compared with the
 image build time) before it starts. The init script refuses to start without the mounted data partition, so a missing partition
@@ -117,17 +122,29 @@ partition sets the initial password.
 
 ### Software update
 
-The page Settings checks GitHub for newer releases when it is opened (one API call, no background polling), lists the last three
-installable releases and installs the chosen one (going back is allowed). The release must carry the package
-`minenewpeon-<tag>-alpine-<arch>.apkovl.tar.gz` and `SHA256SUMS-alpine-<arch>`. Steps: download, verify the checksum (and the
-signature as soon as keys are set), check the package content (daemon, init script and fstab present, no path traversal, size
-limit), remount the boot partition read-write, write `.new`, fsync, verify, keep the old file as `.bak`, rename, remount
-read-only, reboot. There is no upload of a package from the browser (removed in v0.1.16).
+The page Settings checks GitHub for newer releases when it is opened (one API call, no background polling), lists the last
+three installable releases and installs the chosen one (going back is allowed). The release must carry the files named in the
+checksum list `SHA256SUMS-alpine-<arch>`. What happens depends on the device:
+
+- **A/B device** (all images since v0.1.13): the boot set `minenewpeon-<tag>-alpine-<arch>.slot.tar.gz` is streamed into the
+  slot that is not running, checked against the checksum (and the signature as soon as keys are set), started once with
+  `tryboot` and committed after a health check; if it does not come up, the next restart returns to the previous slot. This
+  replaces everything in the slot: kernel, firmware, Alpine base, miner and daemon. The data partition is not touched. See
+  [ab-boot.md](ab-boot.md).
+- **Older single-partition device**: the package `minenewpeon-<tag>-alpine-<arch>.apkovl.tar.gz` replaces only the overlay:
+  download, verify, check the content (daemon, init script and fstab present, no path traversal, size limit), remount the boot
+  partition read-write, write `.new`, fsync, verify, keep the old file as `.bak`, rename, remount read-only, reboot.
+
+There is no upload of a package from the browser (removed in v0.1.16). While the update runs, the page shows a progress bar for
+the writing. At 100 % the bar goes away and the page shows "Rebooting" and measures the restart: it starts a clock when the
+device stops answering, and it counts the restart as done only when the device answers again with a smaller uptime than before.
+A Pi 1 needs about four to five minutes for this.
 
 #### Base generation and release info file
 
-An update package replaces only the overlay. Changes underneath (Alpine release, kernel, partition layout) need a new
-image. To keep devices from installing a package that does not fit, two small files carry a *base generation*:
+An update cannot change the partition layout, and the overlay-only update of an older device cannot change the Alpine release or
+the kernel either; both need a new image. To keep devices from installing a package that does not fit, two small files carry a
+*base generation*:
 
 - **Base marker** `minenewpeon-base` on the boot partition, written by the image build from `image/alpine/release-info.json`.
   Updates never replace it. A missing or unreadable marker means generation 1 (all images before the marker existed).
@@ -136,7 +153,7 @@ image. To keep devices from installing a package that does not fit, two small fi
 
 Rules in `internal/update`:
 
-- A release with `base` higher than the device marker is never installed as an update, also not through "other versions" (the
+- A release with `base` higher than the device marker is never installed as an update, also not when the version is named explicitly (the
   install call refuses it). The page shows "a new version needs a new image", with the notes, a backup download and the link to
   the guide.
 - A release with `base` above 1 is published as image only (no `...apkovl.tar.gz`, no checksum list under the update
@@ -221,13 +238,13 @@ in the range of minutes are fine.
 - **Logs in RAM**: syslog and `/tmp` live in RAM, no swap.
 - **Daemon**: statistics in RAM, saved every 10 to 30 minutes (adjustable) and on a clean shutdown. The configuration is written
   only on change, then at once with `fsync`. Certificates only when reissued.
-- **System updates** come as a new package on the boot partition (software update) or as a new image, not through `apk` on the
-  device. Miner updates go to the data partition.
+- **System updates** come as a boot set written into the inactive slot (software update) or as a new image, not through `apk` on
+  the device. The miner comes with the system image and is replaced by the same update; nothing is installed on the data partition.
 - **Guideline**: under 500 MB written per day. Measure with `/proc/diskstats` after an hour of runtime and record the result here.
 
 ## Supported Raspberry Pi models
 
-- **Pi 1 (ARMv6)**: Alpine image `alpine-armv6`, built and running (also the Pi Zero hardware class, but the Zero has no Ethernet
+- **Pi 1 (ARMv6)**: Alpine image `alpine-armv6`, built and running, including the A/B system update in both directions (also the Pi Zero hardware class, but the Zero has no Ethernet
   and the first-start flow needs DHCP over Ethernet, so it is not supported yet). Old hardware is explicitly meant to run, so keep
   weak devices in mind with every decision: little RAM, slow CPU, slow cards. The Pi 1 needs patience (see the installation guide).
 - **Pi 2 and Pi 3 (ARMv7)**: Alpine image `alpine-armv7` (32-bit), built and boot-tested in an emulator, not yet tried on hardware.
@@ -242,8 +259,10 @@ The image has the A/B layout since v0.1.13 (slot A running, slot B reserved, `au
 a device writes a complete boot set (`.slot.tar.gz` of the release, covered by the signed checksum list) into the second slot,
 starts it once with `tryboot` and commits it after the health check (package `internal/slot`). The previous slot stays as the
 way back. Releases publish both assets: the overlay for devices without this flow, the boot set for A/B devices. A release can be
-marked `"image_only": true` in `release-info.json` when neither can carry its change. See [ab-boot.md](ab-boot.md). The
-Diagnostics page shows what a device offers; Settings shows the running slot and the result of the last switch.
+marked `"image_only": true` in `release-info.json` when neither can carry its change. The flow has run on a Pi 1 in both
+directions (slot 1 to 2 and back), including the commit. What is still untested is a trial boot that does not become healthy.
+See [ab-boot.md](ab-boot.md). The Diagnostics page shows what a device offers; Settings shows the running slot and the result
+of the last switch.
 
 ## Image build (`image-alpine.yml`)
 

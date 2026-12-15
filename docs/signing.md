@@ -6,7 +6,9 @@ with fixed, built-in public keys (`internal/verify/keys.txt`) and then the check
 own list `SHA256SUMS-alpine-<arch>` with a signature next to it.
 
 State: prepared, not enforced yet. As long as `keys.txt` is empty the pipeline does not sign (a note appears in the run) and
-`verify.Enforced()` is `false`. The signature check in the installer and the updater is only required once keys are entered.
+`verify.Enforced()` is `false`. The signature check in the updater is only required once keys are entered. The device no longer
+installs miner packages of its own (the miner comes with the system image), so the key of the `bfgminer` repository only
+protects the release of the fork itself, not a download on the device.
 
 ## Setup (once, by the maintainer)
 
