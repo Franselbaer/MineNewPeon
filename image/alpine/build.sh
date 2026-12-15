@@ -1,9 +1,10 @@
 #!/bin/bash
 # Builds a Raspberry Pi image on Alpine Linux (diskless mode): boot partition with Alpine and overlay, data partition.
-# Usage: image/alpine/build.sh <armv6|armv7|aarch64> <output.img> <daemon binary> <BFGMiner package.tar.gz> <BFGMiner version>
+# Usage: image/alpine/build.sh <armv6|armv7|aarch64> <output.img> <daemon binary> <BFGMiner package.tar.gz> <BFGMiner version> [<directory of the Stratum V2 proxy>]
+# The proxy directory holds translator_sv2 and its licence files (see the job sv2-proxy in .github/workflows/image-alpine.yml).
 # Needs root (sudo), losetup, mkfs.vfat, mkfs.ext4, docker (with QEMU when the runner cannot run the architecture natively).
 set -euo pipefail
-ARCH=$1; OUT=$2; DAEMON=$3; BFGPKG=$4; BFGVER=$5
+ARCH=$1; OUT=$2; DAEMON=$3; BFGPKG=$4; BFGVER=$5; SV2DIR=${6:-}
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/versions.env"
 # Alpine names the Pi 1 archive "armhf"; the container platform and the checksum differ per architecture
@@ -61,6 +62,15 @@ install -D -m 755 "$DAEMON" "$W/ov/usr/local/bin/minenewpeon"
 d="$W/ov/opt/minenewpeon/miners/bfgminer/$BFGVER"; mkdir -p "$d"
 tar -xzf "$BFGPKG" -C "$d" --strip-components=2 opt/bfgminer/bin opt/bfgminer/lib
 ln -sfn "$BFGVER" "$W/ov/opt/minenewpeon/miners/bfgminer/current"
+if [ -n "$SV2DIR" ]; then
+  # Stratum V2 translator proxy (MIT OR Apache-2.0): the daemon starts it only while a Stratum V2 pool is active
+  [ -x "$SV2DIR/translator_sv2" ] || { echo "ERROR: no executable translator_sv2 in $SV2DIR"; exit 1; }
+  install -D -m 755 "$SV2DIR/translator_sv2" "$W/ov/opt/minenewpeon/sv2/translator_sv2"
+  for f in LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.txt; do
+    [ -f "$SV2DIR/$f" ] || { echo "ERROR: $f missing in $SV2DIR"; exit 1; }
+    install -D -m 644 "$SV2DIR/$f" "$W/ov/opt/minenewpeon/sv2/$f"
+  done
+fi
 rl() { mkdir -p "$W/ov/etc/runlevels/$1"; shift_=$1; shift; for s in "$@"; do ln -sfn /etc/init.d/$s "$W/ov/etc/runlevels/$shift_/$s"; done; }
 rl sysinit devfs dmesg udev udev-trigger udev-settle cgroups mnp-bootmedia modloop
 rl boot modules sysctl hostname bootmisc swclock syslog localmount

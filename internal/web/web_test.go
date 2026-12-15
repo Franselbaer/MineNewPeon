@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/Franselbaer/MineNewPeon/internal/config"
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
+	"github.com/Franselbaer/MineNewPeon/internal/sv2"
 )
 
 type fakeBackend struct{}
@@ -25,13 +27,19 @@ func (fakeBackend) Pools(context.Context) ([]miner.PoolStatus, error) {
 	return []miner.PoolStatus{{URL: "x", Status: "Alive"}}, nil
 }
 
-type fakeRT struct{ applied int }
+type fakeRT struct {
+	applied             int
+	proxyOut, proxyNote string
+	proxy               ProxyInfo
+}
 
 func (r *fakeRT) Backend() miner.Backend     { return fakeBackend{} }
 func (r *fakeRT) Apply() error               { r.applied++; return nil }
 func (r *fakeRT) Restart()                   {}
 func (r *fakeRT) MinerUptime() time.Duration { return time.Minute }
 func (r *fakeRT) MinerOutput(n int) string   { return "pool 0 alive" }
+func (r *fakeRT) ProxyOutput(n int) string   { return r.proxyOut }
+func (r *fakeRT) Proxy() ProxyInfo           { p := r.proxy; p.Note = r.proxyNote; return p }
 
 func setup(t *testing.T) (*Server, *fakeRT, http.Handler) {
 	st, err := config.Load(filepath.Join(t.TempDir(), "c.json"))
@@ -231,5 +239,108 @@ func TestBackupRestoreAllowedWithDefaultPassword(t *testing.T) {
 	file := `{"format":"minenewpeon-backup","version":1,"settings":{"timezone":"Europe/Berlin"}}`
 	if c := do(h, "POST", "/api/backup", file, "geheimgeheim", nil).Code; c != 200 {
 		t.Fatalf("restore must work on a fresh system: %d", c)
+	}
+}
+
+const testKey = "9auqWEzQDVyd2oe1JVGFLMLHZtCo2FFqZwtKA5gd9xbuEu7PH72"
+
+func TestSetPoolsStratumV2(t *testing.T) {
+	s, rt, h := setup(t)
+	ok := `[{"url":"stratum2+tcp://v2.example:3336/` + testKey + `","user":"u.w","pass":"","enabled":true}]`
+	if w := do(h, "POST", "/api/pools", ok, "geheimgeheim", nil); w.Code != 200 {
+		t.Fatalf("V2 pool with key: %d %s", w.Code, w.Body)
+	}
+	if rt.applied != 1 || s.Cfg.Get().Pools[0].URL != "stratum2+tcp://v2.example:3336/"+testKey {
+		t.Fatalf("applied=%d pools=%+v", rt.applied, s.Cfg.Get().Pools)
+	}
+	noKey := `[{"url":"stratum2+tcp://v2.example:3336","user":"u","enabled":true}]`
+	w := do(h, "POST", "/api/pools", noKey, "geheimgeheim", nil)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "<key of the pool>") {
+		t.Fatalf("V2 pool without key: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestProxyNoteAndOutput(t *testing.T) {
+	s, rt, h := setup(t)
+	rt.proxyNote = "Stratum V2 pools are active, but this system has no Stratum V2 proxy: they are not used"
+	rt.proxyOut = "tproxy connected"
+	var st Status
+	if err := json.Unmarshal(do(h, "GET", "/api/status", "", "geheimgeheim", nil).Body.Bytes(), &st); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, a := range st.Alerts {
+		found = found || strings.Contains(a, "no Stratum V2 proxy")
+	}
+	if !found {
+		t.Fatalf("alerts %v", st.Alerts)
+	}
+	has := func(title string) bool {
+		for _, sec := range s.diagSections() {
+			if strings.HasPrefix(sec.Title, title) {
+				return true
+			}
+		}
+		return false
+	}
+	if !has("Stratum V2 proxy output") {
+		t.Fatal("no proxy section in the diagnostics")
+	}
+	rt.proxyOut = ""
+	if has("Stratum V2 proxy output") {
+		t.Fatal("proxy section without output")
+	}
+}
+
+func TestProxyInfoEndpointAndAPI(t *testing.T) {
+	s, rt, h := setup(t)
+	// no V2 pool: configured is false and the API has no proxy block in the status
+	var pi ProxyInfo
+	if err := json.Unmarshal(do(h, "GET", "/api/proxy", "", "geheimgeheim", nil).Body.Bytes(), &pi); err != nil || pi.Configured {
+		t.Fatalf("%+v %v", pi, err)
+	}
+	set := sv2.Plan{}.Settings(5600)
+	rt.proxy = ProxyInfo{Configured: true, Available: true, Running: true, UptimeSecs: 42,
+		Upstreams: []ProxyUpstream{{Host: "v2.example", Port: 3336, Priority: 1}}, Settings: &set}
+	if err := json.Unmarshal(do(h, "GET", "/api/proxy", "", "geheimgeheim", nil).Body.Bytes(), &pi); err != nil || !pi.Running || len(pi.Upstreams) != 1 || pi.Settings == nil {
+		t.Fatalf("%+v %v", pi, err)
+	}
+	// the API needs a token and the switch; reuse the helpers of the API tests
+	_, rt2, h2, token := apiSetup(t)
+	rt2.proxy = rt.proxy
+	var out struct {
+		APIVersion int       `json:"api_version"`
+		Proxy      ProxyInfo `json:"proxy"`
+	}
+	w := apiGet(h2, "/api/v1/proxy", token, nil)
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || !out.Proxy.Running || out.Proxy.Upstreams[0].Host != "v2.example" || out.Proxy.Settings.SharesPerMinute != 6 {
+		t.Fatalf("/api/v1/proxy: %d %s", w.Code, w.Body)
+	}
+	if strings.Contains(w.Body.String(), "authority") || strings.Contains(w.Body.String(), "user") {
+		t.Errorf("keys or user names in the proxy answer: %s", w.Body)
+	}
+	var st apiStatus
+	if json.Unmarshal(apiGet(h2, "/api/v1/status", token, nil).Body.Bytes(), &st) != nil || st.Proxy == nil || !st.Proxy.Configured {
+		t.Fatalf("status without proxy block: %+v", st)
+	}
+	m := apiGet(h2, "/metrics", token, nil).Body.String()
+	for _, want := range []string{"minenewpeon_sv2_proxy_up 1", "minenewpeon_sv2_proxy_upstreams 1", "minenewpeon_sv2_proxy_shares_per_minute 6"} {
+		if !strings.Contains(m, want) {
+			t.Errorf("metrics lack %q", want)
+		}
+	}
+	if c := apiGet(h2, "/api/v1/proxy", "", nil).Code; c != 401 {
+		t.Errorf("without token: %d", c)
+	}
+	_ = s
+}
+
+func TestProxyStatusAlertNote(t *testing.T) {
+	_, rt, h, token := apiSetup(t)
+	rt.proxy = ProxyInfo{Configured: true, Upstreams: []ProxyUpstream{}}
+	rt.proxyNote = "Stratum V2 pools are active, but this system has no Stratum V2 proxy: they are not used"
+	var st apiStatus
+	if json.Unmarshal(apiGet(h, "/api/v1/status", token, nil).Body.Bytes(), &st) != nil || st.Proxy == nil || len(st.Alerts) == 0 {
+		t.Fatalf("%+v", st)
 	}
 }

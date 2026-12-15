@@ -1,5 +1,5 @@
-// Package installer finds the BFGMiner that ships with the image: it names the package architecture of the running
-// system, resolves the miner program and sets the library path for it.
+// Package installer finds the programs that ship with the image (BFGMiner and the Stratum V2 translator proxy): it names
+// the package architecture of the running system, resolves the program paths and sets the library path for the miner.
 package installer
 
 import (
@@ -60,6 +60,19 @@ func ResolveBinary(bundledDir, fallback string) string {
 		}
 	}
 	return fallback
+}
+
+// ResolveProxy returns the Stratum V2 translator proxy shipped with the image (translator_sv2 in dir), or "" if it is
+// not there or not executable.
+func ResolveProxy(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	p := filepath.Join(dir, "translator_sv2")
+	if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && st.Mode()&0o111 != 0 {
+		return p
+	}
+	return ""
 }
 
 // LibEnv returns LD_LIBRARY_PATH for packages that bring their libraries under ../lib (libbase58).
