@@ -270,8 +270,14 @@ func (s *Slots) Ready() (Layout, error) {
 	if err != nil {
 		return l, fmt.Errorf("autoboot.txt is not readable: %w", err)
 	}
-	if _, ab := readAutoboot(auto); !ab {
+	boot, ab := readAutoboot(auto)
+	if !ab {
 		return l, errors.New("autoboot.txt does not enable tryboot_a_b")
+	}
+	// The firmware keeps reporting "tryboot" until the next restart, also after the commit. Once autoboot.txt
+	// names the running slot as the normal boot partition, the trial is over.
+	if l.Trial && boot == l.Active {
+		l.Trial = false
 	}
 	return l, nil
 }
