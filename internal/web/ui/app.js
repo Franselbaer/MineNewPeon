@@ -11,11 +11,14 @@ function minerNote(s) {
   if (s.miner_error) return `<div class="warn">The miner is starting or restarting. It restarts at most every 10 seconds, for example while the pool cannot be reached. Check the pool address on the <a href="pools.html">Pools</a> page. Details: ${esc(s.miner_error)}</div>`;
   return '';
 }
+// Blocks the miner has found (kept across restarts). A block is the jackpot, so it gets its own note.
+const blocksText = s => s.blocks_found > 0 ? `${s.blocks_found} (last: ${esc(new Date(s.last_block_at).toLocaleString())})` : '0';
+const blockNote = s => s.blocks_found > 0 ? `<div class="good">The miner has found ${s.blocks_found === 1 ? 'a block' : s.blocks_found + ' blocks'}. Last one: ${esc(new Date(s.last_block_at).toLocaleString())}.</div>` : '';
 async function refresh() {
   if (document.hidden) return; // hidden tab: no load on small devices
   try {
     const r = await fetch('/api/status'); const s = await r.json();
-    $('#alerts').innerHTML = (s.alerts || []).map(a => `<div class="alert">${esc(a)}</div>`).join('') + minerNote(s);
+    $('#alerts').innerHTML = (s.alerts || []).map(a => `<div class="alert">${esc(a)}</div>`).join('') + minerNote(s) + blockNote(s);
     const hot = s.system.temp_c >= 75;
     $('#tiles').innerHTML = `<div class="tile main"><small>Hashrate</small><strong id="mhs">${hr(s.summary.MHS)}</strong><span>${(s.devices || []).length} devices</span></div>
       <div class="tile"><small>Temperature</small><strong id="temp" class="${hot ? 'bad' : ''}">${s.system.temp_c.toFixed(1)} °C</strong><span>CPU load ${s.system.load1}</span></div>
@@ -23,8 +26,7 @@ async function refresh() {
       <div class="tile"><small>Uptime</small><strong>${dur(s.system.uptime_secs)}</strong><span>miner ${dur(s.miner_uptime_secs)}</span></div>`;
     $('#info').innerHTML = `<div><span>Version</span><span>${esc(s.version)}</span></div>
       <div><span>Miner version</span><span id="minerver">${esc(s.miner_version)}</span></div>
-      <div><span>CPU load (1 / 5 / 15 min)</span><span>${s.system.load1} / ${s.system.load5} / ${s.system.load15}</span></div>
-      <div><span>Miner uptime</span><span>${dur(s.miner_uptime_secs)}</span></div>`;
+      <div><span>Blocks found</span><span id="blocks">${blocksText(s)}</span></div>`;
     $('#pools').innerHTML = '<tr><th>URL</th><th>User</th><th>Status</th><th>Pr</th><th>GW</th><th>Acc</th><th>Rej</th><th>Disc</th><th>Best</th></tr>' +
       (s.pools || []).map(p => `<tr><td>${esc(p.URL)}</td><td>${esc((p.User||'').slice(0, 14))}</td><td class="pstatus">${esc(p.Status)}</td><td>${p.Priority}</td><td>${p.GetWorks}</td><td>${p.Accepted}</td><td>${p.Rejected}</td><td>${p.Discarded}</td><td>${p.BestShare}</td></tr>`).join('');
     $('#devices').innerHTML = '<tr><th>Name</th><th>ID</th><th>Temp</th><th>Hash rate</th><th>Accept</th><th>Reject</th><th>Error</th><th>Utility</th></tr>' +
