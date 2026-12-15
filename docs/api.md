@@ -26,10 +26,19 @@ All `GET` (and `HEAD`), version in the path. Field names will not change inside 
 | `/api/v1/devices` | one entry per mining device (temperature, MH/s, shares, errors, last share) |
 | `/api/v1/pools` | pools as the miner reports them (status, shares, last share) |
 | `/api/v1/system` | CPU temperature, load, uptime and memory (`mem_total_bytes`, `mem_available_bytes`, `mem_used_percent`) of the device |
+| `/api/v1/diag` | the whole diagnostics page in one answer: all sections as `{title, text}` (kernel messages, USB, memory, storage, A/B boot, daemon log, miner output) and the connection test of every configured pool |
 | `/metrics` | the same data in the Prometheus text format, see below |
 
 `miner.state` is `running`, `no_pool` (no pool enabled, the miner is stopped on purpose) or `error` (the miner does not answer,
 with `miner.error`). Every answer has `api_version` and `generated_at` (time of the snapshot, UTC).
+
+`/api/v1/status` also carries `blocks_found` (blocks the miner has found; kept across restarts of the miner and the device in
+`blocks.json` on the data partition) and `last_block_at` (time of the last one, only after the first block). `/metrics` has
+`minenewpeon_blocks_found_total`. The web interface shows a note on the status page when a block was found.
+
+`/api/v1/diag` follows the switch of `/api/v1` (no switch of its own) and the cache time like all other answers. The pool tests
+take a few seconds, so the snapshot is built in the background and a request never waits for it, except the very first one after
+the start (up to 30 s). Secrets are redacted as on the web page.
 
 ## Prometheus and Grafana
 

@@ -1,13 +1,16 @@
 package system
 
 import (
+	"context"
 	"encoding/binary"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // abReport checks what the device offers for A/B booting with the Raspberry Pi bootloader (tryboot, autoboot.txt)
@@ -99,6 +102,11 @@ func abReport(root, mounts string) string {
 	if bootMount != "" {
 		auto = readAbs(filepath.Join(p(bootMount), "autoboot.txt"))
 	}
+	// autoboot.txt lives in the first partition. While the second slot runs, that partition is not mounted: look at it
+	// briefly, read-only.
+	if auto == "" && len(blk) > 0 && fstype[filepath.Base(blk[0])] == "" && readUnmounted != nil {
+		auto = readUnmounted(filepath.Base(blk[0]), "autoboot.txt")
+	}
 	if auto == "" {
 		add("autoboot.txt: not present (single boot partition)")
 	} else {
@@ -117,6 +125,23 @@ func abReport(root, mounts string) string {
 		add("Verdict: single boot partition, no A/B boot. The firmware offers tryboot on all Raspberry Pi models, so an A/B image is possible.")
 	}
 	return strings.Join(out, "\n")
+}
+
+// readUnmounted reads a file from a FAT partition that is not mounted (nil in tests). It mounts the partition read-only
+// for the moment of reading.
+var readUnmounted = func(dev, rel string) string {
+	dir, err := os.MkdirTemp("/run", "mnp-diag-")
+	if err != nil {
+		return ""
+	}
+	defer os.Remove(dir)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := exec.CommandContext(ctx, "mount", "-t", "vfat", "-o", "ro", "/dev/"+dev, dir).Run(); err != nil {
+		return ""
+	}
+	defer func() { _ = exec.Command("umount", dir).Run() }()
+	return readAbs(filepath.Join(dir, rel))
 }
 
 // readAbs reads a file and returns "" on any error.

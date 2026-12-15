@@ -46,6 +46,7 @@ func metricsText(st Status, at time.Time) []byte {
 	one("minenewpeon_accepted_shares_total", "counter", "Accepted shares since the miner started.", float64(st.Summary.Accepted))
 	one("minenewpeon_rejected_shares_total", "counter", "Rejected shares since the miner started.", float64(st.Summary.Rejected))
 	one("minenewpeon_hardware_errors_total", "counter", "Hardware errors since the miner started.", float64(st.Summary.HWErrors))
+	one("minenewpeon_blocks_found_total", "counter", "Blocks found by the miner (kept across restarts).", float64(st.BlocksFound))
 	one("minenewpeon_best_share", "gauge", "Best share difficulty since the miner started.", st.Summary.BestShare)
 	one("minenewpeon_devices", "gauge", "Number of mining devices.", float64(len(st.Devices)))
 	one("minenewpeon_alerts", "gauge", "Number of active alerts.", float64(len(st.Alerts)))

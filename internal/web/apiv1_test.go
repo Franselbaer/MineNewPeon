@@ -404,3 +404,40 @@ func TestAPISwitchesAreSeparate(t *testing.T) {
 		t.Fatalf("REST off, metrics on: metrics %d", c)
 	}
 }
+
+func TestAPIDiagAndBlocks(t *testing.T) {
+	s, _, h, token := apiSetup(t)
+	w := apiGet(h, "/api/v1/diag", token, nil)
+	if w.Code != 200 {
+		t.Fatalf("diag: %d %s", w.Code, w.Body)
+	}
+	var d apiDiag
+	if err := json.Unmarshal(w.Body.Bytes(), &d); err != nil {
+		t.Fatal(err)
+	}
+	titles := ""
+	for _, sec := range d.Sections {
+		titles += sec.Title + "|"
+	}
+	if d.APIVersion != 1 || !strings.Contains(titles, "Kernel messages") || !strings.Contains(titles, "Miner output") {
+		t.Fatalf("sections: %s", titles)
+	}
+	if c := apiGet(h, "/api/v1/diag", "", nil).Code; c != 401 {
+		t.Fatalf("diag without token: %d", c)
+	}
+	// diag follows the switch of /api/v1
+	_ = s.Cfg.Update(func(c *config.Config) { c.API.Enabled = false })
+	if c := apiGet(h, "/api/v1/diag", token, nil).Code; c != 404 {
+		t.Fatalf("diag with /api/v1 off: %d", c)
+	}
+	// blocks in the status
+	_ = s.Cfg.Update(func(c *config.Config) { c.API.Enabled = true })
+	var st apiStatus
+	_ = json.Unmarshal(apiGet(h, "/api/v1/status", token, nil).Body.Bytes(), &st)
+	if st.BlocksFound != 0 || st.LastBlockAt != "" {
+		t.Fatalf("blocks: %+v", st)
+	}
+	if b := apiGet(h, "/metrics", token, nil).Body.String(); !strings.Contains(b, "minenewpeon_blocks_found_total 0\n") {
+		t.Fatalf("metrics without the block counter:\n%s", b)
+	}
+}

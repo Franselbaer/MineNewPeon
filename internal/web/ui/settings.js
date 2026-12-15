@@ -152,27 +152,54 @@ async function startUpdate(tag, explicit, ack) {
   pollUpdate(tag);
 }
 
+// The device uptime from the status page (seconds), or -1 if it cannot be read.
+async function deviceUptime() {
+  try {
+    const r = await fetch('/api/status');
+    if (!r.ok) return -1;
+    const v = (await r.json()).system;
+    return v && typeof v.uptime_secs === 'number' ? v.uptime_secs : -1;
+  } catch { return -1; }
+}
+
+// Follows an update. The dialog measures instead of guessing: "Rebooting" starts when the device reports the restart,
+// "down" when it stops answering, and the restart counts as done only when it answers again with a smaller uptime than before.
 function pollUpdate(tag) {
-  let restarting = false, down = false, failures = 0;
+  let restarting = false, down = false, failures = 0, before = -1, backChecks = 0;
+  const bar = $('#busybar'), mb = n => Math.round(n / 1048576);
   startClock();
-  // The device answers again after the restart: the daemon starts with the status "idle", which a running update never has.
-  const finished = () => {
-    $('#busytext').textContent = 'The device is back. Reloading...'; $('#busylink').hidden = true; stopClock();
+  deviceUptime().then(u => { before = u; });
+  const finished = text => {
+    $('#busytext').textContent = text; $('#busylink').hidden = true; stopClock(); bar.hidden = true;
     setTimeout(() => location.reload(), 1500);
+  };
+  const rebootText = () => {
+    if (!down) return 'Rebooting... The device has been told to restart and is going down. Do not unplug it.';
+    const late = Math.floor((Date.now() - clockT0) / 1000) > 360;
+    return 'Rebooting... The device is down and starts the new system (' + tag + '). This takes about four to five minutes. This page continues by itself.' +
+      (late ? ' It takes longer than usual. If it does not come back, unplug and plug it in again: it starts the previous system.' : '') +
+      (failures > 25 ? ' Still no answer? The browser may block the page because of a new certificate: open this address in a new tab and accept it, then come back: ' + location.origin + '/' : '');
   };
   const poll = async () => {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
     try {
       const r = await fetch('/api/update', { signal: ctl.signal });
       clearTimeout(timer);
-      if (r.status === 401) { finished(); return; } // back, but the browser has to sign in again
+      if (r.status === 401) { finished('The device is back (sign in again). Reloading...'); return; }
       const u = await r.json();
       const st = u.status || {};
       if (st.state === 'error') { stopClock(); $('#busy').hidden = true; $('#umsg').textContent = 'Update failed: ' + st.message; return; }
-      if (st.state === 'idle' || down) { finished(); return; }
-      if (st.state === 'restarting' && !restarting) { restarting = true; restartClock(); }
-      const bar = $('#busybar'), mb = n => Math.round(n / 1048576);
-      if (st.state === 'loading' && st.total > 0 && st.done > 0) {
+      if (down || (st.state === 'idle' && restarting)) {
+        // The device answers again. Proof of a reboot: its uptime is smaller than before.
+        const now = await deviceUptime();
+        if (now >= 0 && before >= 0 && now < before) { finished('Reboot done: the device is back after ' + Math.floor((Date.now() - clockT0) / 1000) + ' s (uptime ' + now + ' s). Reloading...'); return; }
+        if (now < 0 || before < 0 || ++backChecks > 3) { finished('The device is back. Reloading...'); return; }
+        $('#busytext').textContent = 'The device answers again but its uptime did not restart yet. Checking...';
+      } else if (st.state === 'restarting') {
+        if (!restarting) { restarting = true; restartClock(); }
+        bar.hidden = true;
+        $('#busytext').textContent = rebootText();
+      } else if (st.state === 'loading' && st.total > 0 && st.done > 0) {
         const pct = Math.min(100, Math.floor(st.done * 100 / st.total));
         bar.hidden = false; bar.value = pct;
         $('#busytext').textContent = 'Writing the new system into the second boot slot: ' + pct + ' % (' + mb(st.done) + ' of ' + mb(st.total) + ' MB). Do not unplug the device.';
@@ -183,9 +210,9 @@ function pollUpdate(tag) {
     } catch (e) {
       clearTimeout(timer);
       if (restarting) {
-        down = true; failures++;
-        $('#busytext').textContent = 'The device restarts and installs ' + tag + '. This takes a few minutes. This page continues by itself.' +
-          (failures > 25 ? ' Still no answer? The browser may block the page because of a new certificate: open this address in a new tab and accept it, then come back: ' + location.origin + '/' : '');
+        if (!down) { down = true; restartClock(); } // the clock starts at 0:00 when the device really goes down
+        failures++;
+        $('#busytext').textContent = rebootText();
       }
     }
     setTimeout(poll, 3000);

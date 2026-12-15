@@ -20,6 +20,7 @@ import (
 	_ "time/tzdata" // embed the time zone data: Alpine ships none
 
 	"github.com/Franselbaer/MineNewPeon/internal/config"
+	"github.com/Franselbaer/MineNewPeon/internal/found"
 	"github.com/Franselbaer/MineNewPeon/internal/installer"
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
 	"github.com/Franselbaer/MineNewPeon/internal/slot"
@@ -153,7 +154,8 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	go sample(ctx, rt, st, statsFile)
+	blocks := found.Load(filepath.Join(cfg.StateDir, "blocks.json"))
+	go sample(ctx, rt, st, statsFile, blocks)
 
 	keys, _ := verify.EmbeddedKeys()
 	miners := &installer.Manager{
@@ -185,7 +187,7 @@ func main() {
 		// A slot mounted writable by the initramfs (second slot) goes back to read-only; this is a no-op elsewhere.
 		_ = system.RemountBoot(boot, false)
 	}
-	ws := &web.Server{Cfg: store, RT: rt, Stats: st, Version: version, Miners: miners, Update: upd}
+	ws := &web.Server{Cfg: store, RT: rt, Stats: st, Blocks: blocks, Version: version, Miners: miners, Update: upd}
 	var servers []*http.Server
 	errc := make(chan error, 2)
 	serve := func(srv *http.Server, useTLS bool) {
@@ -251,7 +253,7 @@ func main() {
 	rt.sup.Stop()
 }
 
-func sample(ctx context.Context, rt *runtime, st *stats.Store, file string) {
+func sample(ctx context.Context, rt *runtime, st *stats.Store, file string, blocks *found.Tracker) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	saved := time.Now()
@@ -263,6 +265,7 @@ func sample(ctx context.Context, rt *runtime, st *stats.Store, file string) {
 			c, cancel := context.WithTimeout(ctx, 5*time.Second)
 			if sum, err := rt.Backend().Summary(c); err == nil {
 				st.Add(now, sum.MHS)
+				blocks.Observe(sum.FoundBlocks)
 			}
 			cancel()
 			if now.Sub(saved) > 10*time.Minute {

@@ -36,6 +36,8 @@ const (
 	// A snapshot that holds a miner error is replaced after this time at the latest, so that a restart of the
 	// miner shows up quickly even with a long cache time.
 	errorSnapshotTTL = 15 * time.Second
+	// Building the diagnostics includes the pool connection tests and may take this long.
+	diagBuildTimeout = 30 * time.Second
 )
 
 // limiter counts requests per key in fixed one-minute windows. The interface keeps two: one for valid tokens (its keys are
@@ -95,34 +97,41 @@ func (l *limiter) allow(key string, limit int, now time.Time) (ok bool, remainin
 	return true, limit - w.n, reset
 }
 
-// apiCache holds the status snapshot that all interface answers are made from.
-type apiCache struct {
+// snapCache holds one snapshot that all answers of a service are made from.
+type snapCache[T any] struct {
+	// timeout limits one build of the snapshot.
+	timeout time.Duration
+	// ttlCap, if set, is the longest time a snapshot that is flagged as bad (see bad) is kept.
+	ttlCap time.Duration
+	bad    func(T) bool
+
 	mu   sync.Mutex
 	have bool
 	busy bool
 	at   time.Time
-	st   Status
+	v    T
 	done chan struct{}
 }
 
-var errNoSnapshot = errors.New("no status available yet")
+var errNoSnapshot = errors.New("no snapshot available yet")
 
 // get returns the snapshot and the time it was taken. A fresh snapshot is returned as it is. A stale one is returned too,
-// while one background query fetches a new one. Only the very first call waits for the miner.
-func (c *apiCache) get(ctx context.Context, ttl time.Duration, build func(context.Context) Status) (Status, time.Time, error) {
+// while one background query fetches a new one. Only the very first call waits.
+func (c *snapCache[T]) get(ctx context.Context, ttl time.Duration, build func(context.Context) T) (T, time.Time, error) {
+	var zero T
 	c.mu.Lock()
 	if c.have {
 		limit := ttl
-		if c.st.MinerError != "" && limit > errorSnapshotTTL {
-			limit = errorSnapshotTTL
+		if c.bad != nil && c.bad(c.v) && limit > c.ttlCap {
+			limit = c.ttlCap
 		}
 		if time.Since(c.at) >= limit && !c.busy {
 			c.busy = true
 			go c.refresh(build)
 		}
-		st, at := c.st, c.at
+		v, at := c.v, c.at
 		c.mu.Unlock()
-		return st, at, nil
+		return v, at, nil
 	}
 	if !c.busy {
 		c.busy = true
@@ -134,22 +143,26 @@ func (c *apiCache) get(ctx context.Context, ttl time.Duration, build func(contex
 	select {
 	case <-done:
 	case <-ctx.Done():
-		return Status{}, time.Time{}, ctx.Err()
+		return zero, time.Time{}, ctx.Err()
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.have {
-		return Status{}, time.Time{}, errNoSnapshot
+		return zero, time.Time{}, errNoSnapshot
 	}
-	return c.st, c.at, nil
+	return c.v, c.at, nil
 }
 
-func (c *apiCache) refresh(build func(context.Context) Status) {
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	st := build(ctx)
+func (c *snapCache[T]) refresh(build func(context.Context) T) {
+	d := c.timeout
+	if d <= 0 {
+		d = 8 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	v := build(ctx)
 	cancel()
 	c.mu.Lock()
-	c.st, c.at, c.have, c.busy = st, time.Now(), true, false
+	c.v, c.at, c.have, c.busy = v, time.Now(), true, false
 	if c.done != nil {
 		close(c.done)
 		c.done = nil
@@ -159,9 +172,11 @@ func (c *apiCache) refresh(build func(context.Context) Status) {
 
 // apiState is the memory of the interface: request counters, the snapshot and when each token was last used.
 type apiState struct {
+	once  sync.Once
 	lim   limiter // keys: token IDs
 	anon  limiter // keys: client addresses
-	cache apiCache
+	cache snapCache[Status]
+	diag  snapCache[[]system.Section]
 	mu    sync.Mutex
 	used  map[string]time.Time
 }
@@ -211,6 +226,8 @@ type apiStatus struct {
 	Rejected    int64     `json:"rejected"`
 	HWErrors    int64     `json:"hw_errors"`
 	BestShare   float64   `json:"best_share"`
+	BlocksFound int64     `json:"blocks_found"`
+	LastBlockAt string    `json:"last_block_at,omitempty"`
 	DeviceCount int       `json:"device_count"`
 	System      apiSystem `json:"system"`
 	Alerts      []string  `json:"alerts"`
@@ -246,6 +263,12 @@ type apiDevices struct {
 	APIVersion  int         `json:"api_version"`
 	GeneratedAt time.Time   `json:"generated_at"`
 	Devices     []apiDevice `json:"devices"`
+}
+
+type apiDiag struct {
+	APIVersion  int              `json:"api_version"`
+	GeneratedAt time.Time        `json:"generated_at"`
+	Sections    []system.Section `json:"sections"`
 }
 
 type apiPools struct {
@@ -339,7 +362,45 @@ func (s *Server) buildStatus(ctx context.Context) Status {
 	if cfg.ExpectedMHs > 0 && st.Summary.MHS < cfg.ExpectedMHs {
 		st.Alerts = append(st.Alerts, "Hashrate below the expected value")
 	}
+	if err == nil {
+		r := s.Blocks.Observe(st.Summary.FoundBlocks)
+		st.BlocksFound = r.Total
+		if !r.LastAt.IsZero() {
+			st.LastBlockAt = r.LastAt.Format(time.RFC3339)
+		}
+	}
 	return st
+}
+
+// buildDiag collects all sections of the diagnostics page, the pool connection tests included (they run side by side).
+func (s *Server) buildDiag(ctx context.Context) []system.Section {
+	secs := s.diagSections()
+	var pools []config.Pool
+	for _, p := range s.Cfg.Get().Pools {
+		if strings.TrimSpace(p.URL) != "" {
+			pools = append(pools, p)
+		}
+	}
+	tests := make([]system.Section, len(pools))
+	var wg sync.WaitGroup
+	for i, p := range pools {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			tests[i] = system.Section{Title: "Pool test: " + p.URL, Text: strings.Join(system.ProbePool(ctx, p.URL), "\n")}
+		}()
+	}
+	wg.Wait()
+	return append(secs, tests...)
+}
+
+// initAPI sets up the snapshot caches once.
+func (a *apiState) initAPI() {
+	a.once.Do(func() {
+		a.cache.timeout, a.cache.ttlCap = 8*time.Second, errorSnapshotTTL
+		a.cache.bad = func(st Status) bool { return st.MinerError != "" }
+		a.diag.timeout = diagBuildTimeout
+	})
 }
 
 func minerState(st Status) string {
@@ -357,10 +418,11 @@ func (s *Server) apiV1(w http.ResponseWriter, r *http.Request) {
 	cfg := s.Cfg.Get()
 	// An interface does not exist while its switch is off, while the default password is active, or (with HTTPS on) over
 	// plain HTTP. REST and /metrics are switched separately.
-	on := cfg.API.Enabled
+	on := cfg.API.Enabled // /api/v1/... including /api/v1/diag
 	if strings.TrimSuffix(r.URL.Path, "/") == "/metrics" {
 		on = cfg.API.MetricsEnabled
 	}
+	s.api.initAPI()
 	if !on || cfg.PasswordDefault || (cfg.TLSEnabled && r.TLS == nil) {
 		apiError(w, http.StatusNotFound, "not found")
 		return
@@ -403,11 +465,19 @@ func (s *Server) apiV1(w http.ResponseWriter, r *http.Request) {
 	}
 	path := strings.TrimSuffix(r.URL.Path, "/")
 	if path == "/api/v1" {
-		s.apiWrite(w, r, map[string]any{"api_version": apiVersion, "endpoints": []string{"/api/v1/status", "/api/v1/devices", "/api/v1/pools", "/api/v1/system"}, "metrics": "/metrics"}, time.Now(), ttl)
+		s.apiWrite(w, r, map[string]any{"api_version": apiVersion, "endpoints": []string{"/api/v1/status", "/api/v1/devices", "/api/v1/pools", "/api/v1/system", "/api/v1/diag"}, "metrics": "/metrics"}, time.Now(), ttl)
 		return
 	}
 	switch path {
 	case "/api/v1/status", "/api/v1/devices", "/api/v1/pools", "/api/v1/system", "/metrics":
+	case "/api/v1/diag":
+		secs, at, err := s.api.diag.get(r.Context(), ttl, s.buildDiag)
+		if err != nil {
+			apiError(w, http.StatusServiceUnavailable, "diagnostics not available yet")
+			return
+		}
+		s.apiWrite(w, r, apiDiag{APIVersion: apiVersion, GeneratedAt: at.UTC().Truncate(time.Second), Sections: secs}, at, ttl)
+		return
 	default:
 		apiError(w, http.StatusNotFound, "not found")
 		return
@@ -431,7 +501,7 @@ func (s *Server) apiV1(w http.ResponseWriter, r *http.Request) {
 			APIVersion: apiVersion, GeneratedAt: gen, Version: st.Version,
 			Miner:       apiMiner{State: minerState(st), Version: st.MinerVersion, UptimeSecs: st.MinerUptime, Error: st.MinerError},
 			HashrateMHs: st.Summary.MHS, Accepted: st.Summary.Accepted, Rejected: st.Summary.Rejected, HWErrors: st.Summary.HWErrors,
-			BestShare: st.Summary.BestShare, DeviceCount: len(st.Devices), System: sys, Alerts: st.Alerts,
+			BestShare: st.Summary.BestShare, BlocksFound: st.BlocksFound, LastBlockAt: st.LastBlockAt, DeviceCount: len(st.Devices), System: sys, Alerts: st.Alerts,
 		}, at, ttl)
 	case "/api/v1/devices":
 		out := apiDevices{APIVersion: apiVersion, GeneratedAt: gen, Devices: []apiDevice{}}

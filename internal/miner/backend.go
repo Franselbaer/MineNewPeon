@@ -9,12 +9,13 @@ import (
 )
 
 type Summary struct {
-	MHS        float64 // average hashrate, MH/s
-	Accepted   int64
-	Rejected   int64
-	HWErrors   int64
-	BestShare  float64
-	UptimeSecs int64
+	MHS         float64 // average hashrate, MH/s
+	Accepted    int64
+	Rejected    int64
+	HWErrors    int64
+	BestShare   float64
+	UptimeSecs  int64
+	FoundBlocks int64 // the miner's own counter, starts at 0 with every start of the miner
 }
 
 type Device struct {

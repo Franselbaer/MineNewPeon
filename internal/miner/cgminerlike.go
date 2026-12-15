@@ -133,12 +133,13 @@ func (c *cgminerLike) Summary(ctx context.Context) (Summary, error) {
 	}
 	m := rows[0]
 	return Summary{
-		MHS:        cgminerapi.Float(m, "MHS av"),
-		Accepted:   int64(cgminerapi.Float(m, "Accepted")),
-		Rejected:   int64(cgminerapi.Float(m, "Rejected")),
-		HWErrors:   int64(cgminerapi.Float(m, "Hardware Errors")),
-		BestShare:  cgminerapi.Float(m, "Best Share"),
-		UptimeSecs: int64(cgminerapi.Float(m, "Elapsed")),
+		MHS:         cgminerapi.Float(m, "MHS av"),
+		Accepted:    int64(cgminerapi.Float(m, "Accepted")),
+		Rejected:    int64(cgminerapi.Float(m, "Rejected")),
+		HWErrors:    int64(cgminerapi.Float(m, "Hardware Errors")),
+		BestShare:   cgminerapi.Float(m, "Best Share"),
+		UptimeSecs:  int64(cgminerapi.Float(m, "Elapsed")),
+		FoundBlocks: int64(cgminerapi.Float(m, "Found Blocks")),
 	}, nil
 }
 
