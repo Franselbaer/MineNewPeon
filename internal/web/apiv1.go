@@ -172,7 +172,7 @@ func (c *snapCache[T]) refresh(build func(context.Context) T) {
 
 // apiState is the memory of the interface: request counters, the snapshot and when each token was last used.
 type apiState struct {
-	once sync.Once
+	once  sync.Once
 	lim   limiter // keys: token IDs
 	anon  limiter // keys: client addresses
 	cache snapCache[Status]
