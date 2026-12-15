@@ -165,7 +165,7 @@ async function deviceUptime() {
 // Follows an update. The dialog measures instead of guessing: "Rebooting" starts when the device reports the restart,
 // "down" when it stops answering, and the restart counts as done only when it answers again with a smaller uptime than before.
 function pollUpdate(tag) {
-  let restarting = false, down = false, failures = 0, before = -1, backChecks = 0;
+  let restarting = false, busy = false, pct = 0, down = false, failures = 0, before = -1, backChecks = 0;
   const bar = $('#busybar'), mb = n => Math.round(n / 1048576);
   startClock();
   deviceUptime().then(u => { before = u; });
@@ -189,7 +189,10 @@ function pollUpdate(tag) {
       const u = await r.json();
       const st = u.status || {};
       if (st.state === 'error') { stopClock(); $('#busy').hidden = true; $('#umsg').textContent = 'Update failed: ' + st.message; return; }
-      if (down || (st.state === 'idle' && restarting)) {
+      if (st.state === 'loading' || st.state === 'verifying' || st.state === 'writing') busy = true;
+      // After the write the daemon is gone within seconds, so the poll often never sees "restarting". A fresh daemon
+      // reports "idle", which after a running update can only mean that the device restarted.
+      if (down || (st.state === 'idle' && (restarting || busy))) {
         // The device answers again. Proof of a reboot: its uptime is smaller than before.
         const now = await deviceUptime();
         if (now >= 0 && before >= 0 && now < before) { finished('Reboot done: the device is back after ' + Math.floor((Date.now() - clockT0) / 1000) + ' s (uptime ' + now + ' s). Reloading...'); return; }
@@ -200,7 +203,7 @@ function pollUpdate(tag) {
         bar.hidden = true;
         $('#busytext').textContent = rebootText();
       } else if (st.state === 'loading' && st.total > 0 && st.done > 0) {
-        const pct = Math.min(100, Math.floor(st.done * 100 / st.total));
+        pct = Math.min(100, Math.floor(st.done * 100 / st.total));
         bar.hidden = false; bar.value = pct;
         $('#busytext').textContent = 'Writing the new system into the second boot slot: ' + pct + ' % (' + mb(st.done) + ' of ' + mb(st.total) + ' MB). Do not unplug the device.';
       } else {
@@ -209,8 +212,10 @@ function pollUpdate(tag) {
       }
     } catch (e) {
       clearTimeout(timer);
-      if (restarting) {
-        if (!down) { down = true; restartClock(); } // the clock starts at 0:00 when the device really goes down
+      // No answer after the write reached 99 % or after "restarting": the device is going down (earlier failures are slow answers).
+      if (restarting || pct >= 99) {
+        if (!down) { down = true; restartClock(); }
+        bar.hidden = true; // the clock starts at 0:00 when the device really goes down
         failures++;
         $('#busytext').textContent = rebootText();
       }
