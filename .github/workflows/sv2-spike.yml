@@ -1,0 +1,78 @@
+name: Stratum V2 proxy build check
+
+# Feasibility check, not part of the release: can the Stratum V2 translator proxy of the reference implementation
+# (stratum-mining/sv2-apps, MIT OR Apache-2.0) be built for the Raspberry Pi targets (ARMv6, ARMv7, AArch64, musl, static)?
+# Runs by hand and on pushes to feature/sv2-spike*. The official releases only carry x86_64 and aarch64.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/sv2-spike**']
+    paths: ['.github/workflows/sv2-spike.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sv2-spike-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SV2_REPO: https://github.com/stratum-mining/sv2-apps
+  SV2_TAG: v0.9.2
+  SV2_COMMIT: b37785efcffb765beb7e41396291774bd2e9858f
+  RUST_VERSION: 1.88.0
+  ZIGLANG_VERSION: 0.14.1
+  ZIGBUILD_VERSION: 0.25.0
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: armv6,   target: arm-unknown-linux-musleabihf,    arch: v6, qemu: qemu-arm-static }
+          - { name: armv7,   target: armv7-unknown-linux-musleabihf,  arch: v7, qemu: qemu-arm-static }
+          - { name: aarch64, target: aarch64-unknown-linux-musl,      arch: '', qemu: qemu-aarch64-static }
+    steps:
+      - name: Fetch the source (fixed tag, commit checked)
+        run: |
+          git clone --quiet --depth 1 --branch "$SV2_TAG" "$SV2_REPO" sv2-apps
+          test "$(git -C sv2-apps rev-parse HEAD)" = "$SV2_COMMIT" || { echo "::error::tag $SV2_TAG does not point at $SV2_COMMIT"; exit 1; }
+          grep -E '^license|^version' sv2-apps/miner-apps/translator/Cargo.toml
+      - name: Rust and Zig
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --target ${{ matrix.target }}
+          echo "RUSTUP_TOOLCHAIN=$RUST_VERSION" >> "$GITHUB_ENV"
+          pip install --quiet --break-system-packages "ziglang==$ZIGLANG_VERSION"
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user-static binutils >/dev/null
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-zigbuild
+          key: zigbuild-${{ env.ZIGBUILD_VERSION }}
+      - name: cargo-zigbuild
+        run: command -v cargo-zigbuild || cargo install --quiet --locked --version "$ZIGBUILD_VERSION" cargo-zigbuild
+      - name: Build the translator (without the monitoring feature)
+        working-directory: sv2-apps
+        run: |
+          cargo zigbuild --locked --release -p translator_sv2 --no-default-features --target ${{ matrix.target }}
+          cp target/${{ matrix.target }}/release/translator_sv2 ../translator_sv2-${{ matrix.name }}
+      - name: Check the result
+        run: |
+          f=translator_sv2-${{ matrix.name }}
+          strip "$f" 2>/dev/null || true
+          file "$f" || true
+          ls -l "$f"
+          readelf -A "$f" | grep -E 'Tag_CPU_arch|Tag_FP_arch|Tag_ABI_VFP_args' || true
+          if [ -n "${{ matrix.arch }}" ]; then
+            readelf -A "$f" | grep -q 'Tag_CPU_arch: ${{ matrix.arch }}$' || { echo "::error::wrong CPU architecture in the binary (wanted ${{ matrix.arch }})"; exit 1; }
+          fi
+          ${{ matrix.qemu }} "./$f" --help | head -20
+          { echo "### ${{ matrix.name }} (${{ matrix.target }})"; echo "size: $(stat -c %s "$f") bytes"; readelf -A "$f" | grep -E 'Tag_CPU_arch' || true; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: translator_sv2-${{ matrix.name }}
+          path: translator_sv2-${{ matrix.name }}
+          retention-days: 7
