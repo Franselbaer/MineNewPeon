@@ -50,6 +50,19 @@ func metricsText(st Status, at time.Time) []byte {
 	one("minenewpeon_best_share", "gauge", "Best share difficulty since the miner started.", st.Summary.BestShare)
 	one("minenewpeon_devices", "gauge", "Number of mining devices.", float64(len(st.Devices)))
 	one("minenewpeon_alerts", "gauge", "Number of active alerts.", float64(len(st.Alerts)))
+	if p := st.Proxy; p != nil && p.Configured {
+		run := 0.0
+		if p.Running {
+			run = 1
+		}
+		one("minenewpeon_sv2_proxy_up", "gauge", "1 if the Stratum V2 translator proxy runs.", run)
+		one("minenewpeon_sv2_proxy_uptime_seconds", "gauge", "Seconds since the Stratum V2 proxy was started.", float64(p.UptimeSecs))
+		one("minenewpeon_sv2_proxy_upstreams", "gauge", "Number of active Stratum V2 pools.", float64(len(p.Upstreams)))
+		if p.Settings != nil {
+			one("minenewpeon_sv2_proxy_shares_per_minute", "gauge", "Share rate the proxy aims for.", p.Settings.SharesPerMinute)
+			one("minenewpeon_sv2_proxy_min_miner_hashrate_hashes_per_second", "gauge", "Hashrate that sets the starting difficulty of the proxy.", p.Settings.MinMinerHashrate)
+		}
+	}
 
 	lbl := func(name string, id int) string {
 		return fmt.Sprintf("{device=\"%s%d\"}", metricLabel(name), id)

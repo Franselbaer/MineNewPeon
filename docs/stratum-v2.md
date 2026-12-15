@@ -25,6 +25,8 @@ stratum2+tcp://host:port/KEY
   local pool, at the place of the first V2 pool. The proxy fails over between the V2 pools in the order of the list and goes
   back to a higher one when it answers again. Example: list `V1-A, V2-B, V1-C, V2-D` gives the miner `V1-A, proxy, V1-C`, and the
   proxy tries `V2-B` first and `V2-D` second.
+- The page **Pools** has a status line above the list while a V2 pool is active: proxy running (with run time, the pools in
+  priority order and the settings), proxy not running, or proxy missing in this system.
 - The status page shows the V2 pools as one entry, "Stratum V2 pools, through the local proxy". The share counters there are the
   ones the miner sees. The page **Diagnostics** has a section "Stratum V2 proxy output" and the connection test of every pool.
 
@@ -40,6 +42,26 @@ stratum2+tcp://host:port/KEY
 - **Without the proxy** (a system without the file `/opt/minenewpeon/sv2/translator_sv2`) V2 pools are left out and the status page
   says so.
 - The pool test on the page Diagnostics only checks the network connection (name, TCP), not the protocol.
+
+## Settings and monitoring
+
+The daemon sets the proxy values itself; they are not changeable in the web interface, because wrong values only make the shares
+worse (the proxy adjusts the difficulty by itself):
+
+| Value | Setting |
+| --- | --- |
+| Miner connects to | `127.0.0.1:34255` |
+| Starting difficulty | from the expected hashrate of the device (1 GH/s when unknown) |
+| Share rate aimed at | 6 shares per minute, difficulty adjustment (vardiff) on |
+| Channels | all miners in one channel to the pool, 4 bytes extranonce2 |
+| Job refresh | after 60 s without a new job |
+
+Read them with `GET /api/proxy` (web interface, password) or `GET /api/v1/proxy` (monitoring interface, token). The answer lists
+whether the proxy is configured, available and running, its run time, the pools (host, port, priority) and the settings. Keys and
+user names of the pools are not in it. `/api/v1/status` carries the same block as `proxy` while a V2 pool is active. `/metrics` has
+`minenewpeon_sv2_proxy_up`, `_uptime_seconds`, `_upstreams`, `_shares_per_minute` and `_min_miner_hashrate_hashes_per_second`.
+Which pool the proxy is connected to right now cannot be read (its own monitoring is not built in); the proxy output on the
+Diagnostics page shows the connection messages.
 
 ## Build and licences
 

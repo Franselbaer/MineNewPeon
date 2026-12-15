@@ -129,20 +129,49 @@ func tomlString(s string) string {
 	return b.String()
 }
 
-// Config writes the configuration file of the proxy (TOML). expectedMHs is the expected hashrate of the whole device
-// in MH/s (0: unknown); it sets the starting difficulty, which the proxy then adjusts by itself.
-func (p Plan) Config(expectedMHs float64) string {
+// Settings are the values the daemon sets for the proxy (not changeable in the web interface; shown by the status line
+// and the monitoring interface).
+type Settings struct {
+	// Listen is where the miner connects (loopback only).
+	Listen string `json:"listen"`
+	// Extranonce2Size is the size of the part of the extranonce the miner may roll, in bytes.
+	Extranonce2Size int `json:"extranonce2_size"`
+	// AggregateChannels: all miners share one channel to the pool.
+	AggregateChannels bool `json:"aggregate_channels"`
+	// MinMinerHashrate is the hashrate in H/s that sets the starting difficulty (from the expected hashrate of the device).
+	MinMinerHashrate float64 `json:"min_miner_hashrate_hps"`
+	// SharesPerMinute is the aim of the difficulty adjustment.
+	SharesPerMinute float64 `json:"shares_per_minute"`
+	// Vardiff: the proxy adjusts the difficulty by itself.
+	Vardiff bool `json:"vardiff"`
+	// KeepaliveSecs: a miner that gets no new job for this long receives a refreshed one.
+	KeepaliveSecs int `json:"keepalive_secs"`
+}
+
+// Settings returns the values for a device with the given expected hashrate in MH/s (0: unknown, 1 GH/s is assumed).
+func (p Plan) Settings(expectedMHs float64) Settings {
 	hash := 1e9
 	if expectedMHs > 0 {
 		hash = expectedMHs * 1e6
 	}
+	return Settings{
+		Listen: fmt.Sprintf("%s:%d", LocalHost, LocalPort), Extranonce2Size: 4, AggregateChannels: true,
+		MinMinerHashrate: hash, SharesPerMinute: 6, Vardiff: true, KeepaliveSecs: 60,
+	}
+}
+
+// Config writes the configuration file of the proxy (TOML). expectedMHs is the expected hashrate of the whole device
+// in MH/s (0: unknown); it sets the starting difficulty, which the proxy then adjusts by itself.
+func (p Plan) Config(expectedMHs float64) string {
+	st := p.Settings(expectedMHs)
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Written by minenewpeon, changes are overwritten at the next start.\n")
 	fmt.Fprintf(&b, "downstream_address = %s\ndownstream_port = %d\n", tomlString(LocalHost), LocalPort)
 	b.WriteString("max_supported_version = 2\nmin_supported_version = 2\n")
-	b.WriteString("downstream_extranonce2_size = 4\nverify_payout = false\naggregate_channels = true\n\n")
+	fmt.Fprintf(&b, "downstream_extranonce2_size = %d\nverify_payout = false\naggregate_channels = %t\n\n", st.Extranonce2Size, st.AggregateChannels)
 	b.WriteString("[downstream_difficulty_config]\n")
-	fmt.Fprintf(&b, "min_individual_miner_hashrate = %.1f\nshares_per_minute = 6.0\nenable_vardiff = true\njob_keepalive_interval_secs = 60\n", hash)
+	fmt.Fprintf(&b, "min_individual_miner_hashrate = %.1f\nshares_per_minute = %.1f\nenable_vardiff = %t\njob_keepalive_interval_secs = %d\n",
+		st.MinMinerHashrate, st.SharesPerMinute, st.Vardiff, st.KeepaliveSecs)
 	for _, u := range p.Upstreams {
 		fmt.Fprintf(&b, "\n[[upstreams]]\naddress = %s\nport = %d\nauthority_pubkey = %s\nuser_identity = %s\n",
 			tomlString(u.Host), u.Port, tomlString(u.Key), tomlString(u.User))

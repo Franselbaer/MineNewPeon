@@ -14,6 +14,25 @@ const rowHTML = p => `<div class="row">
   const pools = c.pools || [];
   $('#rows').innerHTML = Array.from({ length: n }, (_, i) => rowHTML(pools[i] || {})).join('');
 })();
+// Status line for Stratum V2: only shown while a Stratum V2 pool is active.
+async function proxyLine() {
+  const el = $('#proxy');
+  try {
+    const p = await (await fetch('/api/proxy')).json();
+    if (!p.configured) { el.hidden = true; return; }
+    const hosts = (p.upstreams || []).map(u => `${esc(u.host)}:${u.port}`).join(', ');
+    let t;
+    if (!p.available) t = '<b>Stratum V2: proxy missing.</b> This system has no Stratum V2 proxy, so these pools are not used.';
+    else if (!p.running) t = `<b>Stratum V2: proxy not running.</b> Pools: ${hosts}. Look at the proxy output on the Diagnostics page.`;
+    else {
+      const s = p.settings || {};
+      t = `<b>Stratum V2: proxy running</b> for ${Math.floor((p.uptime_secs || 0) / 60)} min. Pools in priority order: ${hosts}. ` +
+        `The miner connects to ${esc(s.listen)}; the proxy aims for ${s.shares_per_minute} shares per minute and adjusts the difficulty itself.`;
+    }
+    el.innerHTML = t; el.hidden = false;
+  } catch (e) { el.hidden = true; }
+}
+proxyLine(); setInterval(proxyLine, 10000);
 // Move a row up or down (swaps neighbours in the page; the order is read from the page on save).
 $('#rows').onclick = e => {
   const b = e.target.closest('button[data-m]'); if (!b) return;

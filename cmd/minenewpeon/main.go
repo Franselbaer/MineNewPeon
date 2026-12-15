@@ -42,7 +42,7 @@ type runtime struct {
 	sup miner.Supervisor
 	// proxy is the Stratum V2 translator proxy, started only while a Stratum V2 pool is active.
 	proxy     miner.Supervisor
-	proxyNote string
+	proxyInfo web.ProxyInfo // the static part, set by applyProxy; Running and UptimeSecs are added live
 	dir       string
 }
 
@@ -51,7 +51,17 @@ func (r *runtime) Restart()                   { r.sup.Restart() }
 func (r *runtime) MinerUptime() time.Duration { return r.sup.Uptime() }
 func (r *runtime) MinerOutput(n int) string   { return r.sup.Output(n) }
 func (r *runtime) ProxyOutput(n int) string   { return r.proxy.Output(n) }
-func (r *runtime) ProxyNote() string          { r.mu.Lock(); defer r.mu.Unlock(); return r.proxyNote }
+
+// Proxy describes the Stratum V2 proxy: what applyProxy planned plus whether the process runs now.
+func (r *runtime) Proxy() web.ProxyInfo {
+	r.mu.Lock()
+	pi := r.proxyInfo
+	r.mu.Unlock()
+	if up := r.proxy.Uptime(); up > 0 {
+		pi.Running, pi.UptimeSecs = true, int64(up.Seconds())
+	}
+	return pi
+}
 
 func (r *runtime) Apply() error {
 	r.mu.Lock()
@@ -84,7 +94,7 @@ func (r *runtime) Apply() error {
 }
 
 // applyProxy starts or stops the Stratum V2 proxy and replaces the V2 pools in c by the local entry for the miner.
-// A V2 pool the system cannot serve (no proxy in this image) is left out and reported through ProxyNote.
+// A V2 pool the system cannot serve (no proxy in this image) is left out and reported in the note of Proxy().
 // The caller holds r.mu.
 func (r *runtime) applyProxy(c *config.Config) error {
 	var in []sv2.Pool
@@ -96,13 +106,22 @@ func (r *runtime) applyProxy(c *config.Config) error {
 	plan := sv2.Build(in)
 	note := strings.Join(plan.Problems, "; ")
 	bin := ""
-	if len(plan.Upstreams) > 0 {
+	ups := plan.Upstreams
+	if len(ups) > 0 {
 		if bin = installer.ResolveProxy(bundledProxyDir); bin == "" {
 			note = "Stratum V2 pools are active, but this system has no Stratum V2 proxy: they are not used"
 			plan = sv2.Plan{Pools: dropLocal(plan.Pools)}
 		}
 	}
-	r.proxyNote = note
+	pi := web.ProxyInfo{Configured: len(ups) > 0, Available: bin != "", Note: note, Upstreams: []web.ProxyUpstream{}}
+	for i, u := range ups {
+		pi.Upstreams = append(pi.Upstreams, web.ProxyUpstream{Host: u.Host, Port: u.Port, Priority: i + 1})
+	}
+	if pi.Available {
+		st := plan.Settings(c.ExpectedMHs)
+		pi.Settings = &st
+	}
+	r.proxyInfo = pi
 	pools := make([]config.Pool, 0, len(plan.Pools))
 	for _, p := range plan.Pools {
 		pools = append(pools, config.Pool{URL: p.URL, User: p.User, Pass: p.Pass, Enabled: true})

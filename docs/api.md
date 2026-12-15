@@ -26,11 +26,13 @@ All `GET` (and `HEAD`), version in the path. Field names will not change inside 
 | `/api/v1/devices` | one entry per mining device (temperature, MH/s, shares, errors, last share) |
 | `/api/v1/pools` | pools as the miner reports them (status, shares, last share) |
 | `/api/v1/system` | CPU temperature, load, uptime and memory (`mem_total_bytes`, `mem_available_bytes`, `mem_used_percent`) of the device |
+| `/api/v1/proxy` | the Stratum V2 translator proxy: `configured`, `available`, `running`, `uptime_secs`, `upstreams` (host, port, priority; no keys or user names), `settings` (what the daemon set for the proxy), `note`. `/api/v1/status` has the same block as `proxy` while a Stratum V2 pool is active |
 | `/api/v1/diag` | the whole diagnostics page in one answer: all sections as `{title, text}` (kernel messages, USB, memory, storage, A/B boot, daemon log, miner output) and the connection test of every configured pool |
 | `/metrics` | the same data in the Prometheus text format, see below |
 
 Pools that run through the Stratum V2 translator proxy appear as one entry with the URL "Stratum V2 pools, through the local
-proxy" (the miner sees only the proxy). `/api/v1/diag` has a section "Stratum V2 proxy output" while the proxy runs.
+proxy" (the miner sees only the proxy). `/metrics` has `minenewpeon_sv2_proxy_up`, `_uptime_seconds`, `_upstreams`, `_shares_per_minute` and
+`_min_miner_hashrate_hashes_per_second` while the proxy is configured. See [stratum-v2.md](stratum-v2.md). `/api/v1/diag` has a section "Stratum V2 proxy output" while the proxy runs.
 
 `miner.state` is `running`, `no_pool` (no pool enabled, the miner is stopped on purpose) or `error` (the miner does not answer,
 with `miner.error`). Every answer has `api_version` and `generated_at` (time of the snapshot, UTC).
