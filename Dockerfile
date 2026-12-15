@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 # The test uses the same fork state as the images (the tag must match BFGMINER_TAG in the image workflows).
 ARG BFGMINER_REPO=https://github.com/Franselbaer/bfgminer.git
-ARG BFGMINER_TAG=v5.5.5
+ARG BFGMINER_TAG=v5.5.6
 # The submodules use git:// URLs, which GitHub no longer serves.
 # git.ozlabs.org (ccan) does not answer from the runners any more: take the GitHub mirror (the commit is pinned by its hash).
 RUN git config --global url."https://github.com/".insteadOf git://github.com/ \
@@ -36,7 +36,7 @@ FROM ghcr.io/franselbaer/mirror/debian@sha256:e67eeead736ff7bbe258ef088bff683635
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libcurl3-gnutls libjansson4 libudev1 libusb-1.0-0 libncursesw6 libevent-2.1-7 libevent-pthreads-2.1-7 libmicrohttpd12 libhidapi-libusb0 ca-certificates curl procps \
  && rm -rf /var/lib/apt/lists/*
-ARG BFGMINER_TAG=v5.5.5
+ARG BFGMINER_TAG=v5.5.6
 ENV EXPECT_BFG_VERSION=$BFGMINER_TAG
 COPY --from=bfg /opt/bfgminer /opt/bfgminer
 COPY --from=go /out/ /usr/local/bin/

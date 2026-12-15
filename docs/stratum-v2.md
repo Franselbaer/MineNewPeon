@@ -34,6 +34,9 @@ stratum2+tcp://host:port/KEY
 
 ## What to know
 
+- **BFGMiner 5.5.6 or newer.** Older versions send `mining.authorize` with the text id `"auth"`. The translator proxy only accepts
+  numeric request ids, treats that request as a notification and closes the connection, so the local pool stays "Dead".
+
 - **Clock.** The encrypted connection checks a certificate of the pool with a validity period, so the clock must be right within
   a few seconds. The device synchronises with NTP at the start. If a V2 pool never connects, look at the proxy output for
   `InvalidCertificate`.
