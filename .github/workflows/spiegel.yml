@@ -20,12 +20,32 @@ jobs:
       - uses: actions/checkout@v4
       - name: Anmelden
         run: echo "${{ github.token }}" | skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin
+      # With a Docker Hub account the rate limit counts per account and not per runner address (secrets of the repository, optional)
+      - name: Log in to Docker Hub (if the secrets exist)
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
+            printf '%s' "$DOCKERHUB_TOKEN" | skopeo login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+          else
+            echo "::notice::no Docker Hub login, pulling anonymously"
+          fi
       - name: Copy and check the digest
         run: |
           grep -vE '^\s*(#|$)' ci/base-images.txt | while read -r name tag src; do
             dst="ghcr.io/franselbaer/mirror/$name"
-            skopeo copy --all "docker://$src" "docker://$dst:$tag"
             want="${src#*@}"
+            # Already in the mirror with this digest: do not ask Docker Hub again (it limits anonymous requests per address)
+            have=$(skopeo inspect --raw "docker://$dst:$tag" 2>/dev/null | sha256sum | cut -d' ' -f1)
+            if [ "sha256:$have" = "$want" ]; then echo "$name:$tag is in the mirror already ($want)"; continue; fi
+            # Docker Hub answers 429 when its rate limit is hit: try again with growing waits (30 s ... 4 min, 5 tries)
+            ok=false
+            for i in 1 2 3 4 5; do
+              skopeo copy --all "docker://$src" "docker://$dst:$tag" && { ok=true; break; }
+              [ "$i" = 5 ] || { echo "copy of $name:$tag failed (try $i of 5), waiting $((30 * i)) s"; sleep $((30 * i)); }
+            done
+            $ok || { echo "::error::copy of $name:$tag failed"; exit 1; }
             got=$(skopeo inspect --raw "docker://$dst:$tag" | sha256sum | cut -d' ' -f1)
             echo "$name:$tag Quelle=$want Spiegel=sha256:$got"
             [ "sha256:$got" = "$want" ] || { echo "::error::digest differs for $name:$tag"; exit 1; }

@@ -25,9 +25,8 @@ base=https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER%.*}/releases/$NB/netboo
 mkdir "$W/srv"
 for f in vmlinuz-lts:${PFX}_VMLINUZ_SHA256 initramfs-lts:${PFX}_INITRAMFS_SHA256 modloop-lts:${PFX}_MODLOOP_SHA256; do
   n=${f%%:*}; var=${f#*:}; want=${!var}
-  [ -f "${CACHE_DIR:-/nonexistent}/netboot-$ALPINE_VER-$NB-$n" ] && cp "$CACHE_DIR/netboot-$ALPINE_VER-$NB-$n" "$W/srv/$n" || curl -fsSL -o "$W/srv/$n" "$base/$n"
+  curl -fsSL -o "$W/srv/$n" "$base/$n"
   echo "$want  $W/srv/$n" | sha256sum -c -
-  [ -z "${CACHE_DIR:-}" ] || cp "$W/srv/$n" "$CACHE_DIR/netboot-$ALPINE_VER-$NB-$n"
 done
 cp "$OVL" "$W/srv/minenewpeon.apkovl.tar.gz"
 # Data partition with a preset configuration: the emulator has no USB miners, hence "-S noauto" (as in the e2e test); the miner does not start without a pool

@@ -29,6 +29,8 @@ jobs:
         run: tools/precommit.sh --all
       - name: Formatting
         run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
+      - name: Tests of the Alpine update helper
+        run: python3 -I -m unittest discover -s ci
       - run: go vet ./...
       - run: go test -race -count=1 ./...
       - name: Cross build
@@ -46,7 +48,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # The builder image comes from our ghcr copy (ci/base-images.txt): Docker Hub blocks anonymous pulls from the runners now and then
       - uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=ghcr.io/franselbaer/mirror/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - name: Build image (BFGMiner 5.5.x from source)
         uses: docker/build-push-action@v6
         with:
