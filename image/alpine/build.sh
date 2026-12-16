@@ -15,19 +15,12 @@ case "$ARCH" in
   *) echo "ERROR: unknown architecture '$ARCH' (armv6, armv7 or aarch64)" >&2; exit 2;;
 esac
 ALPINE_BRANCH=v${ALPINE_VER%.*}
-# Optional cache (Actions cache): Alpine archive and runtime libraries
-CACHE=${CACHE_DIR:-}; [ -z "$CACHE" ] || mkdir -p "$CACHE"
 W=$(mktemp -d); trap 'sudo umount "$W/p1" 2>/dev/null || true; sudo umount "$W/p2" 2>/dev/null || true; [ -n "${LOOP:-}" ] && sudo losetup -d "$LOOP" || true' EXIT
 
-# 1. Download the Alpine Rpi archive (or take it from the cache) and check it against the checksum fixed in the repository
+# 1. Download the Alpine Rpi archive from the original source and check it against the checksum fixed in the repository
 base=https://dl-cdn.alpinelinux.org/alpine/$ALPINE_BRANCH/releases/$ALPINE_ARCH
-if [ -n "$CACHE" ] && [ -f "$CACHE/alpine-rpi-$ALPINE_VER-$ARCH.tar.gz" ]; then
-  cp "$CACHE/alpine-rpi-$ALPINE_VER-$ARCH.tar.gz" "$W/alpine.tar.gz"
-else
-  curl -fsSL -o "$W/alpine.tar.gz" "$base/alpine-rpi-$ALPINE_VER-$ALPINE_ARCH.tar.gz"
-fi
+curl -fsSL -o "$W/alpine.tar.gz" "$base/alpine-rpi-$ALPINE_VER-$ALPINE_ARCH.tar.gz"
 echo "$RPI_SHA256  $W/alpine.tar.gz" | sha256sum -c -
-[ -z "$CACHE" ] || cp "$W/alpine.tar.gz" "$CACHE/alpine-rpi-$ALPINE_VER-$ARCH.tar.gz"
 mkdir "$W/boot" && tar -xzf "$W/alpine.tar.gz" -C "$W/boot"
 
 # 2. Fetch the runtime libraries of BFGMiner from Alpine ($ARCH), without musl and busybox
@@ -35,18 +28,14 @@ deps=$(tr ' ' '\n' < <(tar -xzOf "$BFGPKG" opt/bfgminer/RUNTIME-DEPS.apk) | grep
 # Device manager: BFGMiner finds serial USB miners through libudev (property ID_SERIAL), which needs the udev service
 deps="$deps eudev udev-init-scripts udev-init-scripts-openrc"
 mkdir "$W/ov"
-if [ -n "$CACHE" ] && [ -f "$CACHE/deps-$(echo "r3 $ARCH $deps" | sha256sum | cut -c1-12).tar" ]; then
-  # Device nodes in the cached archive cannot be created without root and are not needed (devtmpfs provides them).
-  tar -xf "$CACHE/deps-$(echo "r3 $ARCH $deps" | sha256sum | cut -c1-12).tar" -C "$W/ov" --exclude=./dev
-else
+# The registry may fail for a moment: pull with a few tries first
+for i in 1 2 3; do docker pull -q --platform $PLATFORM "$ALPINE_IMAGE" >/dev/null && break; [ "$i" = 3 ] && { echo "ERROR: cannot pull $ALPINE_IMAGE"; exit 1; }; sleep $((20 * i)); done
 docker run --rm --platform $PLATFORM -v "$W/ov:/out" "$ALPINE_IMAGE" sh -c "
   apk add --no-cache --root /r --initdb --no-scripts --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories $deps >/dev/null &&
   tar -C /r --exclude=./etc --exclude=./var --exclude=./lib/apk --exclude='./lib/ld-musl*' --exclude='./lib/libc.musl*' \
       --exclude=./bin --exclude=./sbin --exclude=./usr/bin --exclude=./usr/sbin --exclude=./usr/share -cf - . | tar -C /out -xf - &&
   cd /r && tar -cf - sbin/udevd sbin/udevadm bin/udevadm etc/udev etc/conf.d/udev* etc/init.d/udev* lib/udev | tar -C /out -xf -"
 sudo chown -R "$(id -u):$(id -g)" "$W/ov"
-[ -z "$CACHE" ] || tar -C "$W/ov" -cf "$CACHE/deps-$(echo "r3 $ARCH $deps" | sha256sum | cut -c1-12).tar" .
-fi
 
 [ -x "$W/ov/sbin/udevd" ] && [ -x "$W/ov/bin/udevadm" ] && [ -e "$W/ov/sbin/udevadm" ] && [ -e "$W/ov/etc/init.d/udev-trigger" ] || { echo "ERROR: udev missing in the overlay"; exit 1; }
 # Kernel modules for USB serial miners must exist in the kernel of the image (modloop)

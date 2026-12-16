@@ -120,16 +120,14 @@ jobs:
       - name: Is 32-bit ARM possible natively?
         id: arm32
         continue-on-error: true
-        run: docker run --rm --platform ${{ matrix.platform }} ghcr.io/franselbaer/mirror/alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf true
+        run: |
+          . image/alpine/versions.env
+          docker run --rm --platform ${{ matrix.platform }} "$ALPINE_IMAGE" true
       - uses: docker/setup-qemu-action@v3
         if: steps.arm32.outcome == 'failure'
         with: { platforms: arm }
       - uses: actions/setup-go@v5
         with: { go-version: '1.24', cache: false }
-      - uses: actions/cache@v4
-        with:
-          path: /home/runner/mnp-cache
-          key: alpine-${{ matrix.arch }}-${{ hashFiles('image/alpine/versions.env') }}-${{ env.BFGMINER_TAG }}
       - name: Build the daemon (${{ matrix.arch }})
         run: |
           GOOS=linux GOARCH=${{ matrix.goarch }} GOARM=${{ matrix.goarm }} CGO_ENABLED=0 go build -trimpath \
@@ -146,7 +144,6 @@ jobs:
           (cd /tmp/bfg && sha256sum --ignore-missing -c SHA256SUMS)
       - name: Build the image
         env:
-          CACHE_DIR: /home/runner/mnp-cache
           APKOVL_OUT: /tmp/minenewpeon.apkovl.tar.gz
           SLOT_OUT: /tmp/minenewpeon.slot.tar.gz
         run: |
@@ -154,8 +151,6 @@ jobs:
           image/alpine/build.sh ${{ matrix.arch }} "$PWD/minenewpeon-alpine-${{ matrix.arch }}.img" /tmp/minenewpeon /tmp/bfg/bfgminer-*-alpine-${{ matrix.arch }}.tar.gz "${BFGMINER_TAG#v}" /tmp/sv2
       - name: Boot test in QEMU
         timeout-minutes: 12
-        env:
-          CACHE_DIR: /home/runner/mnp-cache
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm e2fsprogs >/dev/null
           go build -o /tmp/mockpool ./tools/mockpool

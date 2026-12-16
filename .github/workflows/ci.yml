@@ -29,6 +29,8 @@ jobs:
         run: tools/precommit.sh --all
       - name: Formatting
         run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
+      - name: Tests of the Alpine update helper
+        run: python3 -I -m unittest discover -s ci
       - run: go vet ./...
       - run: go test -race -count=1 ./...
       - name: Cross build
