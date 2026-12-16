@@ -152,6 +152,22 @@ class Tests(unittest.TestCase):
         finally:
             urllib.request.urlopen = real
 
+    def test_docker_login_only_with_both_values(self):
+        self.assertEqual(au.docker_login_headers({}), {})
+        self.assertEqual(au.docker_login_headers({"DOCKERHUB_USERNAME": "u"}), {})
+        self.assertEqual(au.docker_login_headers({"DOCKERHUB_USERNAME": "u", "DOCKERHUB_TOKEN": "t"}),
+                         {"Authorization": "Basic dTp0"})
+
+    def test_container_digest_sends_the_login_to_the_token_endpoint_only(self):
+        seen = {}
+
+        def fetcher(url, headers=None, retries=3, method="GET"):
+            seen[url] = dict(headers or {})
+            return fake_fetch(url, headers, retries, method)
+        au.container_digest("3.24.5", fetcher, {"DOCKERHUB_USERNAME": "u", "DOCKERHUB_TOKEN": "t"})
+        self.assertEqual(seen[au.TOKEN_URL], {"Authorization": "Basic dTp0"})
+        self.assertNotIn("Basic", seen[au.REGISTRY + "3.24.5"].get("Authorization", ""))
+
     def test_container_digest(self):
         self.assertEqual(au.container_digest("3.24.5", fake_fetch), "sha256:" + "d" * 64)
 
