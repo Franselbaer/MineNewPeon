@@ -188,7 +188,7 @@ jobs:
           # Every image must be attached before the release counts as done
           assets=$(gh release view "$NEXT" --json assets --jq '.assets[].name')
           for a in armv6 armv7 aarch64; do
-            echo "$assets" | grep -qx "minenewpeon-$NEXT-alpine-$a.img.xz" || { echo "::error::image for $a is missing in the release"; exit 1; }
+            grep -qx "minenewpeon-$NEXT-alpine-$a.img.xz" <<< "$assets" || { echo "::error::image for $a is missing in the release"; exit 1; }
           done
 
       - name: Changelog

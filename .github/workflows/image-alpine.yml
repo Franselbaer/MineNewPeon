@@ -84,7 +84,7 @@ jobs:
           f=sv2-out/translator_sv2
           file "$f"; ls -l "$f"
           if [ -n "${{ matrix.cpu }}" ]; then
-            readelf -A "$f" | grep -q 'Tag_CPU_arch: ${{ matrix.cpu }}$' || { echo "::error::wrong CPU architecture in the binary (wanted ${{ matrix.cpu }})"; exit 1; }
+            grep -q 'Tag_CPU_arch: ${{ matrix.cpu }}$' < <(readelf -A "$f") || { echo "::error::wrong CPU architecture in the binary (wanted ${{ matrix.cpu }})"; exit 1; }
           fi
           ${{ matrix.qemu }} "./$f" --help | head -5
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -116,7 +116,7 @@ jobs:
         run: |
           assets=$(gh release view "$BFGMINER_TAG" -R "$BFGMINER_REPO" --json assets --jq '.assets[].name') \
             || { echo "::error::release $BFGMINER_TAG is missing in $BFGMINER_REPO (not built yet or wrong tag)"; exit 1; }
-          echo "$assets" | grep -Eq '^bfgminer-.*-alpine-${{ matrix.arch }}\.tar\.gz$' \
+          grep -Eq '^bfgminer-.*-alpine-${{ matrix.arch }}\.tar\.gz$' <<< "$assets" \
             || { echo "::error::release $BFGMINER_TAG has no package '^bfgminer-.*-alpine-${{ matrix.arch }}\.tar\.gz$'"; echo "$assets"; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -170,7 +170,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
-          for i in $(seq 1 40); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
+          for _ in $(seq 1 40); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
           f=minenewpeon-${GITHUB_REF_NAME}-alpine-${{ matrix.arch }}.img.xz
           mv minenewpeon-alpine-${{ matrix.arch }}.img.xz "$f"; sha256sum "$f" > "$f.sha256"
           # The update through the web interface replaces only the overlay file of the boot partition (devices of
@@ -206,4 +206,5 @@ jobs:
           else
             echo "::notice::image only (base generation $base), no update package"
           fi
+          # shellcheck disable=SC2086  # the file names have no spaces, the lists are split on purpose (and may be empty)
           gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" "$info" $pkgfiles $extra --clobber

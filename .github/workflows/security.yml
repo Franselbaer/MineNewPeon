@@ -51,7 +51,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.24'
+          go-version-file: go.mod   # the Go version of the project, so the check follows it
           cache: false
       - name: govulncheck (daemon and the Go standard library it uses)
         run: |
@@ -75,7 +75,9 @@ jobs:
           repo=$(sed -n 's/^  SV2_REPO: //p' .github/workflows/image-alpine.yml)
           tag=$(sed -n 's/^  SV2_TAG: //p' .github/workflows/image-alpine.yml)
           commit=$(sed -n 's/^  SV2_COMMIT: //p' .github/workflows/image-alpine.yml)
-          [ -n "$repo" ] && [ -n "$tag" ] && [ -n "$commit" ] || { echo "::error::SV2_REPO, SV2_TAG or SV2_COMMIT not found in image-alpine.yml"; exit 1; }
+          if [ -z "$repo" ] || [ -z "$tag" ] || [ -z "$commit" ]; then
+            echo "::error::SV2_REPO, SV2_TAG or SV2_COMMIT not found in image-alpine.yml"; exit 1
+          fi
           git clone --quiet --depth 1 --branch "$tag" "$repo" "$RUNNER_TEMP/sv2-apps"
           test "$(git -C "$RUNNER_TEMP/sv2-apps" rev-parse HEAD)" = "$commit" || { echo "::error::tag $tag does not point at $commit"; exit 1; }
       - name: cargo audit
