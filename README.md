@@ -55,7 +55,7 @@ The design is in [docs/design.md](docs/design.md), the installation in [docs/ins
 and system update in [docs/ab-boot.md](docs/ab-boot.md), the monitoring interface in [docs/api.md](docs/api.md), the clean-up
 list for BFGMiner in [docs/bfgminer-entstauben.md](docs/bfgminer-entstauben.md), maintenance of the pool list in
 [docs/pool-liste.md](docs/pool-liste.md), signing in [docs/signing.md](docs/signing.md) Stratum V2 in
-[docs/stratum-v2.md](docs/stratum-v2.md), the automatic Alpine updates in [docs/alpine-updates.md](docs/alpine-updates.md) and development notes in [docs/development.md](docs/development.md).
+[docs/stratum-v2.md](docs/stratum-v2.md), the automatic Alpine updates in [docs/alpine-updates.md](docs/alpine-updates.md), the security checks of the pipeline in [docs/security-checks.md](docs/security-checks.md) and development notes in [docs/development.md](docs/development.md).
 
 ## Services and data flow
 

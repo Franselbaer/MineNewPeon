@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   BFGMINER_REPO: Franselbaer/bfgminer
@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         id: built
         with:
           path: sv2-out
@@ -59,7 +59,7 @@ jobs:
           echo "RUSTUP_TOOLCHAIN=$SV2_RUST" >> "$GITHUB_ENV"
           pip install --quiet --break-system-packages "ziglang==$SV2_ZIGLANG"
           sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user-static binutils >/dev/null
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         if: steps.built.outputs.cache-hit != 'true'
         with:
           path: ~/.cargo/bin/cargo-zigbuild
@@ -84,10 +84,10 @@ jobs:
           f=sv2-out/translator_sv2
           file "$f"; ls -l "$f"
           if [ -n "${{ matrix.cpu }}" ]; then
-            readelf -A "$f" | grep -q 'Tag_CPU_arch: ${{ matrix.cpu }}$' || { echo "::error::wrong CPU architecture in the binary (wanted ${{ matrix.cpu }})"; exit 1; }
+            grep -q 'Tag_CPU_arch: ${{ matrix.cpu }}$' < <(readelf -A "$f") || { echo "::error::wrong CPU architecture in the binary (wanted ${{ matrix.cpu }})"; exit 1; }
           fi
           ${{ matrix.qemu }} "./$f" --help | head -5
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sv2-proxy-${{ matrix.arch }}
           path: sv2-out
@@ -96,6 +96,9 @@ jobs:
   image:
     needs: sv2-proxy
     name: Image (Alpine, ${{ matrix.arch }})
+    # Writes to the release (attach the image), only this job
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -113,9 +116,11 @@ jobs:
         run: |
           assets=$(gh release view "$BFGMINER_TAG" -R "$BFGMINER_REPO" --json assets --jq '.assets[].name') \
             || { echo "::error::release $BFGMINER_TAG is missing in $BFGMINER_REPO (not built yet or wrong tag)"; exit 1; }
-          echo "$assets" | grep -Eq '^bfgminer-.*-alpine-${{ matrix.arch }}\.tar\.gz$' \
+          grep -Eq '^bfgminer-.*-alpine-${{ matrix.arch }}\.tar\.gz$' <<< "$assets" \
             || { echo "::error::release $BFGMINER_TAG has no package '^bfgminer-.*-alpine-${{ matrix.arch }}\.tar\.gz$'"; echo "$assets"; exit 1; }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       # Not every ARM runner can run 32-bit ARM (AArch32). Try first, otherwise install QEMU.
       - name: Is 32-bit ARM possible natively?
         id: arm32
@@ -123,16 +128,16 @@ jobs:
         run: |
           . image/alpine/versions.env
           docker run --rm --platform ${{ matrix.platform }} "$ALPINE_IMAGE" true
-      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
         if: steps.arm32.outcome == 'failure'
         with: { platforms: arm }
-      - uses: actions/setup-go@v5
-        with: { go-version: '1.27', cache: false }
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with: { go-version: '1.27', check-latest: true, cache: false }
       - name: Build the daemon (${{ matrix.arch }})
         run: |
           GOOS=linux GOARCH=${{ matrix.goarch }} GOARM=${{ matrix.goarm }} CGO_ENABLED=0 go build -trimpath \
             -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o /tmp/minenewpeon ./cmd/minenewpeon
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: sv2-proxy-${{ matrix.arch }}
           path: /tmp/sv2
@@ -155,7 +160,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm e2fsprogs >/dev/null
           go build -o /tmp/mockpool ./tools/mockpool
           MOCKPOOL=/tmp/mockpool image/alpine/boot-test.sh ${{ matrix.arch }} /tmp/minenewpeon.apkovl.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: image-alpine-${{ matrix.arch }}
           path: minenewpeon-alpine-${{ matrix.arch }}.img.xz
@@ -165,7 +170,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
-          for i in $(seq 1 40); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
+          for _ in $(seq 1 40); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
           f=minenewpeon-${GITHUB_REF_NAME}-alpine-${{ matrix.arch }}.img.xz
           mv minenewpeon-alpine-${{ matrix.arch }}.img.xz "$f"; sha256sum "$f" > "$f.sha256"
           # The update through the web interface replaces only the overlay file of the boot partition (devices of
@@ -201,4 +206,5 @@ jobs:
           else
             echo "::notice::image only (base generation $base), no update package"
           fi
+          # shellcheck disable=SC2086  # the file names have no spaces, the lists are split on purpose (and may be empty)
           gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" "$info" $pkgfiles $extra --clobber

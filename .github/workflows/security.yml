@@ -1,0 +1,141 @@
+name: Security checks
+
+# Checks that need no decision from a human: known vulnerabilities in the Go toolchain, the Rust crates of the Stratum V2
+# proxy and the Alpine libraries of the image, secrets in the repository, and a lint of our own workflows.
+# Weekly (a failing scheduled run opens an issue), on pull requests that touch what is checked, and by hand.
+# Details and how to read the results: docs/security-checks.md
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+  pull_request:
+    branches: [dev, main]
+    paths: ['.github/**', '**.go', 'go.mod', 'Dockerfile', 'image/alpine/**', 'ci/**']
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GOVULNCHECK: v1.11.0
+  CARGO_AUDIT: 0.23.0
+  # Trivy 0.77.0 (multi-arch digest), from ghcr: Docker Hub blocks anonymous pulls from the runners now and then
+  TRIVY: ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  workflows:
+    name: Lint of the workflows (actionlint, zizmor)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install
+        run: pip install --quiet --break-system-packages actionlint-py==1.7.12.25 zizmor==1.33.1
+      - name: actionlint (syntax, expressions, shell)
+        run: actionlint
+      - name: zizmor (injection, rights, pinning), fails from "medium" upwards
+        run: zizmor --offline --min-severity medium .github/workflows
+
+  govulncheck:
+    name: Go vulnerabilities (govulncheck)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod   # the Go version of the project, so the check follows it
+          check-latest: true   # newest patch release of Go, not the older one in the runner cache
+          cache: false
+      - name: govulncheck (daemon and the Go standard library it uses)
+        run: |
+          go install "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK"
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+  cargo-audit:
+    name: Rust crates of the Stratum V2 proxy (cargo audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-${{ env.CARGO_AUDIT }}
+      - name: Fetch the proxy source that the image is built from (tag and commit as in image-alpine.yml)
+        run: |
+          repo=$(sed -n 's/^  SV2_REPO: //p' .github/workflows/image-alpine.yml)
+          tag=$(sed -n 's/^  SV2_TAG: //p' .github/workflows/image-alpine.yml)
+          commit=$(sed -n 's/^  SV2_COMMIT: //p' .github/workflows/image-alpine.yml)
+          if [ -z "$repo" ] || [ -z "$tag" ] || [ -z "$commit" ]; then
+            echo "::error::SV2_REPO, SV2_TAG or SV2_COMMIT not found in image-alpine.yml"; exit 1
+          fi
+          git clone --quiet --depth 1 --branch "$tag" "$repo" "$RUNNER_TEMP/sv2-apps"
+          test "$(git -C "$RUNNER_TEMP/sv2-apps" rev-parse HEAD)" = "$commit" || { echo "::error::tag $tag does not point at $commit"; exit 1; }
+      - name: cargo audit, only the crates that are in the proxy
+        run: |
+          command -v cargo-audit >/dev/null || cargo install --quiet --locked --version "$CARGO_AUDIT" cargo-audit
+          # The lock file covers the whole workspace of the upstream repository. cargo audit exits non-zero on any finding,
+          # the filter decides: only crates that translator_sv2 contains (as the image builds it) fail the job.
+          cargo audit --json --file "$RUNNER_TEMP/sv2-apps/Cargo.lock" > "$RUNNER_TEMP/audit.json" || true
+          (cd "$RUNNER_TEMP/sv2-apps" && cargo tree --locked -p translator_sv2 --no-default-features --target all -e normal --prefix none --format '{p}') > "$RUNNER_TEMP/tree.txt"
+          python3 -I ci/audit_filter.py "$RUNNER_TEMP/audit.json" "$RUNNER_TEMP/tree.txt" ci/audit-accepted.txt
+
+  trivy:
+    name: Alpine libraries and secrets (Trivy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Secrets in the repository
+        run: docker run --rm -v "$PWD:/src:ro" "$TRIVY" fs --scanners secret --exit-code 1 /src
+      - name: Runtime libraries of the image (the packages that build.sh installs), fixed HIGH and CRITICAL findings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . image/alpine/versions.env
+          tag=$(sed -n 's/^  BFGMINER_TAG: //p' .github/workflows/image-alpine.yml)
+          repo=$(sed -n 's/^  BFGMINER_REPO: //p' .github/workflows/image-alpine.yml)
+          gh release download "$tag" -R "$repo" -p 'bfgminer-*-alpine-aarch64.tar.gz' -D "$RUNNER_TEMP/bfg"
+          deps=$(tar -xzOf "$RUNNER_TEMP"/bfg/bfgminer-*-alpine-aarch64.tar.gz opt/bfgminer/RUNTIME-DEPS.apk | tr ' ' '\n' | grep . | tr '\n' ' ')
+          deps="$deps eudev udev-init-scripts udev-init-scripts-openrc"   # as in image/alpine/build.sh
+          mkdir "$RUNNER_TEMP/rootfs"
+          docker run --rm -v "$RUNNER_TEMP/rootfs:/out" "$ALPINE_IMAGE" sh -c "
+            apk add --no-cache --root /out --initdb --no-scripts --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories $deps >/dev/null &&
+            mkdir -p /out/etc && cp /etc/os-release /out/etc/os-release"
+          docker run --rm -v "$RUNNER_TEMP/rootfs:/rootfs:ro" "$TRIVY" rootfs --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 /rootfs
+
+  report:
+    name: Report a failed scheduled run
+    needs: [workflows, govulncheck, cargo-audit, trivy]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue (once)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Security checks failed (weekly run)"
+          # Only issues of the workflow itself count (in a public repository anybody can open an issue with this title)
+          n=$(gh issue list --state open --author 'app/github-actions' --search "in:title \"$title\"" --json number --jq length)
+          if [ "$n" = 0 ]; then
+            gh issue create --title "$title" --body "At least one security check found something: $RUN_URL
+          Read the failed jobs, see docs/security-checks.md. Close this issue when it is dealt with."
+          else
+            echo "an issue is open already"
+          fi
