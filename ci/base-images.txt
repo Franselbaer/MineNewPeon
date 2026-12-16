@@ -2,7 +2,7 @@
 # The mirror keeps the digest; pipelines pull ghcr.io/franselbaer/mirror/<name>@sha256:<digest> (no Docker Hub rate limits).
 # New version: change the line here, run the mirror workflow, then update the digest in the Dockerfile and workflows.
 # name tag quelle
-golang 1.24-bookworm docker.io/library/golang@sha256:1a6d4452c65dea36aac2e2d606b01b4a029ec90cc1ae53890540ce6173ea77ac
+golang 1.27-bookworm docker.io/library/golang@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
 debian bookworm-slim docker.io/library/debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 debian bookworm docker.io/library/debian@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75
 alpine 3.24 docker.io/library/alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf

@@ -1,5 +1,5 @@
 # Test and runtime image: daemon, BFGMiner 5.5.x from source and the mock pool.
-FROM ghcr.io/franselbaer/mirror/golang@sha256:1a6d4452c65dea36aac2e2d606b01b4a029ec90cc1ae53890540ce6173ea77ac AS go
+FROM ghcr.io/franselbaer/mirror/golang@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS go
 WORKDIR /src
 COPY go.mod ./
 COPY cmd ./cmd
