@@ -80,10 +80,14 @@ jobs:
           fi
           git clone --quiet --depth 1 --branch "$tag" "$repo" "$RUNNER_TEMP/sv2-apps"
           test "$(git -C "$RUNNER_TEMP/sv2-apps" rev-parse HEAD)" = "$commit" || { echo "::error::tag $tag does not point at $commit"; exit 1; }
-      - name: cargo audit
+      - name: cargo audit, only the crates that are in the proxy
         run: |
           command -v cargo-audit >/dev/null || cargo install --quiet --locked --version "$CARGO_AUDIT" cargo-audit
-          cargo audit --file "$RUNNER_TEMP/sv2-apps/Cargo.lock"
+          # The lock file covers the whole workspace of the upstream repository. cargo audit exits non-zero on any finding,
+          # the filter decides: only crates that translator_sv2 contains (as the image builds it) fail the job.
+          cargo audit --json --file "$RUNNER_TEMP/sv2-apps/Cargo.lock" > "$RUNNER_TEMP/audit.json" || true
+          (cd "$RUNNER_TEMP/sv2-apps" && cargo tree --locked -p translator_sv2 --no-default-features --target all -e normal --prefix none --format '{p}') > "$RUNNER_TEMP/tree.txt"
+          python3 -I ci/audit_filter.py "$RUNNER_TEMP/audit.json" "$RUNNER_TEMP/tree.txt"
 
   trivy:
     name: Alpine libraries and secrets (Trivy)
