@@ -369,7 +369,7 @@ func (s *Server) buildStatus(ctx context.Context) Status {
 	}
 	// The miner sees the Stratum V2 pools as one local pool (the translator proxy): say what it stands for.
 	for i := range st.Pools {
-		if st.Pools[i].URL == sv2.LocalURL() {
+		if sv2.IsLocalURL(st.Pools[i].URL) {
 			st.Pools[i].URL = "Stratum V2 pools, through the local proxy"
 		}
 	}

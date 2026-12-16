@@ -7,6 +7,22 @@ import (
 
 const key = "9auqWEzQDVyd2oe1JVGFLMLHZtCo2FFqZwtKA5gd9xbuEu7PH72"
 
+func TestLocalURL(t *testing.T) {
+	if !strings.Contains(LocalURL(), "#transparency=0") {
+		t.Errorf("no transparency option: %s", LocalURL())
+	}
+	for _, u := range []string{LocalURL(), "stratum+tcp://127.0.0.1:34255", "stratum+tcp://127.0.0.1:34255#xnsub"} {
+		if !IsLocalURL(u) {
+			t.Errorf("%q is the proxy", u)
+		}
+	}
+	for _, u := range []string{"", "stratum+tcp://127.0.0.1:3333", "stratum+tcp://pool.example:34255", "stratum+tcp://127.0.0.1:342550"} {
+		if IsLocalURL(u) {
+			t.Errorf("%q is not the proxy", u)
+		}
+	}
+}
+
 func TestParseURL(t *testing.T) {
 	up, err := ParseURL("stratum2+tcp://pool.example.com:34254/" + key)
 	if err != nil || up.Host != "pool.example.com" || up.Port != 34254 || up.Key != key {
