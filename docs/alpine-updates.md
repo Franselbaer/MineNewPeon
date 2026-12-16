@@ -6,14 +6,21 @@ request and never released automatically.
 
 ## Sources
 
-The pins in `image/alpine/versions.env` come from the original sources, nothing is cached or mirrored:
+The pins in `image/alpine/versions.env` come from the original sources:
 
 - the Raspberry Pi archives of Alpine (`alpine-rpi-<version>-<arch>.tar.gz`) from `dl-cdn.alpinelinux.org`, with the SHA-256 of `latest-releases.yaml`,
 - the netboot files for the QEMU boot test (kernel, initramfs, modloop), hashed when the pins are written,
-- the container `docker.io/library/alpine` as a multi-arch digest from the Docker Hub registry.
+- the digest of the multi-arch container `docker.io/library/alpine` from the Docker Hub registry.
+
+The archives and netboot files are downloaded on every build, without a cache. The container is the exception: Docker Hub limits
+anonymous pulls per IP address, and the runners share addresses. The builds therefore pull our copy
+`ghcr.io/franselbaer/mirror/alpine@<digest>`, which has the same digest as the original (`spiegel.yml` copies it from
+`ci/base-images.txt` and checks the digest). The update workflow writes the new digest into both files and runs `spiegel.yml` before the tests.
+Requests to Docker Hub (the digest lookup and the copy) are repeated up to five times with growing waits when it answers 429 or 5xx.
 
 `build.sh` and `boot-test.sh` check every download against these pins, so a wrong value fails the build and never ships.
-The helper is `ci/alpine_update.py` (Python standard library only, offline tests in `ci/test_alpine_update.py`, run by the CI).
+The helper is `ci/alpine_update.py` (Python standard library only, offline tests in `ci/test_alpine_update.py`, run by the CI),
+`ci/workflow-run.sh` starts and awaits other workflow runs.
 
 ## Patch update (daily)
 
@@ -23,7 +30,8 @@ flowchart TD
     B --> C{Newer patch of the<br/>same Alpine branch?}
     C -- no --> Z[Done]
     C -- yes --> D[Branch release/vX.Y.Z+1 from the tag,<br/>new pins in versions.env]
-    D --> E[Run CI and image build with boot test<br/>on the branch]
+    D --> D2[Copy the new container to ghcr<br/>spiegel.yml]
+    D2 --> E[Run CI and image build with boot test<br/>on the branch]
     E -- fails --> F[Issue 'Alpine update failed',<br/>no release]
     E -- passes --> G[Tag vX.Y.Z+1, start release and image workflows]
     G --> H[Changelog: Alpine line plus generated notes]

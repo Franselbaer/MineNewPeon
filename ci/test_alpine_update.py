@@ -64,6 +64,13 @@ NETBOOT_AARCH64_MODLOOP_SHA256=0
 """
 
 
+BASE = """# comment
+golang 1.24-bookworm docker.io/library/golang@sha256:aa
+alpine 3.24 docker.io/library/alpine@sha256:bb
+debian bookworm docker.io/library/debian@sha256:cc
+"""
+
+
 def fake_fetch(url, headers=None, retries=3, method="GET"):
     if url.endswith("latest-releases.yaml"):
         arch = url.split("/")[-2]
@@ -106,6 +113,45 @@ class Tests(unittest.TestCase):
         with self.assertRaises(SystemExit):  # 3.24.4 is not the newest patch version any more, the value is not trusted
             au.rpi_sha256("3.24.3", "armhf", fake_fetch)
 
+    def test_set_base_image_adds_a_missing_line_before_the_end(self):
+        with tempfile.TemporaryDirectory() as d:
+            bp = os.path.join(d, "b.txt")
+            with open(bp, "w") as f:
+                f.write("# c\ngolang 1 x@sha256:aa\n")
+            au.set_base_image(bp, "3.25", "sha256:" + "e" * 64)
+            with open(bp) as f:
+                self.assertEqual(f.read(), "# c\ngolang 1 x@sha256:aa\nalpine 3.25 docker.io/library/alpine@sha256:" + "e" * 64 + "\n")
+
+    def test_fetch_retries_rate_limit_and_server_errors_but_not_404(self):
+        import urllib.error
+        import urllib.request
+
+        class Answer:  # what urlopen returns
+            headers = {}
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b"ok"
+
+        def serve(*codes):  # urlopen replacement: one HTTP status per call, 200 when the list is used up
+            todo = list(codes)
+            def urlopen(req, timeout=0):
+                if todo:
+                    raise urllib.error.HTTPError(req.full_url, todo.pop(0), "x", {}, None)
+                return Answer()
+            return urlopen
+
+        real, waits = urllib.request.urlopen, []
+        try:
+            urllib.request.urlopen = serve(429, 503)
+            self.assertEqual(au.fetch("http://x", sleep=waits.append)[0], b"ok")
+            self.assertEqual(waits, [15, 30])
+            urllib.request.urlopen = serve(404)
+            with self.assertRaises(urllib.error.HTTPError):
+                au.fetch("http://x", sleep=waits.append)
+            self.assertEqual(waits, [15, 30])  # no wait for a 404
+        finally:
+            urllib.request.urlopen = real
+
     def test_container_digest(self):
         self.assertEqual(au.container_digest("3.24.5", fake_fetch), "sha256:" + "d" * 64)
 
@@ -114,15 +160,22 @@ class Tests(unittest.TestCase):
             p = os.path.join(d, "versions.env")
             with open(p, "w") as f:
                 f.write(ENV)
-            au.bump(p, "3.24.5", fake_fetch, today=datetime.date(2026, 12, 20))
+            bp = os.path.join(d, "base-images.txt")
+            with open(bp, "w") as f:
+                f.write(BASE)
+            au.bump(p, "3.24.5", fake_fetch, today=datetime.date(2026, 12, 20), base_images=bp)
             with open(p) as f:
                 t = f.read()
+            with open(bp) as f:
+                base = f.read()
         want = hashlib.sha256((au.MIRROR + "/v3.24/releases/armv7/netboot-3.24.5/vmlinuz-lts").encode()).hexdigest()
         self.assertIn("ALPINE_VER=3.24.5\n", t)
         for var in au.RPI_ARCHS.values():
             self.assertIn("%s=%s\n" % (var, "a" * 64), t)
         self.assertIn("NETBOOT_VMLINUZ_SHA256=%s\n" % want, t)
-        self.assertIn("ALPINE_IMAGE=docker.io/library/alpine@sha256:" + "d" * 64 + "\n", t)
+        self.assertIn("ALPINE_IMAGE=ghcr.io/franselbaer/mirror/alpine@sha256:" + "d" * 64 + "\n", t)
+        self.assertEqual(base, BASE.replace("alpine 3.24 docker.io/library/alpine@sha256:bb",
+                                            "alpine 3.24 docker.io/library/alpine@sha256:" + "d" * 64))
         self.assertIn("# SHA-256 of alpine-rpi-3.24.5-<arch>.tar.gz, fetched from the Alpine mirror on 2026-12-20", t)
         self.assertNotIn("=0\n", t)
 

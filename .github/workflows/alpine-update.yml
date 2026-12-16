@@ -48,7 +48,7 @@ jobs:
         id: state
         run: |
           # The helper is copied away: later the working tree is switched to the release tag, which may not have it yet.
-          mkdir -p "$RUNNER_TEMP/tools" && cp ci/alpine_update.py "$RUNNER_TEMP/tools/"
+          mkdir -p "$RUNNER_TEMP/tools" && cp ci/alpine_update.py ci/workflow-run.sh "$RUNNER_TEMP/tools/"
           tag=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | grep -v -- '-' | sort -V | tail -1)
           [ -n "$tag" ] || { echo "::error::no release tag found"; exit 1; }
           git show "$tag:image/alpine/versions.env" > "$RUNNER_TEMP/versions.env"
@@ -83,12 +83,14 @@ jobs:
             echo "::notice::Alpine $NEWEST has no Raspberry Pi release on the mirror yet"; exit 0
           fi
           git switch -c "$head" origin/dev
-          python3 "$RUNNER_TEMP/tools/alpine_update.py" bump image/alpine/versions.env "$ver"
+          python3 "$RUNNER_TEMP/tools/alpine_update.py" bump image/alpine/versions.env "$ver" ci/base-images.txt
           git diff --stat
           if [ "$DRY_RUN" = true ]; then echo "Dry run: no branch, no pull request for Alpine $ver."; git switch -q - ; exit 0; fi
           git -c user.name="$BOT_NAME" -c user.email="$BOT_EMAIL" commit -q -a -m "Update Alpine Linux to $ver (new branch v$NEWEST)" \
             -m "Proposal by the workflow alpine-update.yml. Not tested on a device, not released."
           git push origin "$head"
+          . "$RUNNER_TEMP/tools/workflow-run.sh"
+          wait_run "$(start_run spiegel.yml "$head")" || echo "::warning::the container copy failed, the image build on $head will not find it"
           body="Alpine v$NEWEST is available (images are on v$BRANCH). This pull request only switches the pins in image/alpine/versions.env to Alpine $ver. It is a proposal: the workflow does not merge it and does not release it.
 
           Check before merging: kernel and USB serial modules (build.sh checks the kernel configuration), boot layout and base generation (docs/alpine-updates.md), library versions of BFGMiner and the Stratum V2 proxy, a run on a test device. CI and the image build were started on this branch by the workflow (see the checks of this pull request)."
@@ -128,11 +130,11 @@ jobs:
           # The release workflow must be startable by hand on the tag: a tag pushed with the workflow token starts nothing by itself.
           grep -q workflow_dispatch .github/workflows/release.yml \
             || { echo "::error::$TAG predates the automatic update (release.yml cannot be started by hand). Make a release from dev first."; exit 1; }
-          python3 "$RUNNER_TEMP/tools/alpine_update.py" bump image/alpine/versions.env "$NEW"
+          python3 "$RUNNER_TEMP/tools/alpine_update.py" bump image/alpine/versions.env "$NEW" ci/base-images.txt
           git diff --stat
           git diff
           git -c user.name="$BOT_NAME" -c user.email="$BOT_EMAIL" commit -q -a -m "Update Alpine Linux $CUR to $NEW" \
-            -m "Automatic patch update by the workflow alpine-update.yml: archives, netboot files and container of Alpine $NEW (checksums from the mirror, container digest from Docker Hub)."
+            -m "Automatic patch update by the workflow alpine-update.yml: archives, netboot files and container of Alpine $NEW (checksums from the Alpine mirror, container digest from Docker Hub, copied to our registry by spiegel.yml)."
           if [ "$DRY_RUN" = true ]; then
             echo "Dry run: nothing is pushed. This would become $NEXT."
             exit 0
@@ -140,29 +142,25 @@ jobs:
           git push origin "release/$NEXT"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
 
+      - name: Copy the new container to our registry
+        if: steps.prep.outputs.pushed == 'true'
+        env:
+          NEXT: ${{ steps.state.outputs.next }}
+        run: |
+          . "$RUNNER_TEMP/tools/workflow-run.sh"
+          wait_run "$(start_run spiegel.yml "release/$NEXT")"
+
       - name: Test the release branch (CI and image with boot test)
         if: steps.prep.outputs.pushed == 'true'
         env:
           NEXT: ${{ steps.state.outputs.next }}
         run: |
-          start() { # <workflow> <ref>: starts a run, prints its id
-            local before id; before=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-            gh workflow run "$1" --ref "$2" >&2
-            for i in $(seq 30); do
-              sleep 10
-              id=$(gh run list --workflow "$1" --branch "$2" --event workflow_dispatch --json databaseId,createdAt \
-                --jq "[.[] | select(.createdAt >= \"$before\")] | sort_by(.createdAt) | first | .databaseId // empty")
-              [ -n "$id" ] && { echo "$id"; return 0; }
-            done
-            echo "::error::run of $1 on $2 did not appear" >&2; return 1
-          }
-          ci=$(start ci.yml "release/$NEXT")
-          img=$(start image-alpine.yml "release/$NEXT")
+          . "$RUNNER_TEMP/tools/workflow-run.sh"
+          ci=$(start_run ci.yml "release/$NEXT")
+          img=$(start_run image-alpine.yml "release/$NEXT")
           rc=0
-          for id in "$ci" "$img"; do
-            gh run watch "$id" --interval 60 --exit-status >/dev/null || rc=1
-            gh run view "$id" --json workflowName,conclusion,url --jq '"\(.workflowName): \(.conclusion) \(.url)"'
-          done
+          wait_run "$ci" || rc=1
+          wait_run "$img" || rc=1
           exit $rc
 
       - name: Tag and release
@@ -172,26 +170,14 @@ jobs:
           NEW: ${{ steps.state.outputs.new }}
           NEXT: ${{ steps.state.outputs.next }}
         run: |
+          . "$RUNNER_TEMP/tools/workflow-run.sh"
           git -c user.name="$BOT_NAME" -c user.email="$BOT_EMAIL" tag -a "$NEXT" -m "$NEXT: Alpine Linux $CUR to $NEW"
           git push origin "$NEXT"
-          start() { # <workflow> <ref>
-            local before id; before=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-            gh workflow run "$1" --ref "$2" >&2
-            for i in $(seq 30); do
-              sleep 10
-              id=$(gh run list --workflow "$1" --branch "$2" --event workflow_dispatch --json databaseId,createdAt \
-                --jq "[.[] | select(.createdAt >= \"$before\")] | sort_by(.createdAt) | first | .databaseId // empty")
-              [ -n "$id" ] && { echo "$id"; return 0; }
-            done
-            echo "::error::run of $1 on $2 did not appear" >&2; return 1
-          }
-          rel=$(start release.yml "$NEXT")
-          img=$(start image-alpine.yml "$NEXT")
+          rel=$(start_run release.yml "$NEXT")
+          img=$(start_run image-alpine.yml "$NEXT")
           rc=0
-          for id in "$rel" "$img"; do
-            gh run watch "$id" --interval 60 --exit-status >/dev/null || rc=1
-            gh run view "$id" --json workflowName,conclusion,url --jq '"\(.workflowName): \(.conclusion) \(.url)"'
-          done
+          wait_run "$rel" || rc=1
+          wait_run "$img" || rc=1
           [ $rc = 0 ] || exit 1
           # Every image must be attached before the release counts as done
           assets=$(gh release view "$NEXT" --json assets --jq '.assets[].name')

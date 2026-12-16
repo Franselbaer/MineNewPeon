@@ -28,6 +28,8 @@ deps=$(tr ' ' '\n' < <(tar -xzOf "$BFGPKG" opt/bfgminer/RUNTIME-DEPS.apk) | grep
 # Device manager: BFGMiner finds serial USB miners through libudev (property ID_SERIAL), which needs the udev service
 deps="$deps eudev udev-init-scripts udev-init-scripts-openrc"
 mkdir "$W/ov"
+# The registry may fail for a moment: pull with a few tries first
+for i in 1 2 3; do docker pull -q --platform $PLATFORM "$ALPINE_IMAGE" >/dev/null && break; [ "$i" = 3 ] && { echo "ERROR: cannot pull $ALPINE_IMAGE"; exit 1; }; sleep $((20 * i)); done
 docker run --rm --platform $PLATFORM -v "$W/ov:/out" "$ALPINE_IMAGE" sh -c "
   apk add --no-cache --root /r --initdb --no-scripts --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories $deps >/dev/null &&
   tar -C /r --exclude=./etc --exclude=./var --exclude=./lib/apk --exclude='./lib/ld-musl*' --exclude='./lib/libc.musl*' \
