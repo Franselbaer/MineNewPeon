@@ -1,0 +1,243 @@
+name: Alpine update
+
+# Once a day: is there a new PATCH release of the Alpine branch in use (3.24.4 -> 3.24.5)? If so, the workflow builds a
+# new release from the HIGHEST RELEASE TAG (not from dev, so unreleased work in dev stays where it is), with the new
+# Alpine pins, tests it, tags it, publishes it with a changelog and merges the change back into dev. No human step.
+# A new Alpine minor branch (3.25) is never released here: it only opens a pull request to dev, which stays open for a
+# human review (CI and image build are started on it). Details: docs/alpine-updates.md
+#
+# Needs: the repository setting "Allow GitHub Actions to create and approve pull requests" (for the merge back into dev)
+# and a highest tag whose release.yml can be started by hand (workflow_dispatch). Scheduled runs only work with this file on main.
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only check and show the change: no branch, no tag, no release'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: alpine-update
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+  BOT_NAME: github-actions[bot]
+  BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+
+jobs:
+  update:
+    name: Alpine patch update
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: What is released, what is new?
+        id: state
+        run: |
+          # The helper is copied away: later the working tree is switched to the release tag, which may not have it yet.
+          mkdir -p "$RUNNER_TEMP/tools" && cp ci/alpine_update.py "$RUNNER_TEMP/tools/"
+          tag=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | grep -v -- '-' | sort -V | tail -1)
+          [ -n "$tag" ] || { echo "::error::no release tag found"; exit 1; }
+          git show "$tag:image/alpine/versions.env" > "$RUNNER_TEMP/versions.env"
+          cur=$(python3 "$RUNNER_TEMP/tools/alpine_update.py" current "$RUNNER_TEMP/versions.env")
+          branch=${cur%.*}
+          new=$(python3 "$RUNNER_TEMP/tools/alpine_update.py" latest-patch "$branch")
+          newest=$(python3 "$RUNNER_TEMP/tools/alpine_update.py" newest-branch)
+          next=$(echo "$tag" | awk -F. '{printf "%s.%s.%d", $1, $2, $3 + 1}')
+          echo "highest tag: $tag, Alpine in it: $cur, newest patch of $branch: $new, newest branch: $newest, next tag: $next"
+          update=false
+          [ "$(printf '%s\n%s\n' "$cur" "$new" | sort -V | tail -1)" = "$new" ] && [ "$cur" != "$new" ] && update=true
+          newbranch=false
+          [ "$(printf '%s\n%s\n' "$branch" "$newest" | sort -V | tail -1)" = "$newest" ] && [ "$branch" != "$newest" ] && newbranch=true
+          {
+            echo "tag=$tag"; echo "cur=$cur"; echo "branch=$branch"; echo "new=$new"; echo "newest=$newest"
+            echo "next=$next"; echo "update=$update"; echo "newbranch=$newbranch"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: New Alpine branch - open a pull request and leave it open
+        if: steps.state.outputs.newbranch == 'true'
+        continue-on-error: true
+        env:
+          BRANCH: ${{ steps.state.outputs.branch }}
+          NEWEST: ${{ steps.state.outputs.newest }}
+        run: |
+          # Only a proposal for a human: the pull request is neither merged nor released here. It starts from dev, so that
+          # the review shows exactly what the new branch changes. One pull request per Alpine branch (also when closed).
+          head="alpine/v$NEWEST"
+          n=$(gh pr list --state all --head "$head" --json number --jq length)
+          [ "$n" = 0 ] || { echo "pull request for $head exists already"; exit 0; }
+          if ! ver=$(python3 "$RUNNER_TEMP/tools/alpine_update.py" latest-patch "$NEWEST" 2>/dev/null); then
+            echo "::notice::Alpine $NEWEST has no Raspberry Pi release on the mirror yet"; exit 0
+          fi
+          git switch -c "$head" origin/dev
+          python3 "$RUNNER_TEMP/tools/alpine_update.py" bump image/alpine/versions.env "$ver"
+          git diff --stat
+          if [ "$DRY_RUN" = true ]; then echo "Dry run: no branch, no pull request for Alpine $ver."; git switch -q - ; exit 0; fi
+          git -c user.name="$BOT_NAME" -c user.email="$BOT_EMAIL" commit -q -a -m "Update Alpine Linux to $ver (new branch v$NEWEST)" \
+            -m "Proposal by the workflow alpine-update.yml. Not tested on a device, not released."
+          git push origin "$head"
+          body="Alpine v$NEWEST is available (images are on v$BRANCH). This pull request only switches the pins in image/alpine/versions.env to Alpine $ver. It is a proposal: the workflow does not merge it and does not release it.
+
+          Check before merging: kernel and USB serial modules (build.sh checks the kernel configuration), boot layout and base generation (docs/alpine-updates.md), library versions of BFGMiner and the Stratum V2 proxy, a run on a test device. CI and the image build were started on this branch by the workflow (see the checks of this pull request)."
+          if gh pr create --base dev --head "$head" --title "Alpine Linux $ver (new branch v$NEWEST)" --body "$body"; then
+            gh workflow run ci.yml --ref "$head"
+            gh workflow run image-alpine.yml --ref "$head"
+          else
+            gh issue create --title "Alpine $NEWEST is available (images are on $BRANCH)" \
+              --body "A new Alpine branch exists. The workflow pushed the branch $head with the new pins, but could not open the pull request (repository setting for pull requests by workflows). Open it by hand: base dev, head $head. Checklist: docs/alpine-updates.md."
+          fi
+          git switch -q -
+
+      - name: Stop when an earlier update failed and nobody has looked at it
+        id: guard
+        if: steps.state.outputs.update == 'true' && env.DRY_RUN != 'true'
+        run: |
+          n=$(gh issue list --state open --search 'in:title "Alpine update failed"' --json number --jq length)
+          if [ "$n" != 0 ]; then
+            echo "::warning::an issue 'Alpine update failed' is still open: no new attempt until it is closed"
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Prepare the release branch from the highest tag
+        id: prep
+        if: steps.state.outputs.update == 'true' && steps.guard.outputs.blocked != 'true'
+        env:
+          TAG: ${{ steps.state.outputs.tag }}
+          CUR: ${{ steps.state.outputs.cur }}
+          NEW: ${{ steps.state.outputs.new }}
+          NEXT: ${{ steps.state.outputs.next }}
+        run: |
+          git reset -q --hard   # a failed earlier step may have left changes behind
+          git rev-parse -q --verify "refs/tags/$NEXT" >/dev/null && { echo "::error::tag $NEXT exists already"; exit 1; }
+          git ls-remote --exit-code --heads origin "release/$NEXT" >/dev/null 2>&1 && { echo "::error::branch release/$NEXT exists already (leftover of an earlier run)"; exit 1; }
+          git switch -c "release/$NEXT" "$TAG"
+          # The release workflow must be startable by hand on the tag: a tag pushed with the workflow token starts nothing by itself.
+          grep -q workflow_dispatch .github/workflows/release.yml \
+            || { echo "::error::$TAG predates the automatic update (release.yml cannot be started by hand). Make a release from dev first."; exit 1; }
+          python3 "$RUNNER_TEMP/tools/alpine_update.py" bump image/alpine/versions.env "$NEW"
+          git diff --stat
+          git diff
+          git -c user.name="$BOT_NAME" -c user.email="$BOT_EMAIL" commit -q -a -m "Update Alpine Linux $CUR to $NEW" \
+            -m "Automatic patch update by the workflow alpine-update.yml: archives, netboot files and container of Alpine $NEW (checksums from the mirror, container digest from Docker Hub)."
+          if [ "$DRY_RUN" = true ]; then
+            echo "Dry run: nothing is pushed. This would become $NEXT."
+            exit 0
+          fi
+          git push origin "release/$NEXT"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Test the release branch (CI and image with boot test)
+        if: steps.prep.outputs.pushed == 'true'
+        env:
+          NEXT: ${{ steps.state.outputs.next }}
+        run: |
+          start() { # <workflow> <ref>: starts a run, prints its id
+            local before id; before=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            gh workflow run "$1" --ref "$2" >&2
+            for i in $(seq 30); do
+              sleep 10
+              id=$(gh run list --workflow "$1" --branch "$2" --event workflow_dispatch --json databaseId,createdAt \
+                --jq "[.[] | select(.createdAt >= \"$before\")] | sort_by(.createdAt) | first | .databaseId // empty")
+              [ -n "$id" ] && { echo "$id"; return 0; }
+            done
+            echo "::error::run of $1 on $2 did not appear" >&2; return 1
+          }
+          ci=$(start ci.yml "release/$NEXT")
+          img=$(start image-alpine.yml "release/$NEXT")
+          rc=0
+          for id in "$ci" "$img"; do
+            gh run watch "$id" --interval 60 --exit-status >/dev/null || rc=1
+            gh run view "$id" --json workflowName,conclusion,url --jq '"\(.workflowName): \(.conclusion) \(.url)"'
+          done
+          exit $rc
+
+      - name: Tag and release
+        if: steps.prep.outputs.pushed == 'true'
+        env:
+          CUR: ${{ steps.state.outputs.cur }}
+          NEW: ${{ steps.state.outputs.new }}
+          NEXT: ${{ steps.state.outputs.next }}
+        run: |
+          git -c user.name="$BOT_NAME" -c user.email="$BOT_EMAIL" tag -a "$NEXT" -m "$NEXT: Alpine Linux $CUR to $NEW"
+          git push origin "$NEXT"
+          start() { # <workflow> <ref>
+            local before id; before=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            gh workflow run "$1" --ref "$2" >&2
+            for i in $(seq 30); do
+              sleep 10
+              id=$(gh run list --workflow "$1" --branch "$2" --event workflow_dispatch --json databaseId,createdAt \
+                --jq "[.[] | select(.createdAt >= \"$before\")] | sort_by(.createdAt) | first | .databaseId // empty")
+              [ -n "$id" ] && { echo "$id"; return 0; }
+            done
+            echo "::error::run of $1 on $2 did not appear" >&2; return 1
+          }
+          rel=$(start release.yml "$NEXT")
+          img=$(start image-alpine.yml "$NEXT")
+          rc=0
+          for id in "$rel" "$img"; do
+            gh run watch "$id" --interval 60 --exit-status >/dev/null || rc=1
+            gh run view "$id" --json workflowName,conclusion,url --jq '"\(.workflowName): \(.conclusion) \(.url)"'
+          done
+          [ $rc = 0 ] || exit 1
+          # Every image must be attached before the release counts as done
+          assets=$(gh release view "$NEXT" --json assets --jq '.assets[].name')
+          for a in armv6 armv7 aarch64; do
+            echo "$assets" | grep -qx "minenewpeon-$NEXT-alpine-$a.img.xz" || { echo "::error::image for $a is missing in the release"; exit 1; }
+          done
+
+      - name: Changelog
+        if: steps.prep.outputs.pushed == 'true'
+        env:
+          CUR: ${{ steps.state.outputs.cur }}
+          NEW: ${{ steps.state.outputs.new }}
+          NEXT: ${{ steps.state.outputs.next }}
+        run: |
+          body=$(gh release view "$NEXT" --json body --jq .body)
+          printf '%s\n\n%s\n' \
+            "Alpine Linux updated from $CUR to $NEW (automatic patch update, no other change since the previous release). Release list of Alpine: https://alpinelinux.org/releases/" \
+            "$body" > "$RUNNER_TEMP/notes.md"
+          gh release edit "$NEXT" --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Merge back into dev
+        if: steps.prep.outputs.pushed == 'true'
+        env:
+          CUR: ${{ steps.state.outputs.cur }}
+          NEW: ${{ steps.state.outputs.new }}
+          NEXT: ${{ steps.state.outputs.next }}
+        run: |
+          # dev is protected: a pull request is the only way in. It was tested as the release branch, so no new CI run is needed.
+          body="Brings the Alpine update of release $NEXT ($CUR to $NEW) into dev, so that the next release from dev keeps the new Alpine."
+          if pr=$(gh pr create --base dev --head "release/$NEXT" --title "Alpine Linux $CUR to $NEW (release $NEXT)" --body "$body") \
+             && gh pr merge "$pr" --merge; then
+            echo "merged: $pr"
+          else
+            gh issue create --title "Merge release/$NEXT into dev" \
+              --body "Release $NEXT is published, but the automatic merge back into dev failed (pull request not allowed for the workflow token, or a conflict in image/alpine/versions.env). Merge release/$NEXT into dev by hand so that dev keeps Alpine $NEW."
+            echo "::warning::merge back into dev failed, issue created"
+          fi
+
+      - name: Report a failure (issue)
+        if: failure() && env.DRY_RUN != 'true' && steps.state.outputs.update == 'true' && steps.guard.outputs.blocked != 'true'
+        env:
+          CUR: ${{ steps.state.outputs.cur }}
+          NEW: ${{ steps.state.outputs.new }}
+          NEXT: ${{ steps.state.outputs.next }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --title "Alpine update failed: $CUR to $NEW" \
+            --body "The automatic update to Alpine $NEW (planned release $NEXT) failed: $RUN_URL
+
+          State to check before closing this issue: branch release/$NEXT (may exist), tag $NEXT (may exist), release $NEXT (may be incomplete). No new attempt is made while this issue is open."
