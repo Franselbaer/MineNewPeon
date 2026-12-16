@@ -15,7 +15,9 @@ registry (digest of the multi-arch container, which the builds then pull from ou
 instead of shipping.
 """
 import datetime
+import base64
 import hashlib
+import os
 import re
 import sys
 import time
@@ -105,10 +107,20 @@ def netboot_sha256(version, arch, name, fetcher=fetch):
     return hashlib.sha256(body).hexdigest()
 
 
-def container_digest(version, fetcher=fetch):
+def docker_login_headers(environ=None):
+    """Basic authentication for the Docker Hub token request when DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are set.
+    With a login the rate limit counts per account and not per runner address. Without it the request is anonymous."""
+    env = os.environ if environ is None else environ
+    user, token = env.get("DOCKERHUB_USERNAME", ""), env.get("DOCKERHUB_TOKEN", "")
+    if not user or not token:
+        return {}
+    return {"Authorization": "Basic " + base64.b64encode(("%s:%s" % (user, token)).encode()).decode()}
+
+
+def container_digest(version, fetcher=fetch, environ=None):
     """Digest of the multi-arch manifest list of docker.io/library/alpine:<version>."""
     import json
-    token = json.loads(fetcher(TOKEN_URL)[0])["token"]
+    token = json.loads(fetcher(TOKEN_URL, headers=docker_login_headers(environ))[0])["token"]
     accept = ", ".join([
         "application/vnd.oci.image.index.v1+json",
         "application/vnd.docker.distribution.manifest.list.v2+json",
@@ -151,7 +163,7 @@ def set_base_image(path, branch, digest):
         f.write("\n".join(lines))
 
 
-def bump(path, version, fetcher=fetch, today=None, base_images=None):
+def bump(path, version, fetcher=fetch, today=None, base_images=None, environ=None):
     with open(path) as f:
         text = f.read()
     for arch, var in RPI_ARCHS.items():
@@ -159,7 +171,7 @@ def bump(path, version, fetcher=fetch, today=None, base_images=None):
     for arch, prefix in NETBOOT.items():
         for name, key in NETBOOT_FILES.items():
             text = set_var(text, "%s_%s_SHA256" % (prefix, key), netboot_sha256(version, arch, name, fetcher))
-    digest = container_digest(version, fetcher)
+    digest = container_digest(version, fetcher, environ)
     text = set_var(text, "ALPINE_IMAGE", "%s@%s" % (MIRROR_IMAGE, digest))
     if base_images:
         set_base_image(base_images, ".".join(version.split(".")[:2]), digest)

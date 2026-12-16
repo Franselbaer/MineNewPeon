@@ -73,6 +73,9 @@ jobs:
         env:
           BRANCH: ${{ steps.state.outputs.branch }}
           NEWEST: ${{ steps.state.outputs.newest }}
+          # Optional Docker Hub login for the digest lookup (ci/alpine_update.py); anonymous when the secrets do not exist
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           # Only a proposal for a human: the pull request is neither merged nor released here. It starts from dev, so that
           # the review shows exactly what the new branch changes. One pull request per Alpine branch (also when closed).
@@ -122,6 +125,9 @@ jobs:
           CUR: ${{ steps.state.outputs.cur }}
           NEW: ${{ steps.state.outputs.new }}
           NEXT: ${{ steps.state.outputs.next }}
+          # Optional Docker Hub login for the digest lookup (ci/alpine_update.py); anonymous when the secrets do not exist
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           git reset -q --hard   # a failed earlier step may have left changes behind
           git rev-parse -q --verify "refs/tags/$NEXT" >/dev/null && { echo "::error::tag $NEXT exists already"; exit 1; }

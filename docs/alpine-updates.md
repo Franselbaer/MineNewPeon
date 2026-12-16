@@ -16,7 +16,8 @@ The archives and netboot files are downloaded on every build, without a cache. T
 anonymous pulls per IP address, and the runners share addresses. The builds therefore pull our copy
 `ghcr.io/franselbaer/mirror/alpine@<digest>`, which has the same digest as the original (`spiegel.yml` copies it from
 `ci/base-images.txt` and checks the digest). The update workflow writes the new digest into both files and runs `spiegel.yml` before the tests.
-Requests to Docker Hub (the digest lookup and the copy) are repeated up to five times with growing waits when it answers 429 or 5xx.
+If the repository has the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a read-only token for public repositories), both steps log in, so
+the rate limit counts per account and not per runner address; without the secrets they stay anonymous. Requests to Docker Hub (the digest lookup and the copy) are repeated up to five times with growing waits when it answers 429 or 5xx.
 
 `build.sh` and `boot-test.sh` check every download against these pins, so a wrong value fails the build and never ships.
 The helper is `ci/alpine_update.py` (Python standard library only, offline tests in `ci/test_alpine_update.py`, run by the CI),
