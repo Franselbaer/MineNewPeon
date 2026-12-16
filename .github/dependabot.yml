@@ -1,0 +1,14 @@
+# Dependabot keeps the GitHub Actions (pinned by commit hash) up to date, as pull requests into dev.
+# There is nothing else to watch: the daemon uses only the Go standard library, the containers are pinned by digest
+# (ci/base-images.txt, updated by alpine-update.yml) and the Rust crates of the Stratum V2 proxy are checked by security.yml.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']

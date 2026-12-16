@@ -1,0 +1,11 @@
+# Policy for zizmor (see docs/security-checks.md)
+rules:
+  cache-poisoning:
+    ignore:
+      # The caches hold the built Stratum V2 proxy and cargo-zigbuild. They are keyed by pinned versions and written only
+      # by runs of this repository; GitHub scopes caches by branch, so a pull request cannot fill the cache of a release tag.
+      - image-alpine.yml
+  artipacked:
+    ignore:
+      # alpine-update.yml pushes branches and tags with the credentials of the checkout, on purpose
+      - alpine-update.yml
