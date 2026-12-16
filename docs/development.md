@@ -24,6 +24,7 @@ CI runs `tools/precommit.sh --all` on every pull request, so the checks cannot b
 - Nothing is built or run locally: there is no Go toolchain, Docker or npm on the development machines. `gofmt` differences show up in the CI step "Formatting"; fix them by hand or with the diff the step prints.
 - The workflow `spiegel.yml` copies the base images pinned in `ci/base-images.txt` to `ghcr.io` (same digest), so that the builds do not hit the rate limits of Docker Hub and ECR. It runs only when the list changes or by hand. The Alpine container of the image build is in this list too (same digest as in `image/alpine/versions.env`); the copy retries when Docker Hub answers with a rate limit.
 - The workflow `alpine-update.yml` releases new Alpine patch versions by itself, once a day, and proposes new Alpine branches as a pull request (see [alpine-updates.md](alpine-updates.md)).
+- The workflows `security.yml` and `codeql.yml` and Dependabot check the pipeline once a week (see [security-checks.md](security-checks.md)). Actions are pinned by commit hash with the tag as comment.
 - The workflow `pool-review.yml` opens a yearly issue for the review of the pool list (see [pool-liste.md](pool-liste.md)).
 
 ## Language
