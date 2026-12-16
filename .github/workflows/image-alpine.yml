@@ -20,7 +20,7 @@ permissions:
 
 env:
   BFGMINER_REPO: Franselbaer/bfgminer
-  BFGMINER_TAG: v5.5.6
+  BFGMINER_TAG: v5.5.7
   # Stratum V2 translator proxy of the reference implementation (MIT OR Apache-2.0), built from source for the Pi targets.
   SV2_REPO: https://github.com/stratum-mining/sv2-apps
   SV2_TAG: v0.9.2

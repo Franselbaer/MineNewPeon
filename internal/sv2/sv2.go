@@ -38,8 +38,21 @@ type Upstream struct {
 // IsV2 reports whether the URL is a Stratum V2 pool URL.
 func IsV2(u string) bool { return strings.HasPrefix(u, Scheme) }
 
-// LocalURL is the pool URL the miner uses to reach the proxy.
-func LocalURL() string { return fmt.Sprintf("stratum+tcp://%s:%d", LocalHost, LocalPort) }
+// localBase is the address of the proxy without the BFGMiner options.
+func localBase() string { return fmt.Sprintf("stratum+tcp://%s:%d", LocalHost, LocalPort) }
+
+// LocalURL is the pool URL the miner uses to reach the proxy. "#transparency=0" tells BFGMiner (5.5.7 and newer) not to
+// send mining.get_transactions: the proxy does not know it and closes the connection, which sent BFGMiner into a loop of
+// reconnects.
+func LocalURL() string { return localBase() + "#transparency=0" }
+
+// IsLocalURL reports whether the pool URL (as the miner shows it, with or without the options) is the proxy.
+func IsLocalURL(u string) bool {
+	if i := strings.IndexByte(u, '#'); i >= 0 {
+		u = u[:i]
+	}
+	return u == localBase()
+}
 
 const base58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
