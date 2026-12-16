@@ -34,7 +34,11 @@ stratum2+tcp://host:port/KEY
 
 ## What to know
 
-- **BFGMiner 5.5.6 or newer.** Older versions send `mining.authorize` with the text id `"auth"`. The translator proxy only accepts
+- **BFGMiner 5.5.7 or newer.** The pool entry for the proxy is `stratum+tcp://127.0.0.1:34255#transparency=0`. BFGMiner
+  normally asks every pool for the transaction list of the job (`mining.get_transactions`); the proxy does not know that
+  method and closes the connection, so BFGMiner reconnected again and again and the status page stayed empty. The option
+  switches the request off for the proxy only.
+- **BFGMiner 5.5.6** was the first version that the proxy accepts at all. Older versions send `mining.authorize` with the text id `"auth"`. The translator proxy only accepts
   numeric request ids, treats that request as a notification and closes the connection, so the local pool stays "Dead".
 
 - **Clock.** The encrypted connection checks a certificate of the pool with a validity period, so the clock must be right within

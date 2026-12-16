@@ -147,7 +147,7 @@ func (r *runtime) applyProxy(c *config.Config) error {
 func dropLocal(pools []sv2.Pool) []sv2.Pool {
 	var out []sv2.Pool
 	for _, p := range pools {
-		if p.URL != sv2.LocalURL() {
+		if !sv2.IsLocalURL(p.URL) {
 			out = append(out, p)
 		}
 	}
