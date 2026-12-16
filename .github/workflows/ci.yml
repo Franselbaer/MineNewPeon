@@ -26,6 +26,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.27'
+          check-latest: true   # newest patch release of Go, not the older one in the runner cache
           cache: false  # no dependencies, no go.sum
       - name: Basic checks (secrets, private addresses, syntax)
         run: tools/precommit.sh --all

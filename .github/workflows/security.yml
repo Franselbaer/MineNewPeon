@@ -52,6 +52,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod   # the Go version of the project, so the check follows it
+          check-latest: true   # newest patch release of Go, not the older one in the runner cache
           cache: false
       - name: govulncheck (daemon and the Go standard library it uses)
         run: |
