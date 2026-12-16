@@ -29,6 +29,9 @@ class Tests(unittest.TestCase):
         hits = af.relevant(AUDIT, af.tree_crates(TREE))
         self.assertEqual([h["advisory"]["id"] for h in hits], ["RUSTSEC-1"])  # zip is not in the tree, rustls 0.21 is another version
 
+    def test_accepted_ids_ignore_comments_and_reasons(self):
+        self.assertEqual(af.accepted_ids("# c\n\nRUSTSEC-1 serde_json waiting for upstream\n  RUSTSEC-9 x y\n"), {"RUSTSEC-1", "RUSTSEC-9"})
+
     def test_no_findings(self):
         self.assertEqual(af.relevant({"vulnerabilities": {"list": []}}, af.tree_crates(TREE)), [])
         self.assertEqual(af.relevant({}, af.tree_crates(TREE)), [])

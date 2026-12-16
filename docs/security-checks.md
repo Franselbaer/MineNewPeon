@@ -17,6 +17,12 @@ All of them run once a week (Monday morning, UTC), on pull requests that touch w
 (Actions > run workflow). The tools are pinned by version or digest; Dependabot updates the actions, the other pins are
 changed by hand in `security.yml`.
 
+## Accepted findings
+
+`ci/audit-accepted.txt` lists findings of `cargo audit` that we accept for now, with reason and date. They are still printed
+but do not fail the check; a new finding does. Today: three advisories for `serde_json` in `translator_sv2` v0.9.2 (the proxy
+parses only messages of the local miner); we wait for a new upstream release.
+
 ## Not covered (needs a human or a running device)
 
 - The web interface as a running application: authentication, session handling, token scope, input that is passed on

@@ -1,0 +1,8 @@
+# Findings of cargo audit in the Stratum V2 proxy that we accept for now. Format: <advisory id> <crate> <reason>
+# They are still printed by the check but do not fail it. A new finding still does. Remove a line when it is fixed.
+#
+# 2026-12-16 (Martin): wait for a new upstream release of translator_sv2 instead of patching the lock file.
+# Exposure: serde_json parses only the messages of the local miner on 127.0.0.1.
+RUSTSEC-2026-0659 serde_json waiting for an upstream release (fixed in serde_json 1.0.156)
+RUSTSEC-2026-0650 serde_json waiting for an upstream release (fixed in serde_json 1.0.157)
+RUSTSEC-2026-0649 serde_json waiting for an upstream release (fixed in serde_json 1.0.157)

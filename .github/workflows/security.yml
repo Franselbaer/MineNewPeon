@@ -88,7 +88,7 @@ jobs:
           # the filter decides: only crates that translator_sv2 contains (as the image builds it) fail the job.
           cargo audit --json --file "$RUNNER_TEMP/sv2-apps/Cargo.lock" > "$RUNNER_TEMP/audit.json" || true
           (cd "$RUNNER_TEMP/sv2-apps" && cargo tree --locked -p translator_sv2 --no-default-features --target all -e normal --prefix none --format '{p}') > "$RUNNER_TEMP/tree.txt"
-          python3 -I ci/audit_filter.py "$RUNNER_TEMP/audit.json" "$RUNNER_TEMP/tree.txt"
+          python3 -I ci/audit_filter.py "$RUNNER_TEMP/audit.json" "$RUNNER_TEMP/tree.txt" ci/audit-accepted.txt
 
   trivy:
     name: Alpine libraries and secrets (Trivy)
