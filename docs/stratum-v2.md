@@ -44,6 +44,11 @@ stratum2+tcp://host:port/KEY
 - **Clock.** The encrypted connection checks a certificate of the pool with a validity period, so the clock must be right within
   a few seconds. The device synchronises with NTP at the start. If a V2 pool never connects, look at the proxy output for
   `InvalidCertificate`.
+- **Start order.** The proxy opens its local port only after it has set up the encrypted connection to the pool (a second or
+  more on a small device). The daemon starts the proxy first and starts the miner when the port accepts connections, after
+  15 seconds at the latest (message `proxy: not listening ... starting the miner anyway`). Without that wait the miner
+  found the port closed, dropped to the next pool and came back to the proxy only after its retry pause and stability
+  period.
 - **Memory.** The proxy is a static program of about 8 MB. It is part of the overlay, which lives in RAM, and it needs some RAM
   while it runs. On a Pi 1 about 110 MB are free; see the Diagnostics page after the first start with a V2 pool.
 - **Local only.** The proxy listens on `127.0.0.1`, because Stratum V1 is not encrypted. The monitoring server and the telemetry of

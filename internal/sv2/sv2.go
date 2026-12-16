@@ -9,6 +9,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -190,4 +191,23 @@ func (p Plan) Config(expectedMHs float64) string {
 			tomlString(u.Host), u.Port, tomlString(u.Key), tomlString(u.User))
 	}
 	return b.String()
+}
+
+// WaitListening waits until something accepts connections on host:port, at most timeout. It reports whether it does.
+// The proxy opens its local port only after it has set up the encrypted connection to the pool (a second or more on a
+// small device). A miner that starts earlier finds the port closed, drops to the next pool and comes back only after
+// its retry pause and a stability period.
+func WaitListening(host string, port int, timeout time.Duration) bool {
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	deadline := time.Now().Add(timeout)
+	for {
+		if c, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
+			_ = c.Close()
+			return true
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }

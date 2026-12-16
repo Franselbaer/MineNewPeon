@@ -94,3 +94,30 @@ func TestApplyProxyStartsProxy(t *testing.T) {
 		t.Fatalf("v1 only: %+v %+v", c.Pools, pi)
 	}
 }
+
+// The miner start waits for the proxy only when the pool list of the miner has the local entry of the proxy.
+func TestUsesProxy(t *testing.T) {
+	c := proxyTestConfig()
+	old := bundledProxyDir
+	bundledProxyDir = t.TempDir()
+	defer func() { bundledProxyDir = old }()
+	r := &runtime{dir: t.TempDir()}
+	if err := r.applyProxy(&c); err != nil { // no proxy in the image: the V2 pool is dropped
+		t.Fatal(err)
+	}
+	if usesProxy(c) {
+		t.Errorf("no proxy in the image, but usesProxy is true: %+v", c.Pools)
+	}
+	c = config.Config{Pools: []config.Pool{{URL: "stratum+tcp://v1.example:3333", Enabled: true}}}
+	if usesProxy(c) {
+		t.Error("V1 pools only")
+	}
+	c.Pools = append(c.Pools, config.Pool{URL: sv2.LocalURL(), Enabled: false})
+	if usesProxy(c) {
+		t.Error("local entry switched off")
+	}
+	c.Pools[1].Enabled = true
+	if !usesProxy(c) {
+		t.Error("local entry active")
+	}
+}

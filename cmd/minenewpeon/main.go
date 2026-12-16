@@ -89,8 +89,29 @@ func (r *runtime) Apply() error {
 		log.Printf("miner: no active pool configured, miner is not started")
 		return nil
 	}
+	// The proxy opens its local port only after it has connected to the pool. A miner that starts before finds the port
+	// closed, drops to the next pool and comes back only after its retry pause and stability period (several minutes
+	// without Stratum V2). So the miner waits for the port; if it does not open in time, it starts anyway.
+	if usesProxy(c) {
+		if !sv2.WaitListening(sv2.LocalHost, sv2.LocalPort, proxyWait) {
+			log.Printf("proxy: not listening on %s:%d after %v, starting the miner anyway", sv2.LocalHost, sv2.LocalPort, proxyWait)
+		}
+	}
 	r.sup.Start(argv, installer.LibEnv(argv[0])...)
 	return nil
+}
+
+// proxyWait is how long the miner start waits for the port of the proxy (a variable for the tests).
+var proxyWait = 15 * time.Second
+
+// usesProxy reports whether the pool list of the miner has the local entry of the proxy.
+func usesProxy(c config.Config) bool {
+	for _, p := range c.Pools {
+		if p.Enabled && sv2.IsLocalURL(p.URL) {
+			return true
+		}
+	}
+	return false
 }
 
 // applyProxy starts or stops the Stratum V2 proxy and replaces the V2 pools in c by the local entry for the miner.
