@@ -95,6 +95,17 @@ func (r *runtime) attachLogs() {
 	}
 }
 
+// Proxy describes the Stratum V2 proxy: what applyProxy planned plus whether the process runs now.
+func (r *runtime) Proxy() web.ProxyInfo {
+	r.mu.Lock()
+	pi := r.proxyInfo
+	r.mu.Unlock()
+	if up := r.proxy.Uptime(); up > 0 {
+		pi.Running, pi.UptimeSecs = true, int64(up.Seconds())
+	}
+	return pi
+}
+
 func (r *runtime) Apply() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
