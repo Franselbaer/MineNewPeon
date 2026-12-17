@@ -79,6 +79,24 @@ func startLogs(dir string) *logs.Set {
 	return set
 }
 
+// startSystemLogs fills the logs system.log (what syslogd forwards to us, see /etc/conf.d/syslog of the image) and
+// kernel.log (the kernel message buffer). If one of them cannot be started, the others still work.
+func startSystemLogs(ctx context.Context, set *logs.Set) {
+	if set == nil {
+		return
+	}
+	if l, err := set.Open("system"); err != nil {
+		log.Printf("logs: system: %v", err)
+	} else if _, err := logs.ServeSyslog(ctx, logs.SyslogAddr, l); err != nil {
+		log.Printf("logs: system: %v", err)
+	}
+	if l, err := set.Open("kernel"); err != nil {
+		log.Printf("logs: kernel: %v", err)
+	} else if err := logs.ReadKmsg(ctx, logs.KmsgPath, l, set.Last("kernel", 1) != ""); err != nil {
+		log.Printf("logs: kernel: %v", err)
+	}
+}
+
 // attachLogs lets the miner and the proxy write their output (and a marker line for every start and exit) to their logs.
 func (r *runtime) attachLogs() {
 	for name, sup := range map[string]*miner.Supervisor{"miner": &r.sup, "proxy": &r.proxy} {
@@ -302,6 +320,7 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	startSystemLogs(ctx, logSet)
 	blocks := found.Load(filepath.Join(cfg.StateDir, "blocks.json"))
 	go sample(ctx, rt, st, statsFile, blocks)
 

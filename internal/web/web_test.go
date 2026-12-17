@@ -276,7 +276,7 @@ func TestProxyNoteAndOutput(t *testing.T) {
 		t.Fatalf("alerts %v", st.Alerts)
 	}
 	has := func(title string) bool {
-		for _, sec := range s.diagSections() {
+		for _, sec := range s.diagSections(false) {
 			if strings.HasPrefix(sec.Title, title) {
 				return true
 			}

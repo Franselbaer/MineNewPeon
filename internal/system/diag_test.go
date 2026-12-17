@@ -16,6 +16,11 @@ func TestTailRedact(t *testing.T) {
 	if got := redact("ok\nPassword=geheim\nende"); strings.Contains(got, "geheim") {
 		t.Fatalf("password not removed: %q", got)
 	}
+	for _, l := range []string{"wpa psk=abc", "API Token: abc", "client_secret=abc", "passwd: abc"} {
+		if got := redact("ok\n" + l + "\nende"); strings.Contains(got, "abc") || !strings.Contains(got, "ok") || !strings.Contains(got, "ende") {
+			t.Errorf("line %q: %q", l, got)
+		}
+	}
 }
 
 func TestDiagnosticsSections(t *testing.T) {

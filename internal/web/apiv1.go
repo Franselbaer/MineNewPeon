@@ -397,7 +397,7 @@ func (s *Server) buildStatus(ctx context.Context) Status {
 
 // buildDiag collects all sections of the diagnostics page, the pool connection tests included (they run side by side).
 func (s *Server) buildDiag(ctx context.Context) []system.Section {
-	secs := s.diagSections()
+	secs := s.diagSections(true)
 	var pools []config.Pool
 	for _, p := range s.Cfg.Get().Pools {
 		if strings.TrimSpace(p.URL) != "" {
