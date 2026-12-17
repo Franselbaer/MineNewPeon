@@ -123,11 +123,11 @@ func (l *Log) Write(p []byte) (int, error) {
 	defer l.mu.Unlock()
 	l.partial = append(l.partial, p...)
 	for {
-		i := bytes.IndexByte(l.partial, '\n')
+		i := bytes.IndexAny(l.partial, "\r\n") // the miner redraws its status line with a carriage return
 		if i < 0 {
 			break
 		}
-		l.writeLine(-1, strings.TrimRight(string(l.partial[:i]), "\r"))
+		l.writeLine(-1, string(l.partial[:i]))
 		l.partial = l.partial[i+1:]
 	}
 	if len(l.partial) > 4*maxLine { // no newline for a long time: write what there is, do not grow without limit
@@ -149,10 +149,11 @@ func (l *Log) WritePri(pri int, line string) {
 }
 
 func (l *Log) writeLine(pri int, line string) {
-	if line == "" || line == l.prev {
+	if t := strings.TrimSpace(line); t == "" || t == l.prev {
 		return // empty lines are of no use; the miner prints some messages on stdout and stderr: write them once
+	} else {
+		l.prev = t
 	}
-	l.prev = line
 	if len(line) > maxLine {
 		line = strings.ToValidUTF8(line[:maxLine], "") + "..."
 	}

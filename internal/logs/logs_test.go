@@ -250,3 +250,22 @@ func TestSeveralWritersAtOnce(t *testing.T) {
 		}
 	}
 }
+
+// BFGMiner redraws its status line with a carriage return and repeats the last message in front of the new one.
+// Each message must become a line of its own, written once, without the carriage return.
+func TestCarriageReturnSeparatesLinesAndRepeatsAreDropped(t *testing.T) {
+	s, _ := testSet(t)
+	s.MaxSize = 1 << 20
+	l := openLog(t, s, "miner")
+	l.Write([]byte(" [09:33:54] Accepted 07f3 AMU 2\r"))
+	l.Write([]byte(" [09:33:54] Accepted 07f3 AMU 2 \r [09:33:59] Accepted 1888 AMU 2\r"))
+	l.Write([]byte(" [09:33:59] Accepted 1888 AMU 2 \r [09:34:01] Accepted 18fc AMU 2\r\nplain\r\n"))
+	b, err := os.ReadFile(filepath.Join(s.Dir, "miner.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := " [09:33:54] Accepted 07f3 AMU 2\n [09:33:59] Accepted 1888 AMU 2\n [09:34:01] Accepted 18fc AMU 2\nplain\n"
+	if string(b) != want {
+		t.Errorf("got %q\nwant %q", b, want)
+	}
+}
