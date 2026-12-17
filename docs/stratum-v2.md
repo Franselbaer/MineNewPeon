@@ -93,7 +93,10 @@ by `internal/sv2` must still be accepted.
 
 ## Not done yet
 
-- Test against a real V2 pool on hardware (the unit tests cover the address check, the plan and the proxy file; the pipeline cannot
-  reach a V2 pool).
+- Only one pool was tried on hardware: a Pi 1 with nine sticks ran through the proxy against `public-pool.io` (V2) from
+  2026-12-16 (4887 shares accepted and none rejected in the first 7.5 hours). The pipeline itself cannot reach a V2 pool;
+  its tests cover the address check, the plan and the proxy file. In the first night the proxy exited with status 1 three
+  times and was started again by the daemon; the cause was not visible then, because the output of the proxy was only kept
+  for the last 60 lines. Since v0.1.27 the proxy has a log file with a marker at every exit ([logs.md](logs.md)).
 - The pool list of the Pools page ("suggestions") has no V2 entries, because the keys were not verified at the operators.
 - Job declaration and solo mining through the proxy are not offered.
