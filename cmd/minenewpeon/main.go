@@ -66,10 +66,12 @@ func (r *runtime) output(name string, s *miner.Supervisor, n int) string {
 }
 
 // startLogs opens the log of the daemon and makes the standard logger write to it instead of the standard error output.
+// fw sends the lines to the remote syslog host (switched off until the setting is applied).
 // It returns the set for the logs of the programs the daemon supervises, or nil if the log directory cannot be used:
 // then the daemon keeps logging to the standard error output and the programs keep their output in memory only.
-func startLogs(dir string) *logs.Set {
+func startLogs(dir string, fw *logs.Forwarder) *logs.Set {
 	set := logs.NewSet(dir)
+	set.Forward = fw.Send // every line that goes into a log also goes to the remote syslog host, if one is set
 	own, err := set.Open("minenewpeon")
 	if err != nil {
 		log.Printf("logs: %v, no log files", err)
@@ -262,12 +264,16 @@ func main() {
 		println(version)
 		return
 	}
-	logSet := startLogs(logs.Dir)
+	host, _ := os.Hostname()
+	syslogFw := logs.NewForwarder(host)
+	defer syslogFw.Close()
+	logSet := startLogs(logs.Dir, syslogFw)
 	store, err := config.Load(*confPath)
 	if err != nil {
 		log.Fatalf("configuration: %v", err)
 	}
 	cfg := store.Get()
+	syslogFw.Configure(web.SyslogForward(cfg.Syslog))
 	if err := os.MkdirAll(cfg.StateDir, 0o750); err != nil {
 		log.Fatal(err)
 	}
@@ -345,7 +351,7 @@ func main() {
 		// A slot mounted writable by the initramfs (second slot) goes back to read-only; this is a no-op elsewhere.
 		_ = system.RemountBoot(boot, false)
 	}
-	ws := &web.Server{Cfg: store, RT: rt, Stats: st, Blocks: blocks, Version: version, Update: upd}
+	ws := &web.Server{Cfg: store, RT: rt, Stats: st, Blocks: blocks, Version: version, Update: upd, Syslog: syslogFw}
 	var servers []*http.Server
 	errc := make(chan error, 2)
 	serve := func(srv *http.Server, useTLS bool) {

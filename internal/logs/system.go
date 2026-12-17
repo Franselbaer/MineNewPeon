@@ -76,30 +76,34 @@ func ServeSyslog(ctx context.Context, addr string, l *Log) (net.Addr, error) {
 				time.Sleep(100 * time.Millisecond)
 				continue
 			}
-			if _, line, ok := ParseSyslog(buf[:n], time.Now()); ok {
-				_, _ = l.Write([]byte(line + "\n"))
+			if pri, line, ok := ParseSyslog(buf[:n], time.Now()); ok {
+				l.WritePri(pri, line)
 			}
 		}
 	}()
 	return pc.LocalAddr(), nil
 }
 
-// ParseKmsg turns one record of the kernel message buffer ("pri,seq,usec,flags;message") into a log line in the form of
-// dmesg: "[   54.594574] message". ok is false for a line that is no record.
-func ParseKmsg(rec string) (line string, ok bool) {
+// ParseKmsg turns one record of the kernel message buffer ("pri,seq,usec,flags;message") into its syslog priority and a
+// log line in the form of dmesg: "[   54.594574] message". ok is false for a line that is no record.
+func ParseKmsg(rec string) (pri int, line string, ok bool) {
 	head, msg, found := strings.Cut(strings.TrimRight(rec, "\r\n"), ";")
 	if !found {
-		return "", false
+		return 0, "", false
 	}
 	f := strings.Split(head, ",")
 	if len(f) < 3 {
-		return "", false
+		return 0, "", false
+	}
+	pri, err := strconv.Atoi(f[0])
+	if err != nil || pri < 0 || pri >= 192 {
+		return 0, "", false
 	}
 	usec, err := strconv.ParseInt(f[2], 10, 64)
 	if err != nil || usec < 0 {
-		return "", false
+		return 0, "", false
 	}
-	return fmt.Sprintf("[%5d.%06d] %s", usec/1e6, usec%1e6, msg), true
+	return pri, fmt.Sprintf("[%5d.%06d] %s", usec/1e6, usec%1e6, msg), true
 }
 
 // ReadKmsg reads the kernel messages from path (/dev/kmsg) until ctx ends and writes them to l. The buffer holds
@@ -126,8 +130,8 @@ func ReadKmsg(ctx context.Context, path string, l *Log, skipHistory bool) error 
 				if strings.HasPrefix(rec, " ") {
 					continue // continuation lines carry key=value details
 				}
-				if line, ok := ParseKmsg(rec); ok {
-					_, _ = l.Write([]byte(line + "\n"))
+				if pri, line, ok := ParseKmsg(rec); ok {
+					l.WritePri(pri, line)
 				}
 			}
 			switch {

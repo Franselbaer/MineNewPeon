@@ -80,6 +80,8 @@ type Server struct {
 	Blocks *found.Tracker
 	// Update replaces the boot overlay on the Alpine image with a new version (can be nil).
 	Update *update.Manager
+	// Syslog sends the logs to the remote syslog host (can be nil: the setting is then only saved).
+	Syslog SyslogControl
 
 	auth authCache
 	api  apiState
@@ -125,6 +127,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/apiconf", s.setAPIConf)
 	mux.HandleFunc("POST /api/apitoken", s.createAPIToken)
 	mux.HandleFunc("POST /api/apitoken/{id}/revoke", s.revokeAPIToken)
+	mux.HandleFunc("GET /api/syslog", s.syslogConf)
+	mux.HandleFunc("POST /api/syslog", s.setSyslogConf)
 	mux.HandleFunc("GET /api/cert.pem", s.certPEM)
 	mux.Handle("GET /", cacheStatic(http.FileServerFS(mustSub())))
 	guarded := s.guard(mux)
@@ -220,6 +224,9 @@ func (s *Server) diagSections(forToken bool) []system.Section {
 	}
 	if out := logs.Tail(filepath.Join(logs.Dir, "system.log"), 100); out != "" && !forToken {
 		secs = append(secs, system.Section{Title: "System log (last 100 lines)", Text: system.Redact(out)})
+	}
+	if !forToken {
+		secs = append(secs, s.syslogSection()) // names the host the logs go to
 	}
 	// A crash of the daemon itself (Go prints it to the standard error output, which the init script puts into this file).
 	if out := logs.Tail(filepath.Join(logs.Dir, "minenewpeon-stderr.log"), 100); out != "" {
