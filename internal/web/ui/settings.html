@@ -22,6 +22,7 @@
 <p><label><input name="enabled" type="checkbox"> Send the logs to a syslog host</label></p>
 <p>Host <i class="info" tabindex="0" title="Name or IP address of the syslog host, for example loghost.lan or 192.168.1.10.">i</i> <input name="host" placeholder="loghost.lan"></p>
 <p>Port <input name="port" type="number" min="1" max="65535" value="514"> Protocol <select name="proto"><option value="udp">UDP</option><option value="tcp">TCP</option></select></p>
+<p>Name of this device <i class="info" tabindex="0" title="Shown as the sender in every line, so you can tell several devices apart. Leave it empty to use the IP address of this device.">i</i> <input name="name" placeholder="IP address" maxlength="64"></p>
 <p><label><input name="shares" type="checkbox"> Also send the line for every accepted share</label> <i class="info" tabindex="0" title="The miner prints a line for every accepted share. They show that the miner is alive, but they are most of what it prints. Turn this off to keep them out of the syslog host.">i</i></p>
 <p class="alert"><b>Not encrypted.</b> Syslog crosses the network as plain text. The lines contain the pool addresses and the user name of the pool (usually your wallet address). Use it only in a network you trust.</p>
 <button>Save</button> <span id="msg4"></span> <span id="lstatus"></span></form>

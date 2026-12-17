@@ -143,3 +143,26 @@ func TestReadKmsgMissingFile(t *testing.T) {
 		t.Error("expected an error")
 	}
 }
+
+func TestNotifyWritesOneLineToTheSystemLogger(t *testing.T) {
+	old := DevLog
+	defer func() { DevLog = old }()
+	DevLog = filepath.Join(t.TempDir(), "log")
+	l, err := net.ListenPacket("unixgram", DevLog)
+	if err != nil {
+		t.Skipf("no unix datagram sockets here: %v", err)
+	}
+	defer l.Close()
+	Notify("started\nsecond")
+	_ = l.SetReadDeadline(time.Now().Add(5 * time.Second))
+	buf := make([]byte, 512)
+	n, _, err := l.ReadFrom(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(buf[:n]), "<30>minenewpeon: started second"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	DevLog = filepath.Join(t.TempDir(), "missing")
+	Notify("nobody listens") // must not block or fail
+}

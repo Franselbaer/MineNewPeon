@@ -250,3 +250,41 @@ func TestSeveralWritersAtOnce(t *testing.T) {
 		}
 	}
 }
+
+// BFGMiner redraws its status line with a carriage return and repeats the last message in front of the new one.
+// Each message must become a line of its own, written once, without the carriage return.
+func TestCarriageReturnSeparatesLinesAndRepeatsAreDropped(t *testing.T) {
+	s, _ := testSet(t)
+	s.MaxSize = 1 << 20
+	l := openLog(t, s, "miner")
+	l.Write([]byte(" [09:33:54] Accepted 07f3 AMU 2\r"))
+	l.Write([]byte(" [09:33:54] Accepted 07f3 AMU 2 \r [09:33:59] Accepted 1888 AMU 2\r"))
+	l.Write([]byte(" [09:33:59] Accepted 1888 AMU 2 \r [09:34:01] Accepted 18fc AMU 2\r\nplain\r\n"))
+	b, err := os.ReadFile(filepath.Join(s.Dir, "miner.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := " [09:33:54] Accepted 07f3 AMU 2\n [09:33:59] Accepted 1888 AMU 2\n [09:34:01] Accepted 18fc AMU 2\nplain\n"
+	if string(b) != want {
+		t.Errorf("got %q\nwant %q", b, want)
+	}
+}
+
+// A carriage return must not separate a secret word from what follows it: the redaction works on one line at a time.
+func TestCarriageReturnKeepsASecretRecordInOnePiece(t *testing.T) {
+	s, _ := testSet(t)
+	s.MaxSize = 1 << 20
+	var sent []string
+	s.Forward = func(_ string, _ int, line string) { sent = append(sent, RedactLine(line)) }
+	l := openLog(t, s, "system")
+	l.Write([]byte("Enter password:\rhunter2\nplain one\rplain two\n"))
+	want := []string{"(line removed)", "plain one", "plain two"}
+	if len(sent) != len(want) {
+		t.Fatalf("sent %q", sent)
+	}
+	for i := range want {
+		if sent[i] != want[i] {
+			t.Errorf("line %d: %q, want %q", i, sent[i], want[i])
+		}
+	}
+}

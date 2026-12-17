@@ -127,8 +127,15 @@ func (l *Log) Write(p []byte) (int, error) {
 		if i < 0 {
 			break
 		}
-		l.writeLine(-1, strings.TrimRight(string(l.partial[:i]), "\r"))
+		rec := strings.TrimRight(string(l.partial[:i]), "\r")
 		l.partial = l.partial[i+1:]
+		if RedactLine(rec) != rec {
+			l.writeLine(-1, rec) // a secret word: keep the record in one piece, so that the redaction removes all of it
+			continue
+		}
+		for _, part := range strings.Split(rec, "\r") { // the miner redraws its status line with a carriage return
+			l.writeLine(-1, part)
+		}
 	}
 	if len(l.partial) > 4*maxLine { // no newline for a long time: write what there is, do not grow without limit
 		l.writeLine(-1, string(l.partial))
@@ -149,10 +156,11 @@ func (l *Log) WritePri(pri int, line string) {
 }
 
 func (l *Log) writeLine(pri int, line string) {
-	if line == "" || line == l.prev {
+	if t := strings.TrimSpace(line); t == "" || t == l.prev {
 		return // empty lines are of no use; the miner prints some messages on stdout and stderr: write them once
+	} else {
+		l.prev = t
 	}
-	l.prev = line
 	if len(line) > maxLine {
 		line = strings.ToValidUTF8(line[:maxLine], "") + "..."
 	}

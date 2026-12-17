@@ -472,6 +472,8 @@ func (f *fakeSyslog) Status() logs.ForwardStatus     { return f.st }
 
 func TestSyslogSettings(t *testing.T) {
 	s, _, h, token := apiSetup(t)
+	defer func(old string) { logs.DevLog = old }(logs.DevLog)
+	logs.DevLog = filepath.Join(t.TempDir(), "none") // saving the setting writes a line to the system logger: not the one of this machine
 	fake := &fakeSyslog{}
 	s.Syslog = fake
 	get := func() syslogOut {
@@ -488,14 +490,14 @@ func TestSyslogSettings(t *testing.T) {
 	if o := get(); o.Enabled || o.Port != 514 || o.Proto != "udp" || !o.Shares || o.Status.State != "off" {
 		t.Fatalf("defaults %+v", o)
 	}
-	ok := `{"enabled":true,"host":"loghost.lan","port":1514,"proto":"tcp","shares":false}`
+	ok := `{"enabled":true,"host":"loghost.lan","port":1514,"proto":"tcp","shares":false,"name":"pi-keller"}`
 	if w := do(h, "POST", "/api/syslog", ok, "geheimgeheim", nil); w.Code != 200 {
 		t.Fatalf("POST: %d %s", w.Code, w.Body)
 	}
-	if want := (logs.ForwardConfig{Enabled: true, Host: "loghost.lan", Port: 1514, Proto: "tcp"}); fake.got != want {
+	if want := (logs.ForwardConfig{Enabled: true, Host: "loghost.lan", Port: 1514, Proto: "tcp", Name: "pi-keller"}); fake.got != want {
 		t.Errorf("sender got %+v, want %+v", fake.got, want)
 	}
-	if o := get(); !o.Enabled || o.Host != "loghost.lan" || o.Port != 1514 || o.Proto != "tcp" || o.Shares {
+	if o := get(); !o.Enabled || o.Host != "loghost.lan" || o.Port != 1514 || o.Proto != "tcp" || o.Shares || o.Name != "pi-keller" {
 		t.Errorf("saved %+v", o)
 	}
 	for name, bad := range map[string]string{
@@ -505,6 +507,8 @@ func TestSyslogSettings(t *testing.T) {
 		"port zero":   `{"enabled":false,"host":"x","port":0,"proto":"udp"}`,
 		"port big":    `{"enabled":false,"host":"x","port":70000,"proto":"udp"}`,
 		"protocol":    `{"enabled":false,"host":"x","port":514,"proto":"tls"}`,
+		"name space":  `{"enabled":false,"host":"x","port":514,"proto":"udp","name":"a b"}`,
+		"name long":   `{"enabled":false,"host":"x","port":514,"proto":"udp","name":"` + strings.Repeat("a", 65) + `"}`,
 		"not json":    `{`,
 		"long host":   `{"enabled":true,"host":"` + strings.Repeat("a", 300) + `","port":514,"proto":"udp"}`,
 		"empty proto": `{"enabled":false,"host":"x","port":514,"proto":""}`,

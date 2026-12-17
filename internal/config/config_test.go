@@ -30,7 +30,7 @@ func TestValidPoolURL(t *testing.T) {
 // The remote syslog host is off by default, and a file that sets only some of its fields keeps the other defaults.
 func TestSyslogDefaults(t *testing.T) {
 	d := Defaults().Syslog
-	if d.Enabled || d.Port != 514 || d.Proto != "udp" || !d.Shares {
+	if d.Enabled || d.Name != "" || d.Port != 514 || d.Proto != "udp" || !d.Shares {
 		t.Fatalf("defaults %+v", d)
 	}
 	p := filepath.Join(t.TempDir(), "config.json")

@@ -57,7 +57,7 @@ async function loadSyslog() {
   const r = await fetch('/api/syslog');
   if (!r.ok) { $('#l').hidden = true; return; }
   const c = await r.json(), f = $('#l');
-  f.enabled.checked = c.enabled; f.host.value = c.host || ''; f.port.value = c.port || 514; f.proto.value = c.proto || 'udp'; f.shares.checked = c.shares;
+  f.enabled.checked = c.enabled; f.host.value = c.host || ''; f.port.value = c.port || 514; f.proto.value = c.proto || 'udp'; f.shares.checked = c.shares; f.name.value = c.name || '';
   const st = c.status;
   let t = syslogStates[st.state] || st.state;
   if (st.state !== 'off') t += ' ' + st.target + ': ' + st.sent + ' lines sent' + (st.dropped ? ', ' + st.dropped + ' dropped' : '') + '.';
@@ -66,7 +66,7 @@ async function loadSyslog() {
 }
 $('#l').onsubmit = async e => { e.preventDefault(); const f = e.target; busy('Saving...');
   try {
-    const r = await fetch('/api/syslog', { method: 'POST', body: JSON.stringify({ enabled: f.enabled.checked, host: f.host.value, port: +f.port.value, proto: f.proto.value, shares: f.shares.checked }) });
+    const r = await fetch('/api/syslog', { method: 'POST', body: JSON.stringify({ enabled: f.enabled.checked, host: f.host.value, port: +f.port.value, proto: f.proto.value, shares: f.shares.checked, name: f.name.value }) });
     $('#msg4').textContent = r.ok ? 'Saved' : await r.text();
     if (r.ok) setTimeout(loadSyslog, 1500); // the first lines go out within a moment
   } finally { $('#busy').hidden = true; } };

@@ -45,6 +45,10 @@ and miner and proxy keep their last 300 lines in memory only, as before.
   of the daemon it continues at the end, so nothing is written twice. The Diagnostics page shows the kernel part from `dmesg`,
   which has the whole ring buffer.
 
+The daemon also writes one line to the system logger when it starts (`minenewpeon vX started`) and when the remote syslog
+setting is saved. The line takes the same way as every other system message, so a `system.log` that stays empty
+(nothing else writes to the system logger on this device) still shows that the way works.
+
 ## Remote syslog
 
 Under **Settings > Remote syslog** the logs can be copied to a syslog host in the network (a Linux machine with rsyslog, a NAS,
@@ -52,8 +56,11 @@ a log server). Off by default.
 
 - **Setting:** host (name or IP address), port (default 514), protocol UDP or TCP, and a switch for the lines of the miner for
   accepted shares. The setting applies at once, no restart.
+- **Name of the device:** the sender field of every message tells devices apart when there are several. By default it is the
+  IP address of the device on the way to the syslog host (the address can change with DHCP: use a fixed lease, or give the device
+  a name). An own name (letters, digits, dot, dash, underscore, up to 64) replaces the address.
 - **What goes out:** every line that is written to one of the log files: daemon, miner, proxy, system and kernel. Format
-  RFC 5424: `<priority>1 time host program - - - line`. The host field is the host name of the device, the program is
+  RFC 5424: `<priority>1 time host program - - - line`. The host field is the name or IP address of the device (see above), the program is
   `minenewpeon`, `bfgminer`, `translator_sv2`, `system` or `kernel`. System and kernel lines keep their own priority; the
   daemon, miner and proxy use the facilities local0, local1 and local2 (the proxy lines with `ERROR` and `WARN` as error and
   warning).
