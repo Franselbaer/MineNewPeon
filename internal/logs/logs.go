@@ -362,3 +362,27 @@ func lastLines(s string, n int, cut bool) []string {
 	}
 	return l
 }
+
+// secretWords mark a line that may carry a secret.
+var secretWords = []string{"password", "passwd", "secret", "token", "psk"}
+
+// Redact replaces every line that mentions a password, a secret, a token or a pre-shared key by "(line removed)".
+// The diagnostics page and the remote syslog use it, so a secret that a program prints does not leave the device.
+func Redact(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = RedactLine(l)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// RedactLine is Redact for one line.
+func RedactLine(l string) string {
+	low := strings.ToLower(l)
+	for _, w := range secretWords {
+		if strings.Contains(low, w) {
+			return "(line removed)"
+		}
+	}
+	return l
+}

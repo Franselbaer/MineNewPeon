@@ -162,6 +162,7 @@ func (f *Forwarder) Send(source string, pri int, line string) {
 	if pri < 0 || pri >= 192 {
 		pri = defaultPri(source, line)
 	}
+	line = RedactLine(line) // what a program prints may carry a secret; it does not leave the device
 	f.seq++
 	f.q = append(f.q, fwdMsg{seq: f.seq, t: f.now(), pri: pri, source: source, line: line})
 	if over := len(f.q) - maxQueue; over > 0 {

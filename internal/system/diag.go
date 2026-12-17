@@ -76,23 +76,7 @@ func tail(s string, n int) string {
 	return strings.Join(l, "\n")
 }
 
-// secretWords mark a line that may carry a secret.
-var secretWords = []string{"password", "passwd", "secret", "token", "psk"}
-
-func redact(s string) string {
-	var out []string
-	for _, l := range strings.Split(s, "\n") {
-		low := strings.ToLower(l)
-		for _, w := range secretWords {
-			if strings.Contains(low, w) {
-				l = "(line removed)"
-				break
-			}
-		}
-		out = append(out, l)
-	}
-	return strings.Join(out, "\n")
-}
+func redact(s string) string { return logs.Redact(s) }
 
 func sysAttr(dir, name string) string {
 	b, err := os.ReadFile(filepath.Join(dir, name))

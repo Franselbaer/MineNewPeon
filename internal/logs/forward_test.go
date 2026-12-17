@@ -239,3 +239,28 @@ func TestSetForwardGetsEveryLineWithItsPriority(t *testing.T) {
 		}
 	}
 }
+
+func TestForwardKeepsSecretsOffTheNetwork(t *testing.T) {
+	pc, cfg := udpTarget(t)
+	f := newTestForwarder(t)
+	f.Configure(cfg)
+	f.Send("system", 30, "Dec 17 06:00:01 login: password=hunter2")
+	f.Send("miner", -1, " [2026-12-17 06:00:02] API Token: abc")
+	for i := 0; i < 2; i++ {
+		got := readDatagram(t, pc)
+		if strings.Contains(got, "hunter2") || strings.Contains(got, "abc") || !strings.HasSuffix(got, " - - - (line removed)") {
+			t.Errorf("datagram %d: %q", i, got)
+		}
+	}
+}
+
+func TestRedact(t *testing.T) {
+	in := "ok\nPassword=x\nthe Token is y\nclient_secret=z\nwpa PSK=w\nroot passwd\nende"
+	want := "ok\n(line removed)\n(line removed)\n(line removed)\n(line removed)\n(line removed)\nende"
+	if got := Redact(in); got != want {
+		t.Errorf("got %q", got)
+	}
+	if RedactLine("fine") != "fine" {
+		t.Error("a line without a secret word changed")
+	}
+}
