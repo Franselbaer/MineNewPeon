@@ -22,7 +22,7 @@ Menu: Status, Pools, Settings, Api, Https, Diagnostics.
 - **Https**: certificate fingerprint, expiry and names.
 - **Diagnostics**: kernel messages, USB devices, serial ports, drivers, udev state, uptime/load/CPU temperature, memory (with tmpfs
   and swap), the largest processes, storage usage per file system (size, used, free, inodes, mode), mounts, daemon log, the miner's own
-  output (last 60 lines, secrets redacted) and a test of the connection to every configured pool.
+  output (last 100 lines each, secrets redacted) and a test of the connection to every configured pool.
 - The original's donation feature is not included.
 
 Built: versioned read-only REST API (`/api/v1`: status, devices, pools, system and the whole diagnostics page; token, cache,
@@ -240,7 +240,7 @@ in the range of minutes are fine.
 - **System in RAM**: Alpine runs diskless, the root file system is a tmpfs; the boot partition is mounted read-only and only
   remounted writable for a moment during an update. A power failure cannot damage the system.
 - **Small data partition** (ext4, `noatime,commit=600`) for `/var/lib/minenewpeon`: configuration, statistics, certificates.
-- **Logs in RAM**: syslog and `/tmp` live in RAM, no swap.
+- **Logs in RAM**: `/var/log` and `/tmp` live in RAM, no swap. The logs are size-limited and rotated, see [logs.md](logs.md).
 - **Daemon**: statistics in RAM, saved every 10 to 30 minutes (adjustable) and on a clean shutdown. The configuration is written
   only on change, then at once with `fsync`. Certificates only when reissued.
 - **System updates** come as a boot set written into the inactive slot (software update) or as a new image, not through `apk` on

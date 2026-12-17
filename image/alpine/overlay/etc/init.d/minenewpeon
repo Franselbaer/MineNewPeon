@@ -5,8 +5,10 @@ command=/usr/local/bin/minenewpeon
 command_args="-config /var/lib/minenewpeon/config.json"
 command_background=true
 pidfile=/run/minenewpeon.pid
-output_log=/var/log/minenewpeon.log
-error_log=/var/log/minenewpeon.log
+# The daemon writes its own log (/var/log/minenewpeon.log, rotated and size-limited, see docs/logs.md). What reaches the
+# standard error output is only a crash of the Go runtime itself.
+output_log=/dev/null
+error_log=/var/log/minenewpeon-stderr.log
 export LD_LIBRARY_PATH=/opt/minenewpeon/miners/bfgminer/current/lib
 
 depend() {

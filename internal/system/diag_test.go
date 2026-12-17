@@ -147,3 +147,22 @@ func TestABReportReadsUnmountedFirstPartition(t *testing.T) {
 		t.Fatalf("asked although mounted: %v", asked)
 	}
 }
+
+func TestLogTail(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.log")
+	if got := logTail(p, 5); !strings.Contains(got, "x.log") {
+		t.Errorf("missing file: %q", got)
+	}
+	if err := os.WriteFile(p, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := logTail(p, 5); got != "(empty)" {
+		t.Errorf("empty file: %q", got)
+	}
+	if err := os.WriteFile(p, []byte("a\nb\nc\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := logTail(p, 2); got != "b\nc" {
+		t.Errorf("tail: %q", got)
+	}
+}
