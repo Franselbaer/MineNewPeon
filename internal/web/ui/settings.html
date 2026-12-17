@@ -36,6 +36,8 @@
 <p>Restore from a file <input id="bfile" type="file" accept=".json"> <button id="brestore" type="button">Restore</button> <span id="bmsg"></span></p></form>
 <form id="u" hidden><h3>Software update</h3>
 <p id="uinfo">Checking...</p>
+<p><label><input id="ubeta" type="checkbox"> Beta: also offer beta and release candidate versions</label> <span id="ubetamsg"></span></p>
+<p id="ubetanote" hidden>Beta versions are for testing. They can be unstable and may need a new image. If a beta does not come up, restart the device and the previous version returns (A/B boot).</p>
 <p id="uslot" hidden></p>
 <p id="unotes" hidden></p>
 <div id="ubreak" hidden><p><b>Breaking changes in this version:</b></p><ul id="ubreaklist"></ul>

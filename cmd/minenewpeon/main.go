@@ -338,6 +338,7 @@ func main() {
 		APIBase: "https://api.github.com", Repo: "Franselbaer/MineNewPeon", Current: version,
 		Arch: strings.TrimPrefix(installer.PackageArch(goruntime.GOARCH), "alpine-"),
 		Keys: keys, RequireSig: verify.Enforced(), CacheTTL: 10 * time.Minute,
+		Beta: func() bool { return store.Get().UpdateBeta },
 		BootDir: boot, WorkDir: filepath.Join(cfg.StateDir, "update"),
 		// The boot set is about 80 MB: allow more time than for the small requests.
 		Client:  &http.Client{Timeout: 20 * time.Minute},
