@@ -8,11 +8,13 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/Franselbaer/MineNewPeon/internal/config"
 	"github.com/Franselbaer/MineNewPeon/internal/found"
+	"github.com/Franselbaer/MineNewPeon/internal/logs"
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
 	"github.com/Franselbaer/MineNewPeon/internal/poollist"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
@@ -209,10 +211,14 @@ func (s *Server) diag(w http.ResponseWriter, r *http.Request) {
 
 // diagSections collects the sections of the diagnostics page (without the pool connection tests).
 func (s *Server) diagSections() []system.Section {
-	secs := system.Diagnostics("/var/log/minenewpeon.log")
-	secs = append(secs, system.Section{Title: "Miner output (last 60 lines)", Text: system.Redact(s.RT.MinerOutput(60))})
-	if out := s.RT.ProxyOutput(60); out != "" {
-		secs = append(secs, system.Section{Title: "Stratum V2 proxy output (last 60 lines)", Text: system.Redact(out)})
+	secs := system.Diagnostics(filepath.Join(logs.Dir, "minenewpeon.log"))
+	secs = append(secs, system.Section{Title: "Miner output (last 100 lines)", Text: system.Redact(s.RT.MinerOutput(100))})
+	if out := s.RT.ProxyOutput(100); out != "" {
+		secs = append(secs, system.Section{Title: "Stratum V2 proxy output (last 100 lines)", Text: system.Redact(out)})
+	}
+	// A crash of the daemon itself (Go prints it to the standard error output, which the init script puts into this file).
+	if out := logs.Tail(filepath.Join(logs.Dir, "minenewpeon-stderr.log"), 100); out != "" {
+		secs = append(secs, system.Section{Title: "Daemon standard error output (last 100 lines)", Text: system.Redact(out)})
 	}
 	return secs
 }

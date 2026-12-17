@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Franselbaer/MineNewPeon/internal/logs"
 )
 
 // Section is one section of the diagnostics page.
@@ -22,7 +24,7 @@ type Section struct {
 // are removed.
 func Diagnostics(logPath string) []Section {
 	return []Section{
-		{"Kernel messages (last 60 lines)", redact(tail(runCmd("dmesg"), 60))},
+		{"Kernel messages (last 100 lines)", redact(tail(runCmd("dmesg"), 100))},
 		{"USB devices", usbDevices()},
 		{"Serial ports", serialPorts()},
 		{"Loaded kernel modules", modules()},
@@ -32,7 +34,7 @@ func Diagnostics(logPath string) []Section {
 		{"Largest processes (resident memory)", topProcesses(6)},
 		{"Storage (usage per file system)", storage()},
 		{"A/B boot (tryboot, partition layout)", abBoot()},
-		{"minenewpeon log (last 60 lines)", redact(tail(readFile(logPath), 60))},
+		{"minenewpeon log (last 100 lines)", redact(logTail(logPath, 100))},
 	}
 }
 
@@ -44,6 +46,17 @@ func runCmd(name string, args ...string) string {
 		return fmt.Sprintf("%s: %v", name, err)
 	}
 	return string(out)
+}
+
+// logTail returns the last n lines of a log file (and of its newest compressed generation if the file is short).
+func logTail(path string, n int) string {
+	if out := logs.Tail(path, n); out != "" {
+		return out
+	}
+	if _, err := os.Stat(path); err != nil {
+		return fmt.Sprintf("%s: %v", path, err)
+	}
+	return "(empty)"
 }
 
 func readFile(p string) string {

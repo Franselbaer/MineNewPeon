@@ -22,6 +22,7 @@ import (
 	"github.com/Franselbaer/MineNewPeon/internal/config"
 	"github.com/Franselbaer/MineNewPeon/internal/found"
 	"github.com/Franselbaer/MineNewPeon/internal/installer"
+	"github.com/Franselbaer/MineNewPeon/internal/logs"
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
 	"github.com/Franselbaer/MineNewPeon/internal/slot"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
@@ -44,23 +45,54 @@ type runtime struct {
 	proxy     miner.Supervisor
 	proxyInfo web.ProxyInfo // the static part, set by applyProxy; Running and UptimeSecs are added live
 	dir       string
+	logs      *logs.Set // the log files below /var/log; nil without (the programs then keep their output in memory only)
 }
 
 func (r *runtime) Backend() miner.Backend     { r.mu.Lock(); defer r.mu.Unlock(); return r.b }
 func (r *runtime) Restart()                   { r.sup.Restart() }
 func (r *runtime) MinerUptime() time.Duration { return r.sup.Uptime() }
-func (r *runtime) MinerOutput(n int) string   { return r.sup.Output(n) }
-func (r *runtime) ProxyOutput(n int) string   { return r.proxy.Output(n) }
+func (r *runtime) MinerOutput(n int) string   { return r.output("miner", &r.sup, n) }
+func (r *runtime) ProxyOutput(n int) string   { return r.output("proxy", &r.proxy, n) }
 
-// Proxy describes the Stratum V2 proxy: what applyProxy planned plus whether the process runs now.
-func (r *runtime) Proxy() web.ProxyInfo {
-	r.mu.Lock()
-	pi := r.proxyInfo
-	r.mu.Unlock()
-	if up := r.proxy.Uptime(); up > 0 {
-		pi.Running, pi.UptimeSecs = true, int64(up.Seconds())
+// output returns the last n lines of a program: from its log file (it reaches back over restarts and rotations), or from
+// memory if there is no log file.
+func (r *runtime) output(name string, s *miner.Supervisor, n int) string {
+	if r.logs != nil {
+		if out := r.logs.Last(name, n); out != "" {
+			return out
+		}
 	}
-	return pi
+	return s.Output(n)
+}
+
+// startLogs opens the log of the daemon and makes the standard logger write to it instead of the standard error output.
+// It returns the set for the logs of the programs the daemon supervises, or nil if the log directory cannot be used:
+// then the daemon keeps logging to the standard error output and the programs keep their output in memory only.
+func startLogs(dir string) *logs.Set {
+	set := logs.NewSet(dir)
+	own, err := set.Open("minenewpeon")
+	if err != nil {
+		log.Printf("logs: %v, no log files", err)
+		return nil
+	}
+	log.SetOutput(own)
+	return set
+}
+
+// attachLogs lets the miner and the proxy write their output (and a marker line for every start and exit) to their logs.
+func (r *runtime) attachLogs() {
+	for name, sup := range map[string]*miner.Supervisor{"miner": &r.sup, "proxy": &r.proxy} {
+		sup.Name = name
+		if r.logs == nil {
+			continue
+		}
+		l, err := r.logs.Open(name)
+		if err != nil {
+			log.Printf("logs: %s: %v", name, err)
+			continue
+		}
+		sup.Sink = l
+	}
 }
 
 func (r *runtime) Apply() error {
@@ -201,6 +233,7 @@ func main() {
 		println(version)
 		return
 	}
+	logSet := startLogs(logs.Dir)
 	store, err := config.Load(*confPath)
 	if err != nil {
 		log.Fatalf("configuration: %v", err)
@@ -247,7 +280,8 @@ func main() {
 			log.Printf("first start: initial password is in %s", pwFile)
 		}
 	}
-	rt := &runtime{cfg: store, dir: filepath.Join(cfg.StateDir, "run")}
+	rt := &runtime{cfg: store, dir: filepath.Join(cfg.StateDir, "run"), logs: logSet}
+	rt.attachLogs()
 	if err := rt.Apply(); err != nil {
 		log.Fatalf("Miner: %v", err)
 	}
