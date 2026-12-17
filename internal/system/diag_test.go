@@ -16,6 +16,11 @@ func TestTailRedact(t *testing.T) {
 	if got := redact("ok\nPassword=geheim\nende"); strings.Contains(got, "geheim") {
 		t.Fatalf("password not removed: %q", got)
 	}
+	for _, l := range []string{"wpa psk=abc", "API Token: abc", "client_secret=abc", "passwd: abc"} {
+		if got := redact("ok\n" + l + "\nende"); strings.Contains(got, "abc") || !strings.Contains(got, "ok") || !strings.Contains(got, "ende") {
+			t.Errorf("line %q: %q", l, got)
+		}
+	}
 }
 
 func TestDiagnosticsSections(t *testing.T) {
@@ -145,5 +150,24 @@ func TestABReportReadsUnmountedFirstPartition(t *testing.T) {
 	abReport(root, mounts)
 	if len(asked) != 0 {
 		t.Fatalf("asked although mounted: %v", asked)
+	}
+}
+
+func TestLogTail(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.log")
+	if got := logTail(p, 5); !strings.Contains(got, "x.log") {
+		t.Errorf("missing file: %q", got)
+	}
+	if err := os.WriteFile(p, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := logTail(p, 5); got != "(empty)" {
+		t.Errorf("empty file: %q", got)
+	}
+	if err := os.WriteFile(p, []byte("a\nb\nc\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := logTail(p, 2); got != "b\nc" {
+		t.Errorf("tail: %q", got)
 	}
 }

@@ -52,6 +52,17 @@ type API struct {
 	Tokens []APIToken `json:"tokens"`
 }
 
+// Syslog is the remote syslog host the logs are copied to.
+type Syslog struct {
+	Enabled bool `json:"enabled"`
+	// Host is a name or an address; Port defaults to 514; Proto is "udp" or "tcp".
+	Host  string `json:"host"`
+	Port  int    `json:"port"`
+	Proto string `json:"proto"`
+	// Shares: also send the lines of the miner for accepted shares (they show that the miner is alive).
+	Shares bool `json:"shares"`
+}
+
 type Pool struct {
 	URL     string `json:"url"`
 	User    string `json:"user"`
@@ -100,6 +111,8 @@ type Config struct {
 	TLSEnabled bool `json:"tls_enabled"`
 	// API is the monitoring interface (/api/v1, token protected, off by default).
 	API API `json:"api"`
+	// Syslog is the remote syslog host (off by default).
+	Syslog Syslog `json:"syslog"`
 }
 
 // Store protects the configuration against concurrent access and saves it atomically.
@@ -119,6 +132,7 @@ func Defaults() Config {
 	}
 	c.ListenTLS, c.HTTPRedirect, c.TLSEnabled = ":443", true, true
 	c.API = API{CacheSecs: 300, RateLimit: 60, RateLimitAnon: 10}
+	c.Syslog = Syslog{Port: 514, Proto: "udp", Shares: true}
 	c.PasswordFile = "/boot/firmware/minenewpeon-password"
 	c.BackupFile = "/boot/firmware/minenewpeon-backup.json"
 	c.DefaultPassword = true

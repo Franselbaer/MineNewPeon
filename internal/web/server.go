@@ -8,11 +8,13 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/Franselbaer/MineNewPeon/internal/config"
 	"github.com/Franselbaer/MineNewPeon/internal/found"
+	"github.com/Franselbaer/MineNewPeon/internal/logs"
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
 	"github.com/Franselbaer/MineNewPeon/internal/poollist"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
@@ -78,6 +80,8 @@ type Server struct {
 	Blocks *found.Tracker
 	// Update replaces the boot overlay on the Alpine image with a new version (can be nil).
 	Update *update.Manager
+	// Syslog sends the logs to the remote syslog host (can be nil: the setting is then only saved).
+	Syslog SyslogControl
 
 	auth authCache
 	api  apiState
@@ -123,6 +127,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/apiconf", s.setAPIConf)
 	mux.HandleFunc("POST /api/apitoken", s.createAPIToken)
 	mux.HandleFunc("POST /api/apitoken/{id}/revoke", s.revokeAPIToken)
+	mux.HandleFunc("GET /api/syslog", s.syslogConf)
+	mux.HandleFunc("POST /api/syslog", s.setSyslogConf)
 	mux.HandleFunc("GET /api/cert.pem", s.certPEM)
 	mux.Handle("GET /", cacheStatic(http.FileServerFS(mustSub())))
 	guarded := s.guard(mux)
@@ -204,15 +210,27 @@ func defaultGate(r *http.Request) int {
 
 // diag returns diagnostic data (kernel, USB, drivers, udev, log) for the page "Diagnostics".
 func (s *Server) diag(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{"sections": s.diagSections()})
+	writeJSON(w, map[string]any{"sections": s.diagSections(false)})
 }
 
-// diagSections collects the sections of the diagnostics page (without the pool connection tests).
-func (s *Server) diagSections() []system.Section {
-	secs := system.Diagnostics("/var/log/minenewpeon.log")
-	secs = append(secs, system.Section{Title: "Miner output (last 60 lines)", Text: system.Redact(s.RT.MinerOutput(60))})
-	if out := s.RT.ProxyOutput(60); out != "" {
-		secs = append(secs, system.Section{Title: "Stratum V2 proxy output (last 60 lines)", Text: system.Redact(out)})
+// diagSections collects the sections of the diagnostics page (without the pool connection tests). forToken is true for
+// the monitoring interface: a token only reads the status, so the system log (login, network and service messages) stays
+// in the web interface behind the sign-in.
+func (s *Server) diagSections(forToken bool) []system.Section {
+	secs := system.Diagnostics(filepath.Join(logs.Dir, "minenewpeon.log"))
+	secs = append(secs, system.Section{Title: "Miner output (last 100 lines)", Text: system.Redact(s.RT.MinerOutput(100))})
+	if out := s.RT.ProxyOutput(100); out != "" {
+		secs = append(secs, system.Section{Title: "Stratum V2 proxy output (last 100 lines)", Text: system.Redact(out)})
+	}
+	if out := logs.Tail(filepath.Join(logs.Dir, "system.log"), 100); out != "" && !forToken {
+		secs = append(secs, system.Section{Title: "System log (last 100 lines)", Text: system.Redact(out)})
+	}
+	if !forToken {
+		secs = append(secs, s.syslogSection()) // names the host the logs go to
+	}
+	// A crash of the daemon itself (Go prints it to the standard error output, which the init script puts into this file).
+	if out := logs.Tail(filepath.Join(logs.Dir, "minenewpeon-stderr.log"), 100); out != "" {
+		secs = append(secs, system.Section{Title: "Daemon standard error output (last 100 lines)", Text: system.Redact(out)})
 	}
 	return secs
 }

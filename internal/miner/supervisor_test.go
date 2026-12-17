@@ -1,9 +1,11 @@
 package miner
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -57,3 +59,38 @@ func TestSupervisorRespectsPause(t *testing.T) {
 		t.Fatalf("%d starts in 1.2 s with a 0.5 s pause, expected 2 to 3", n)
 	}
 }
+
+// The output of the program and a marker line for every start and exit also go to the sink.
+func TestSupervisorWritesToTheSink(t *testing.T) {
+	old := restartPause
+	restartPause = time.Hour
+	defer func() { restartPause = old }()
+	var sink syncBuf
+	s := Supervisor{Name: "proxy", Sink: &sink}
+	s.Start([]string{"sh", "-c", "echo hello; echo oops >&2; exit 3"})
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(sink.String(), "exited: exit status 3") {
+		if time.Now().After(deadline) {
+			t.Fatalf("sink: %q", sink.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	s.Stop()
+	for _, want := range []string{"--- started (pid ", "hello\n", "oops\n", "--- exited: exit status 3"} {
+		if !strings.Contains(sink.String(), want) {
+			t.Errorf("sink lacks %q: %q", want, sink.String())
+		}
+	}
+	if out := s.Output(10); !strings.Contains(out, "hello") || !strings.Contains(out, "exited: exit status 3") {
+		t.Errorf("Output: %q", out)
+	}
+}
+
+// syncBuf is a buffer the test can read while the supervisor writes.
+type syncBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) { s.mu.Lock(); defer s.mu.Unlock(); return s.b.Write(p) }
+func (s *syncBuf) String() string              { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }

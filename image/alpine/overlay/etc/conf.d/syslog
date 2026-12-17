@@ -1,0 +1,7 @@
+# Options of the syslog service (BusyBox syslogd). The daemon listens on 127.0.0.1:5514 and writes what arrives to
+# /var/log/system.log (rotated and size-limited, see docs/logs.md).
+#   -t           strip the time stamps the clients put in (syslogd adds its own)
+#   -R host:port forward every message there (UDP)
+#   -L           also keep a local copy: /var/log/messages, at most 256 KB and one rotated file. It also has what is
+#                logged before the daemon listens (early boot) or while it restarts.
+SYSLOGD_OPTS="-t -R 127.0.0.1:5514 -L -s 256 -b 1"

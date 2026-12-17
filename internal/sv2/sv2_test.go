@@ -1,8 +1,11 @@
 package sv2
 
 import (
+	"net"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 const key = "9auqWEzQDVyd2oe1JVGFLMLHZtCo2FFqZwtKA5gd9xbuEu7PH72"
@@ -105,5 +108,67 @@ func TestConfig(t *testing.T) {
 	}
 	if got := tomlString("a\nb\x00"); got != `"a\u000Ab\u0000"` {
 		t.Errorf("escape: %s", got)
+	}
+}
+
+// freePort returns a port nothing listens on.
+func freePort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port
+}
+
+func TestWaitListeningSeesAPortThatOpensLate(t *testing.T) {
+	port := freePort(t)
+	opened := make(chan net.Listener, 1)
+	go func() {
+		time.Sleep(400 * time.Millisecond)
+		l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+		if err != nil {
+			t.Error(err)
+			opened <- nil
+			return
+		}
+		opened <- l
+	}()
+	start := time.Now()
+	ok := WaitListening("127.0.0.1", port, 5*time.Second)
+	if l := <-opened; l != nil {
+		defer l.Close()
+	}
+	if !ok {
+		t.Fatal("the port opened, WaitListening did not see it")
+	}
+	if d := time.Since(start); d < 300*time.Millisecond || d > 3*time.Second {
+		t.Errorf("waited %v, expected about 400ms", d)
+	}
+}
+
+func TestWaitListeningGivesUpAtTheTimeout(t *testing.T) {
+	start := time.Now()
+	if WaitListening("127.0.0.1", freePort(t), 300*time.Millisecond) {
+		t.Fatal("nothing listens, but WaitListening says yes")
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("waited %v for a 300ms timeout", d)
+	}
+}
+
+func TestWaitListeningReturnsAtOnceWhenOpen(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	start := time.Now()
+	if !WaitListening("127.0.0.1", l.Addr().(*net.TCPAddr).Port, 5*time.Second) {
+		t.Fatal("open port not seen")
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("took %v for an open port", d)
 	}
 }

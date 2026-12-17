@@ -22,6 +22,7 @@ import (
 	"github.com/Franselbaer/MineNewPeon/internal/config"
 	"github.com/Franselbaer/MineNewPeon/internal/found"
 	"github.com/Franselbaer/MineNewPeon/internal/installer"
+	"github.com/Franselbaer/MineNewPeon/internal/logs"
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
 	"github.com/Franselbaer/MineNewPeon/internal/slot"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
@@ -44,13 +45,75 @@ type runtime struct {
 	proxy     miner.Supervisor
 	proxyInfo web.ProxyInfo // the static part, set by applyProxy; Running and UptimeSecs are added live
 	dir       string
+	logs      *logs.Set // the log files below /var/log; nil without (the programs then keep their output in memory only)
 }
 
 func (r *runtime) Backend() miner.Backend     { r.mu.Lock(); defer r.mu.Unlock(); return r.b }
 func (r *runtime) Restart()                   { r.sup.Restart() }
 func (r *runtime) MinerUptime() time.Duration { return r.sup.Uptime() }
-func (r *runtime) MinerOutput(n int) string   { return r.sup.Output(n) }
-func (r *runtime) ProxyOutput(n int) string   { return r.proxy.Output(n) }
+func (r *runtime) MinerOutput(n int) string   { return r.output("miner", &r.sup, n) }
+func (r *runtime) ProxyOutput(n int) string   { return r.output("proxy", &r.proxy, n) }
+
+// output returns the last n lines of a program: from its log file (it reaches back over restarts and rotations), or from
+// memory if there is no log file.
+func (r *runtime) output(name string, s *miner.Supervisor, n int) string {
+	if r.logs != nil {
+		if out := r.logs.Last(name, n); out != "" {
+			return out
+		}
+	}
+	return s.Output(n)
+}
+
+// startLogs opens the log of the daemon and makes the standard logger write to it instead of the standard error output.
+// fw sends the lines to the remote syslog host (switched off until the setting is applied).
+// It returns the set for the logs of the programs the daemon supervises, or nil if the log directory cannot be used:
+// then the daemon keeps logging to the standard error output and the programs keep their output in memory only.
+func startLogs(dir string, fw *logs.Forwarder) *logs.Set {
+	set := logs.NewSet(dir)
+	set.Forward = fw.Send // every line that goes into a log also goes to the remote syslog host, if one is set
+	own, err := set.Open("minenewpeon")
+	if err != nil {
+		log.Printf("logs: %v, no log files", err)
+		return nil
+	}
+	log.SetOutput(own)
+	return set
+}
+
+// startSystemLogs fills the logs system.log (what syslogd forwards to us, see /etc/conf.d/syslog of the image) and
+// kernel.log (the kernel message buffer). If one of them cannot be started, the others still work.
+func startSystemLogs(ctx context.Context, set *logs.Set) {
+	if set == nil {
+		return
+	}
+	if l, err := set.Open("system"); err != nil {
+		log.Printf("logs: system: %v", err)
+	} else if _, err := logs.ServeSyslog(ctx, logs.SyslogAddr, l); err != nil {
+		log.Printf("logs: system: %v", err)
+	}
+	if l, err := set.Open("kernel"); err != nil {
+		log.Printf("logs: kernel: %v", err)
+	} else if err := logs.ReadKmsg(ctx, logs.KmsgPath, l, set.Last("kernel", 1) != ""); err != nil {
+		log.Printf("logs: kernel: %v", err)
+	}
+}
+
+// attachLogs lets the miner and the proxy write their output (and a marker line for every start and exit) to their logs.
+func (r *runtime) attachLogs() {
+	for name, sup := range map[string]*miner.Supervisor{"miner": &r.sup, "proxy": &r.proxy} {
+		sup.Name = name
+		if r.logs == nil {
+			continue
+		}
+		l, err := r.logs.Open(name)
+		if err != nil {
+			log.Printf("logs: %s: %v", name, err)
+			continue
+		}
+		sup.Sink = l
+	}
+}
 
 // Proxy describes the Stratum V2 proxy: what applyProxy planned plus whether the process runs now.
 func (r *runtime) Proxy() web.ProxyInfo {
@@ -89,8 +152,29 @@ func (r *runtime) Apply() error {
 		log.Printf("miner: no active pool configured, miner is not started")
 		return nil
 	}
+	// The proxy opens its local port only after it has connected to the pool. A miner that starts before finds the port
+	// closed, drops to the next pool and comes back only after its retry pause and stability period (several minutes
+	// without Stratum V2). So the miner waits for the port; if it does not open in time, it starts anyway.
+	if usesProxy(c) {
+		if !sv2.WaitListening(sv2.LocalHost, sv2.LocalPort, proxyWait) {
+			log.Printf("proxy: not listening on %s:%d after %v, starting the miner anyway", sv2.LocalHost, sv2.LocalPort, proxyWait)
+		}
+	}
 	r.sup.Start(argv, installer.LibEnv(argv[0])...)
 	return nil
+}
+
+// proxyWait is how long the miner start waits for the port of the proxy (a variable for the tests).
+var proxyWait = 15 * time.Second
+
+// usesProxy reports whether the pool list of the miner has the local entry of the proxy.
+func usesProxy(c config.Config) bool {
+	for _, p := range c.Pools {
+		if p.Enabled && sv2.IsLocalURL(p.URL) {
+			return true
+		}
+	}
+	return false
 }
 
 // applyProxy starts or stops the Stratum V2 proxy and replaces the V2 pools in c by the local entry for the miner.
@@ -180,11 +264,16 @@ func main() {
 		println(version)
 		return
 	}
+	host, _ := os.Hostname()
+	syslogFw := logs.NewForwarder(host)
+	defer syslogFw.Close()
+	logSet := startLogs(logs.Dir, syslogFw)
 	store, err := config.Load(*confPath)
 	if err != nil {
 		log.Fatalf("configuration: %v", err)
 	}
 	cfg := store.Get()
+	syslogFw.Configure(web.SyslogForward(cfg.Syslog))
 	if err := os.MkdirAll(cfg.StateDir, 0o750); err != nil {
 		log.Fatal(err)
 	}
@@ -226,7 +315,8 @@ func main() {
 			log.Printf("first start: initial password is in %s", pwFile)
 		}
 	}
-	rt := &runtime{cfg: store, dir: filepath.Join(cfg.StateDir, "run")}
+	rt := &runtime{cfg: store, dir: filepath.Join(cfg.StateDir, "run"), logs: logSet}
+	rt.attachLogs()
 	if err := rt.Apply(); err != nil {
 		log.Fatalf("Miner: %v", err)
 	}
@@ -236,6 +326,7 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	startSystemLogs(ctx, logSet)
 	blocks := found.Load(filepath.Join(cfg.StateDir, "blocks.json"))
 	go sample(ctx, rt, st, statsFile, blocks)
 
@@ -260,7 +351,7 @@ func main() {
 		// A slot mounted writable by the initramfs (second slot) goes back to read-only; this is a no-op elsewhere.
 		_ = system.RemountBoot(boot, false)
 	}
-	ws := &web.Server{Cfg: store, RT: rt, Stats: st, Blocks: blocks, Version: version, Update: upd}
+	ws := &web.Server{Cfg: store, RT: rt, Stats: st, Blocks: blocks, Version: version, Update: upd, Syslog: syslogFw}
 	var servers []*http.Server
 	errc := make(chan error, 2)
 	serve := func(srv *http.Server, useTLS bool) {
