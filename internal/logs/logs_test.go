@@ -269,3 +269,22 @@ func TestCarriageReturnSeparatesLinesAndRepeatsAreDropped(t *testing.T) {
 		t.Errorf("got %q\nwant %q", b, want)
 	}
 }
+
+// A carriage return must not separate a secret word from what follows it: the redaction works on one line at a time.
+func TestCarriageReturnKeepsASecretRecordInOnePiece(t *testing.T) {
+	s, _ := testSet(t)
+	s.MaxSize = 1 << 20
+	var sent []string
+	s.Forward = func(_ string, _ int, line string) { sent = append(sent, RedactLine(line)) }
+	l := openLog(t, s, "system")
+	l.Write([]byte("Enter password:\rhunter2\nplain one\rplain two\n"))
+	want := []string{"(line removed)", "plain one", "plain two"}
+	if len(sent) != len(want) {
+		t.Fatalf("sent %q", sent)
+	}
+	for i := range want {
+		if sent[i] != want[i] {
+			t.Errorf("line %d: %q, want %q", i, sent[i], want[i])
+		}
+	}
+}

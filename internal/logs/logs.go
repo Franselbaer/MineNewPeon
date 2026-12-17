@@ -123,12 +123,19 @@ func (l *Log) Write(p []byte) (int, error) {
 	defer l.mu.Unlock()
 	l.partial = append(l.partial, p...)
 	for {
-		i := bytes.IndexAny(l.partial, "\r\n") // the miner redraws its status line with a carriage return
+		i := bytes.IndexByte(l.partial, '\n')
 		if i < 0 {
 			break
 		}
-		l.writeLine(-1, string(l.partial[:i]))
+		rec := strings.TrimRight(string(l.partial[:i]), "\r")
 		l.partial = l.partial[i+1:]
+		if RedactLine(rec) != rec {
+			l.writeLine(-1, rec) // a secret word: keep the record in one piece, so that the redaction removes all of it
+			continue
+		}
+		for _, part := range strings.Split(rec, "\r") { // the miner redraws its status line with a carriage return
+			l.writeLine(-1, part)
+		}
 	}
 	if len(l.partial) > 4*maxLine { // no newline for a long time: write what there is, do not grow without limit
 		l.writeLine(-1, string(l.partial))
