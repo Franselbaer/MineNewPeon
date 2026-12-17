@@ -2,7 +2,8 @@
 
 State: **working on a Raspberry Pi 1 Model B**, in both directions. Layout in the images since v0.1.13, slot update since
 v0.1.14. The first slot switch (slot 1 to 2) ran on hardware on 2026-12-14, the way back (slot 2 to 1, v0.1.18 to v0.1.20) on
-2026-12-15; both committed after about 80 s. This page records what the Raspberry Pi firmware offers, the layout, the update
+2026-12-15; both committed after about 80 s. Three more updates ran the same way (the update to v0.1.26 on 2026-12-16, v0.1.26 to v0.1.27 and
+v0.1.27 to v0.1.28 on 2026-12-17, each committed after about 80 s). This page records what the Raspberry Pi firmware offers, the layout, the update
 flow, what was tested on hardware and what is still open. The Diagnostics page reports the relevant facts of a device (section
 "A/B boot").
 
@@ -122,6 +123,8 @@ also how a device on v0.1.13 gets the first release with this flow (v0.1.13 does
 - The initramfs does not leave partition 2 mounted when slot 2 runs; since v0.1.16 the daemon mounts the running slot read-only
   itself (`slot.BootDir`). The Diagnostics page reads `autoboot.txt` from partition 1 through a short read-only mount when slot 2
   runs (since v0.1.19), so it no longer reports it as missing.
+- Updates since then (Pi 1 with nine sticks): the update to v0.1.26 (2026-12-16), v0.1.26 to v0.1.27 (slot 1) and v0.1.27 to v0.1.28
+  (slot 2) on 2026-12-17. In all of them the trial boot was committed after about 80 s (`slot: slot N is now the normal boot partition`).
 - Not yet tried: a trial boot that does not become healthy (the rollback). That test needs a deliberately broken release.
 
 ## Open points (to be tested on hardware)
@@ -135,7 +138,8 @@ also how a device on v0.1.13 gets the first release with this flow (v0.1.13 does
   Pi 1 in both slots.
 - The slot that was written by an update boots with explicit options; the first slot (from the image) does not. If both slots
   hold packages of different Alpine versions, the first slot may see the packages of the other one when it searches for
-  repositories. It does not matter while both run the same Alpine version; to be watched at the first base change.
+  repositories. It does not matter while both run the same Alpine version; to be watched at the first base change. Alpine 3.25.1 is that change; the QEMU boot test passes on it (pull request "Alpine Linux 3.25.1"),
+  the `init` of its initramfs has not been compared and the real hardware has not been tried.
 - **Module image (modloop) of the running slot.** Found on hardware (v0.1.16 update from slot B to slot A failed with
   "Resource busy"): the initramfs leaves the first partition mounted whichever slot was started, and Alpine's `modloop` service
   takes the module image from the first mounted partition that has one. Slot B therefore ran with the modules of slot A, the

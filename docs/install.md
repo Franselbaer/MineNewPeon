@@ -73,7 +73,7 @@ The order is fixed:
 Steps:
 
 1. Insert the SD card, connect the network cable and the miner sticks, connect the power.
-2. The first start takes one to two minutes on the Pi 1. The service `minenewpeon` starts automatically and then starts the miner.
+2. The first start takes several minutes on the Pi 1 (see the note at the top). The service `minenewpeon` starts automatically and then starts the miner.
    The start waits up to 45 seconds for the clock, because the Pi has no battery-backed clock.
 3. Look up the IP address of the device in the router (or use the name `minenewpeon` handed out by DHCP if the router
    resolves it) and open `https://<IP address>` in a browser. The name `minenewpeon.local` does not work in the Alpine image yet
@@ -120,11 +120,13 @@ It is better to use the password file, then the default password never applies.
    The explanations are in the tooltips of the (i) symbols. The user name is usually your own Bitcoin address, often with a
    suffix `.name` for the miner; the password is usually `x`. For a Stratum V2 pool use `stratum2+tcp://host:port/KEY` with the
    public key of the pool (see [stratum-v2.md](stratum-v2.md)).
-2. **Settings:** time zone, expected devices and hashrate for warnings, **change password**, and **Software update** (see below).
+2. **Settings:** time zone, expected devices and hashrate for warnings, **change password**, **Remote syslog** (copy the logs to a
+   syslog host in your network, see [logs.md](logs.md)), and **Software update** (see below).
 3. **Diagnostics:** kernel messages, detected USB devices and serial ports, drivers, udev, uptime, load and CPU temperature,
    memory (including RAM held by tmpfs), the largest processes, the usage of every file system (size, used, free, inodes,
-   read-only or writable; the RAM-backed root file system and the data partition `MNPDATA` are listed separately), the daemon
-   log and the miner's own output, with a button to copy everything. A button tests the connection from the device to every configured
+   read-only or writable; the RAM-backed root file system and the data partition `MNPDATA` are listed separately), the last
+   100 lines of every log (daemon, miner, Stratum V2 proxy, system and kernel; lines with a password, secret or token are removed)
+   and the state of the remote syslog, with a button to copy everything. A button tests the connection from the device to every configured
    pool (name lookup and TCP connection per address). This helps with problems with USB miners or pools without console access.
 4. **Status:** graphs (hour to year), four tiles (hashrate, temperature and load, best share, uptime), detected devices, pools,
    the number of blocks found and buttons to restart the miner or the device.
@@ -159,6 +161,7 @@ start there because it needs the Pi firmware to boot.
   password; Wi-Fi setup follows.
 - The Pi Zero is missing for now: the first-start flow (Ethernet with DHCP) does not fit it, as it has no Ethernet port.
   This will be looked at separately.
+- The remote syslog (Settings) is not encrypted: the lines contain the pool addresses and the pool user name. Use it in a network you trust.
 - Releases are not signed yet.
 
 ## Update without losing data
