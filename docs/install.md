@@ -154,7 +154,7 @@ start there because it needs the Pi firmware to boot.
 - The interface loads noticeably slower on the Pi 1 than on a PC (700 MHz processor, HTTPS). The password check is cached,
   graphs load once a minute and only while the tab is visible.
 - CPU mining is part of BFGMiner but the daemon never switches it on (constant load too high for the devices).
-- Stratum V2 pools work through a translator proxy that ships with the image (address form `stratum2+tcp://host:port/KEY`, see [stratum-v2.md](stratum-v2.md)). This is new and not yet tried against a real V2 pool.
+- Stratum V2 pools work through a translator proxy that ships with the image (address form `stratum2+tcp://host:port/KEY`, see [stratum-v2.md](stratum-v2.md)). It runs on a Pi 1 with nine sticks against a public V2 pool.
 - No Wi-Fi and no SSH in the image. Planned: SSH switches on after the password change in the web interface and uses that
   password; Wi-Fi setup follows.
 - The Pi Zero is missing for now: the first-start flow (Ethernet with DHCP) does not fit it, as it has no Ethernet port.
