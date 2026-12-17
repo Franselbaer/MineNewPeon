@@ -56,8 +56,11 @@ a log server). Off by default.
 
 - **Setting:** host (name or IP address), port (default 514), protocol UDP or TCP, and a switch for the lines of the miner for
   accepted shares. The setting applies at once, no restart.
+- **Name of the device:** the sender field of every message tells devices apart when there are several. By default it is the
+  IP address of the device on the way to the syslog host (the address can change with DHCP: use a fixed lease, or give the device
+  a name). An own name (letters, digits, dot, dash, underscore, up to 64) replaces the address.
 - **What goes out:** every line that is written to one of the log files: daemon, miner, proxy, system and kernel. Format
-  RFC 5424: `<priority>1 time host program - - - line`. The host field is the host name of the device, the program is
+  RFC 5424: `<priority>1 time host program - - - line`. The host field is the name or IP address of the device (see above), the program is
   `minenewpeon`, `bfgminer`, `translator_sv2`, `system` or `kernel`. System and kernel lines keep their own priority; the
   daemon, miner and proxy use the facilities local0, local1 and local2 (the proxy lines with `ERROR` and `WARN` as error and
   warning).

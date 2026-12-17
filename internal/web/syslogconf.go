@@ -23,7 +23,7 @@ type SyslogControl interface {
 
 // SyslogForward turns the saved setting into the setting of the sender.
 func SyslogForward(c config.Syslog) logs.ForwardConfig {
-	return logs.ForwardConfig{Enabled: c.Enabled, Host: c.Host, Port: c.Port, Proto: c.Proto, Shares: c.Shares}
+	return logs.ForwardConfig{Enabled: c.Enabled, Host: c.Host, Port: c.Port, Proto: c.Proto, Shares: c.Shares, Name: c.Name}
 }
 
 type syslogStatusOut struct {
@@ -41,6 +41,7 @@ type syslogOut struct {
 	Port    int             `json:"port"`
 	Proto   string          `json:"proto"`
 	Shares  bool            `json:"shares"`
+	Name    string          `json:"name"`
 	Status  syslogStatusOut `json:"status"`
 }
 
@@ -68,7 +69,7 @@ func (s *Server) syslogStatus() syslogStatusOut {
 func (s *Server) syslogConf(w http.ResponseWriter, r *http.Request) {
 	c := s.Cfg.Get().Syslog
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, syslogOut{Enabled: c.Enabled, Host: c.Host, Port: c.Port, Proto: c.Proto, Shares: c.Shares, Status: s.syslogStatus()})
+	writeJSON(w, syslogOut{Enabled: c.Enabled, Host: c.Host, Port: c.Port, Proto: c.Proto, Shares: c.Shares, Name: c.Name, Status: s.syslogStatus()})
 }
 
 // validSyslogHost accepts a host name or an IP address (IPv6 without brackets).
@@ -86,18 +87,22 @@ func (s *Server) setSyslogConf(w http.ResponseWriter, r *http.Request) {
 		Port    int    `json:"port"`
 		Proto   string `json:"proto"`
 		Shares  bool   `json:"shares"`
+		Name    string `json:"name"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&in); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	in.Host = strings.TrimSpace(in.Host)
+	in.Host, in.Name = strings.TrimSpace(in.Host), strings.TrimSpace(in.Name)
 	switch {
 	case in.Host != "" && !validSyslogHost(in.Host):
 		http.Error(w, "host: a name or an IP address (letters, digits, dot, dash)", http.StatusBadRequest)
 		return
 	case in.Enabled && in.Host == "":
 		http.Error(w, "host: enter the name or address of the syslog host", http.StatusBadRequest)
+		return
+	case len(in.Name) > 64 || strings.Trim(strings.ToLower(in.Name), "abcdefghijklmnopqrstuvwxyz0123456789._-") != "":
+		http.Error(w, "name: up to 64 letters, digits, dot, dash or underscore (empty: the IP address of the device)", http.StatusBadRequest)
 		return
 	case in.Port < 1 || in.Port > 65535:
 		http.Error(w, "port: 1 to 65535", http.StatusBadRequest)
@@ -108,7 +113,7 @@ func (s *Server) setSyslogConf(w http.ResponseWriter, r *http.Request) {
 	}
 	var saved config.Syslog
 	err := s.Cfg.Update(func(c *config.Config) {
-		c.Syslog = config.Syslog{Enabled: in.Enabled, Host: in.Host, Port: in.Port, Proto: in.Proto, Shares: in.Shares}
+		c.Syslog = config.Syslog{Enabled: in.Enabled, Host: in.Host, Port: in.Port, Proto: in.Proto, Shares: in.Shares, Name: in.Name}
 		saved = c.Syslog
 	})
 	if err != nil {

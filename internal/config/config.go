@@ -61,6 +61,8 @@ type Syslog struct {
 	Proto string `json:"proto"`
 	// Shares: also send the lines of the miner for accepted shares (they show that the miner is alive).
 	Shares bool `json:"shares"`
+	// Name identifies this device in the messages. Empty: its IP address.
+	Name string `json:"name"`
 }
 
 type Pool struct {

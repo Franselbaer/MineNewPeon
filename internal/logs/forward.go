@@ -30,6 +30,8 @@ type ForwardConfig struct {
 	// Shares: also send the lines of the miner for accepted shares. They show that the miner is alive, but they are most
 	// of what the miner prints.
 	Shares bool
+	// Name is the HOSTNAME field of the messages. Empty: the IP address of this device on the way to the host.
+	Name string
 }
 
 // ForwardStatus is what the web interface shows about the remote syslog host.
@@ -57,9 +59,8 @@ type fwdMsg struct {
 // Forwarder sends log lines to a remote syslog host (RFC 5424; UDP one datagram per line, TCP one line per message).
 // Send never blocks: the lines wait in a short queue for a goroutine that connects and writes.
 type Forwarder struct {
-	hostname string
-	now      func() time.Time
-	dial     func(network, addr string, timeout time.Duration) (net.Conn, error)
+	now  func() time.Time
+	dial func(network, addr string, timeout time.Duration) (net.Conn, error)
 
 	mu     sync.Mutex
 	cfg    ForwardConfig
@@ -74,25 +75,14 @@ type Forwarder struct {
 	done chan struct{}
 }
 
-// NewForwarder starts a forwarder that is switched off until Configure turns it on. hostname is the HOSTNAME field of
-// the messages.
-func NewForwarder(hostname string) *Forwarder {
-	hostname = strings.Map(func(r rune) rune {
-		if r <= ' ' || r > '~' {
-			return '-'
-		}
-		return r
-	}, hostname)
-	if hostname == "" || len(hostname) > 255 {
-		hostname = "minenewpeon"
-	}
+// NewForwarder starts a forwarder that is switched off until Configure turns it on.
+func NewForwarder() *Forwarder {
 	f := &Forwarder{
-		hostname: hostname,
-		now:      time.Now,
-		dial:     net.DialTimeout,
-		wake:     make(chan struct{}, 1),
-		cfgc:     make(chan struct{}, 1),
-		done:     make(chan struct{}),
+		now:  time.Now,
+		dial: net.DialTimeout,
+		wake: make(chan struct{}, 1),
+		cfgc: make(chan struct{}, 1),
+		done: make(chan struct{}),
 	}
 	go f.run()
 	return f
@@ -117,6 +107,7 @@ func (f *Forwarder) Configure(c ForwardConfig) {
 		c.Proto = "udp"
 	}
 	c.Host = strings.TrimSpace(c.Host)
+	c.Name = strings.TrimSpace(c.Name)
 	f.mu.Lock()
 	f.cfg = c
 	f.gen++
@@ -205,9 +196,26 @@ func appName(source string) string {
 	return source
 }
 
-// format5424 builds the message "<pri>1 time host app - - - text".
-func (f *Forwarder) format5424(m fwdMsg) string {
-	return fmt.Sprintf("<%d>1 %s %s %s - - - %s", m.pri, m.t.UTC().Format("2006-01-02T15:04:05.000Z"), f.hostname, appName(m.source), m.line)
+// format5424 builds the message "<pri>1 time host app - - - text". host identifies the device.
+func format5424(m fwdMsg, host string) string {
+	return fmt.Sprintf("<%d>1 %s %s %s - - - %s", m.pri, m.t.UTC().Format("2006-01-02T15:04:05.000Z"), host, appName(m.source), m.line)
+}
+
+// senderName is the HOSTNAME field: the name from the setting, else the address of this device on the way to the syslog
+// host (RFC 5424: the name of the device, else its IP address). With several devices this tells them apart.
+func senderName(name string, c net.Conn) string {
+	if name != "" {
+		return name
+	}
+	if c != nil {
+		if h, _, err := net.SplitHostPort(c.LocalAddr().String()); err == nil && h != "" {
+			if i := strings.IndexByte(h, '%'); i >= 0 {
+				h = h[:i] // no zone of a link-local address
+			}
+			return h
+		}
+	}
+	return "-"
 }
 
 func (f *Forwarder) run() {
@@ -261,7 +269,7 @@ func (f *Forwarder) run() {
 				}
 				conn, connGen = c, gen
 			}
-			msg := f.format5424(m)
+			msg := format5424(m, senderName(cfg.Name, conn))
 			if cfg.Proto == "tcp" {
 				msg += "\n"
 			}
