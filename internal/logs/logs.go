@@ -147,6 +147,9 @@ func (l *Log) writeLine(line string) {
 	}
 	b := []byte(line + "\n")
 	now := l.set.now()
+	if l.size == 0 {
+		l.born = now // the age counts from the first line, not from the time the empty file was opened
+	}
 	if l.f != nil && l.size > 0 && (l.size+int64(len(b)) > l.set.MaxSize || now.Sub(l.born) >= l.set.MaxAge) {
 		l.rotate()
 	}
