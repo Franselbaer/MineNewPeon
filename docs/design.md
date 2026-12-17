@@ -13,7 +13,7 @@ Menu: Status, Pools, Settings, Api, Https, Diagnostics.
   off. Saving restarts the miner with the new configuration. A pool URL is `stratum+tcp://`, `stratum+tls://` or, for Stratum V2,
   `stratum2+tcp://host:port/KEY` (see [stratum-v2.md](stratum-v2.md)).
 - **Settings**: first setup (password and time zone on one page), time zone, expected device count and hashrate (warning
-  when below), change password, backup and restore of the settings (package `internal/backup`: pools, time zone, expected values,
+  when below), change password, remote syslog host (see [logs.md](logs.md)), backup and restore of the settings (package `internal/backup`: pools, time zone, expected values,
   miner arguments and password hash as a versioned JSON file; restore through the interface, also while the default password
   applies, or from `minenewpeon-backup.json` on the boot partition on the first start), software update (progress, then a
   reboot display that measures the restart). A `language` field exists in the configuration; the translated interface
@@ -21,8 +21,8 @@ Menu: Status, Pools, Settings, Api, Https, Diagnostics.
 - **Api**: settings and tokens of the monitoring interface (see [api.md](api.md)).
 - **Https**: certificate fingerprint, expiry and names.
 - **Diagnostics**: kernel messages, USB devices, serial ports, drivers, udev state, uptime/load/CPU temperature, memory (with tmpfs
-  and swap), the largest processes, storage usage per file system (size, used, free, inodes, mode), mounts, daemon log, the miner's own
-  output (last 100 lines each, secrets redacted) and a test of the connection to every configured pool.
+  and swap), the largest processes, storage usage per file system (size, used, free, inodes, mode), mounts, the logs of the daemon, miner,
+  proxy, system and kernel (last 100 lines each, lines with a secret word removed; the system log only here, not for API tokens) and a test of the connection to every configured pool.
 - The original's donation feature is not included.
 
 Built: versioned read-only REST API (`/api/v1`: status, devices, pools, system and the whole diagnostics page; token, cache,
@@ -97,8 +97,10 @@ Bitcoin will change several times in the coming years, so:
 - Every miner is built from source in the pipeline, never taken as a foreign binary package. BFGMiner comes from the fork
   `Franselbaer/bfgminer` (pinned by `BFGMINER_REPO` and `BFGMINER_TAG` in the build); needed changes (protocol, compiler,
   libraries) come as a commit in the fork and go through the same tests.
-- Planned: a scheduled pipeline (weekly) that checks upstream for new tags and commits of the miners and the Stratum V2
-  components and opens a pull request with the raised state. Test green, merge, release.
+- Built: a daily pipeline run that releases new Alpine patch versions ([alpine-updates.md](alpine-updates.md)) and a weekly
+  run of security checks ([security-checks.md](security-checks.md)). Planned: a scheduled pipeline (weekly) that checks upstream
+  for new tags and commits of the miners and the Stratum V2 components and opens a pull request with the raised state.
+  Test green, merge, release.
 - Every release publishes the system images and packages per architecture with checksums. The miner comes with the system
   image; the system update (A/B boot) installs it and falls back to the previous system if the new one does not come up.
 - The functional test runs against a mock pool. New protocol features get a test case there before the miner is changed.
@@ -278,5 +280,5 @@ attaches image, checksum, update package and checksum list to the release, per a
 `...apkovl.tar.gz`, `SHA256SUMS-alpine-<arch>`). The checksums of the three Alpine archives are pinned in `image/alpine/versions.env`.
 The runtime libraries come from the multi-arch Alpine container (pinned by digest), fetched for the target platform. The boot test
 uses the ARMv7 netboot kernel for armv6 and armv7 (QEMU has no usable ARMv6 machine) and the AArch64 netboot kernel for aarch64.
-Alpine is pinned to 3.24.4 (since v0.1.13; 3.20 is end of life, 3.25.0 was too fresh). The move changed the base system, so v0.1.13 has base
+Alpine is pinned to a 3.24 version (3.24.4 at the time of writing, `ALPINE_VER` in `image/alpine/versions.env`; since v0.1.13; 3.20 is end of life, 3.25.0 was too fresh). New patch versions come through [alpine-updates.md](alpine-updates.md); the move to 3.25 is a decision of its own. The move changed the base system, so v0.1.13 has base
 generation 2 and is published as image only (see "Base generation and release info file").

@@ -33,4 +33,7 @@ parses only messages of the local miner); we wait for a new upstream release.
 
 ## Repository settings (not in a file)
 
-Turn on in the repository settings under "Code security": Dependabot alerts, secret scanning and push protection.
+These are switched on in the repository settings (not in a file; check them again after changes to the repository):
+Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting (the form behind
+[SECURITY.md](../SECURITY.md)), "Automatically delete head branches" and "Allow GitHub Actions to create and approve pull requests"
+(needed by [alpine-updates.md](alpine-updates.md)).

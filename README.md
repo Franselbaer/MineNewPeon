@@ -35,21 +35,25 @@ Note: the Raspberry Pi 1 is supported but slow. Booting takes several minutes an
 | First setup on one page (password and time zone, default time zone Europe/Berlin) | built |
 | BFGMiner as the default miner, supervised and restarted, scans all serial ports so USB sticks are found | built |
 | Pools: priority by order, switch on and off, suggestions for slow miners (solo and shared) | built |
-| Diagnostics page: kernel messages, USB devices, drivers, memory, storage and RAM file systems, largest processes, miner output, pool connection test | built |
+| Diagnostics page: kernel messages, USB devices, drivers, memory, storage and RAM file systems, largest processes, the last 100 lines of every log, pool connection test | built |
+| Logs of the daemon, miner, proxy, system and kernel in `/var/log` (RAM), rotated and compressed, size-limited, with a marker at every start and exit ([docs/logs.md](docs/logs.md)) | built |
+| Remote syslog host (UDP or TCP, RFC 5424) set in the web interface, every device identified by its IP address or a name ([docs/logs.md](docs/logs.md)) | built, not encrypted |
 | Backup and restore of the settings (download, restore on the first setup page or from a file on the boot partition) | built |
 | System update from the web interface with A/B boot: new system into the second slot, one trial boot, automatic return to the previous system, progress and reboot display; settings stay | built, runs on a Pi 1 in both directions |
-| Functional test in the pipeline: real BFGMiner 5.5.0, mock pool, CPU mining with a time limit | built |
+| Functional test in the pipeline: real BFGMiner 5.5.7 from the fork, mock pool, CPU mining with a time limit | built |
 | BFGMiner fork with packages for amd64, arm64, armhf and Alpine (armv6, armv7, aarch64) | built |
 | Miner comes with the system image; a system update (A/B boot) brings the current version | built |
 | HTTPS with a self-signed certificate that follows the DHCP name and IP | built |
 | Signed releases (Ed25519 over SHA256SUMS) | prepared, no key yet |
+| Weekly security checks in the pipeline (`govulncheck`, `cargo audit`, Trivy, CodeQL, workflow lint), Dependabot for the actions ([docs/security-checks.md](docs/security-checks.md), [SECURITY.md](SECURITY.md)) | built |
+| Automatic release for a new patch version of Alpine, a new Alpine branch only as a pull request ([docs/alpine-updates.md](docs/alpine-updates.md)) | built |
 | Alpine image for the Pi 1 (ARMv6, about 70 MB, system in RAM, data partition), boot test in an emulator | built, runs on hardware |
 | Alpine images for the Pi 2 and 3 (ARMv7) and the Pi 3, 4 and 5 (AArch64), same layout, boot test in an emulator | built, not yet tried on hardware |
 | Monitoring: versioned REST API (status, devices, pools, system, whole diagnostics page) with token, cache and rate limit, and `/metrics` for Prometheus ([docs/api.md](docs/api.md)) | built |
 | Counter of blocks found by the miner (status page, API, `/metrics`) | built |
 | Monitoring: SNMP, MQTT, ntfy | planned |
 | Translated web interface (German, English, Spanish, French) | planned |
-| Stratum V2 pools through the translator proxy of the reference implementation ([docs/stratum-v2.md](docs/stratum-v2.md)) | built, not yet tried against a real pool |
+| Stratum V2 pools through the translator proxy of the reference implementation ([docs/stratum-v2.md](docs/stratum-v2.md)) | built, runs on a Pi 1 with nine sticks against a public V2 pool (hours, thousands of accepted shares) |
 | Raspberry Pi Zero (no Ethernet) | later |
 | XMRig as an optional second miner | planned |
 
@@ -57,7 +61,7 @@ The design is in [docs/design.md](docs/design.md), the installation in [docs/ins
 and system update in [docs/ab-boot.md](docs/ab-boot.md), the monitoring interface in [docs/api.md](docs/api.md), the clean-up
 list for BFGMiner in [docs/bfgminer-entstauben.md](docs/bfgminer-entstauben.md), maintenance of the pool list in
 [docs/pool-liste.md](docs/pool-liste.md), signing in [docs/signing.md](docs/signing.md) Stratum V2 in
-[docs/stratum-v2.md](docs/stratum-v2.md), the automatic Alpine updates in [docs/alpine-updates.md](docs/alpine-updates.md), the security checks of the pipeline in [docs/security-checks.md](docs/security-checks.md) and development notes in [docs/development.md](docs/development.md).
+[docs/stratum-v2.md](docs/stratum-v2.md), the automatic Alpine updates in [docs/alpine-updates.md](docs/alpine-updates.md), the logs and the remote syslog in [docs/logs.md](docs/logs.md), the security checks of the pipeline in [docs/security-checks.md](docs/security-checks.md) and development notes in [docs/development.md](docs/development.md).
 
 ## Services and data flow
 
@@ -150,7 +154,7 @@ flowchart LR
 ## Development
 
 Nothing is installed or built locally. Everything runs in GitHub Actions (Go checks, functional test in a container with
-BFGMiner 5.5.0 from source, mock pool in `tools/mockpool`). A versioned pre-commit hook checks for secrets, private
+BFGMiner 5.5.7 from source, mock pool in `tools/mockpool`). A versioned pre-commit hook checks for secrets, private
 addresses and syntax (see [docs/development.md](docs/development.md)). The test limits itself to 280 seconds and one CPU core.
 
 ## License

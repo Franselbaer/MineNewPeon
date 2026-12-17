@@ -55,10 +55,16 @@ alone: no merge, no tag, no release. There is one pull request per branch, also 
 Check before merging: kernel and USB serial modules (`build.sh` checks the kernel configuration), boot layout and base
 generation (`release-info.json`, [ab-boot.md](ab-boot.md)), library versions of BFGMiner and the Stratum V2 proxy, and a run on a test device.
 
+State of the proposal for Alpine 3.25 (2026-12-17): the workflow opened the pull request for 3.25.1. CI with the functional test
+and the image builds with the boot test (QEMU) for armv6, armv7 and aarch64 pass on it. Open: a run on the real Raspberry Pi
+(kernel and firmware of the Pi, the `init` of the new initramfs for the slot logic in [ab-boot.md](ab-boot.md), the options of the BusyBox
+`syslogd` that `image/alpine/overlay/etc/conf.d/syslog` uses).
+
 ## Requirements
 
 - The workflow file must be on `main` (GitHub runs schedules only from the default branch).
 - Repository setting "Allow GitHub Actions to create and approve pull requests". Without it the release still works, but the merge back into `dev` and the proposal for a new branch end in an issue.
+- GitHub starts scheduled runs late when it is busy: the first run on 2026-12-17 was due at 04:23 UTC and started at 11:05 UTC. Do not expect the exact time.
 - GitHub switches off scheduled workflows after 60 days without repository activity. Releases and merges made by this workflow count as activity.
 
 ## By hand
