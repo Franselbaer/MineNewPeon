@@ -18,7 +18,7 @@ Names that must never appear in this public repository (internal host names and 
 
 CI runs `tools/precommit.sh --all` on every pull request, so the checks cannot be skipped with `--no-verify`. The hook never talks to the network.
 
-**Documentation only:** a pull request that changes only Markdown files and images (README, `docs/`) may carry `[skip ci]` in the message of its last commit. No workflow starts, and the pull request can be merged at once (no check is required). The local hook still checks every commit for secrets and private addresses, which is then the only check of the text. If a pull request changes anything else, do not use `[skip ci]`.
+**Documentation only:** a pull request that changes only Markdown files and images (README, `docs/`) may carry `[skip ci]` in the message of its last commit. No workflow starts, and the pull request can be merged at once (no check is required). The local hook still checks every commit for secrets and private addresses, which is then the only check of the text. If a pull request changes anything else, do not use `[skip ci]`. GitHub reads the keyword from the last commit of the pull request branch: for a pull request from `dev` to `main` that is the merge commit of the last pull request, which has no keyword, so the workflows start anyway; cancel them in the Actions tab if the change is Markdown only.
 
 ## Pipeline notes
 
