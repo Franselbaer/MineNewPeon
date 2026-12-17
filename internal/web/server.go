@@ -206,17 +206,19 @@ func defaultGate(r *http.Request) int {
 
 // diag returns diagnostic data (kernel, USB, drivers, udev, log) for the page "Diagnostics".
 func (s *Server) diag(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{"sections": s.diagSections()})
+	writeJSON(w, map[string]any{"sections": s.diagSections(false)})
 }
 
-// diagSections collects the sections of the diagnostics page (without the pool connection tests).
-func (s *Server) diagSections() []system.Section {
+// diagSections collects the sections of the diagnostics page (without the pool connection tests). forToken is true for
+// the monitoring interface: a token only reads the status, so the system log (login, network and service messages) stays
+// in the web interface behind the sign-in.
+func (s *Server) diagSections(forToken bool) []system.Section {
 	secs := system.Diagnostics(filepath.Join(logs.Dir, "minenewpeon.log"))
 	secs = append(secs, system.Section{Title: "Miner output (last 100 lines)", Text: system.Redact(s.RT.MinerOutput(100))})
 	if out := s.RT.ProxyOutput(100); out != "" {
 		secs = append(secs, system.Section{Title: "Stratum V2 proxy output (last 100 lines)", Text: system.Redact(out)})
 	}
-	if out := logs.Tail(filepath.Join(logs.Dir, "system.log"), 100); out != "" {
+	if out := logs.Tail(filepath.Join(logs.Dir, "system.log"), 100); out != "" && !forToken {
 		secs = append(secs, system.Section{Title: "System log (last 100 lines)", Text: system.Redact(out)})
 	}
 	// A crash of the daemon itself (Go prints it to the standard error output, which the init script puts into this file).

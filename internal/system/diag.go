@@ -76,11 +76,18 @@ func tail(s string, n int) string {
 	return strings.Join(l, "\n")
 }
 
+// secretWords mark a line that may carry a secret.
+var secretWords = []string{"password", "passwd", "secret", "token", "psk"}
+
 func redact(s string) string {
 	var out []string
 	for _, l := range strings.Split(s, "\n") {
-		if strings.Contains(strings.ToLower(l), "password") {
-			l = "(line removed)"
+		low := strings.ToLower(l)
+		for _, w := range secretWords {
+			if strings.Contains(low, w) {
+				l = "(line removed)"
+				break
+			}
 		}
 		out = append(out, l)
 	}
@@ -150,5 +157,5 @@ func udevState() string {
 	return "udevd is not running. BFGMiner finds serial USB miners through udev, so none will be detected."
 }
 
-// Redact removes every line that mentions a password.
+// Redact removes every line that mentions a password, a secret, a token or a pre-shared key.
 func Redact(s string) string { return redact(s) }

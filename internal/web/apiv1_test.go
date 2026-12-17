@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Franselbaer/MineNewPeon/internal/config"
+	"github.com/Franselbaer/MineNewPeon/internal/logs"
 	"github.com/Franselbaer/MineNewPeon/internal/miner"
 	"github.com/Franselbaer/MineNewPeon/internal/stats"
 )
@@ -439,5 +441,22 @@ func TestAPIDiagAndBlocks(t *testing.T) {
 	}
 	if b := apiGet(h, "/metrics", token, nil).Body.String(); !strings.Contains(b, "minenewpeon_blocks_found_total 0\n") {
 		t.Fatalf("metrics without the block counter:\n%s", b)
+	}
+}
+
+// The system log shows on the diagnostics page behind the sign-in, not in the diagnostics a token reads.
+func TestSystemLogOnlyInTheBrowserDiag(t *testing.T) {
+	old := logs.Dir
+	logs.Dir = t.TempDir()
+	defer func() { logs.Dir = old }()
+	if err := os.WriteFile(filepath.Join(logs.Dir, "system.log"), []byte("Dec 17 06:00:01 login: root logged in\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, h, token := apiSetup(t)
+	if b := do(h, "GET", "/api/diag", "", "geheimgeheim", nil).Body.String(); !strings.Contains(b, "System log") || !strings.Contains(b, "root logged in") {
+		t.Errorf("the web interface lacks the system log: %.300s", b)
+	}
+	if b := apiGet(h, "/api/v1/diag", token, nil).Body.String(); strings.Contains(b, "System log") || strings.Contains(b, "root logged in") {
+		t.Errorf("a token reads the system log: %.300s", b)
 	}
 }
