@@ -59,8 +59,8 @@ type fwdMsg struct {
 // Forwarder sends log lines to a remote syslog host (RFC 5424; UDP one datagram per line, TCP one line per message).
 // Send never blocks: the lines wait in a short queue for a goroutine that connects and writes.
 type Forwarder struct {
-	now      func() time.Time
-	dial     func(network, addr string, timeout time.Duration) (net.Conn, error)
+	now  func() time.Time
+	dial func(network, addr string, timeout time.Duration) (net.Conn, error)
 
 	mu     sync.Mutex
 	cfg    ForwardConfig
@@ -78,11 +78,11 @@ type Forwarder struct {
 // NewForwarder starts a forwarder that is switched off until Configure turns it on.
 func NewForwarder() *Forwarder {
 	f := &Forwarder{
-		now:      time.Now,
-		dial:     net.DialTimeout,
-		wake:     make(chan struct{}, 1),
-		cfgc:     make(chan struct{}, 1),
-		done:     make(chan struct{}),
+		now:  time.Now,
+		dial: net.DialTimeout,
+		wake: make(chan struct{}, 1),
+		cfgc: make(chan struct{}, 1),
+		done: make(chan struct{}),
 	}
 	go f.run()
 	return f
