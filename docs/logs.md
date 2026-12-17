@@ -10,6 +10,8 @@ use memory, so none of them may grow without limit.
 | `minenewpeon.log` | the daemon: start, update, slot, pool and proxy decisions, errors |
 | `miner.log` | BFGMiner: device scan, pool connection, every accepted share, the status line every 20 seconds |
 | `proxy.log` | the Stratum V2 translator proxy |
+| `system.log` | everything the other services log through syslog (udev, network, clock, login) |
+| `kernel.log` | the kernel messages (`dmesg`), in the same form: `[   54.594574] message` |
 | `minenewpeon-stderr.log` | only a crash of the daemon itself (Go runtime); normally empty |
 
 Miner and proxy logs have a marker line at every start and exit of the program, for example
@@ -32,7 +34,17 @@ reads them from the log files, so the lines reach back over restarts of a progra
 newest compressed generation fills up the lines). If `/var/log` cannot be used, the daemon logs to the standard error output
 and miner and proxy keep their last 300 lines in memory only, as before.
 
+## How the system and kernel logs get there
+
+- **Services** log to `/dev/log`. The BusyBox `syslogd` of the system keeps that socket (so nothing is lost while the daemon
+  restarts) and forwards every message by UDP to `127.0.0.1:5514`, where the daemon listens and writes `system.log`. The options
+  are in `/etc/conf.d/syslog` of the image. Loopback only: the port is not reachable from the network.
+- `syslogd` also keeps a local copy in `/var/log/messages` (at most 256 KB and one rotated file). It has what is logged before
+  the daemon listens (early boot) and while the daemon restarts.
+- **Kernel messages** are read by the daemon from `/dev/kmsg`. The first start reads everything since the boot; after a restart
+  of the daemon it continues at the end, so nothing is written twice. The Diagnostics page shows the kernel part from `dmesg`,
+  which has the whole ring buffer.
+
 ## Not yet
 
-The system log (`syslogd`) and the kernel messages go to files of their own, and a remote syslog host can be set in the web
-interface: both are planned and not part of this change.
+A remote syslog host that can be set in the web interface is planned and not part of this change.

@@ -216,6 +216,9 @@ func (s *Server) diagSections() []system.Section {
 	if out := s.RT.ProxyOutput(100); out != "" {
 		secs = append(secs, system.Section{Title: "Stratum V2 proxy output (last 100 lines)", Text: system.Redact(out)})
 	}
+	if out := logs.Tail(filepath.Join(logs.Dir, "system.log"), 100); out != "" {
+		secs = append(secs, system.Section{Title: "System log (last 100 lines)", Text: system.Redact(out)})
+	}
 	// A crash of the daemon itself (Go prints it to the standard error output, which the init script puts into this file).
 	if out := logs.Tail(filepath.Join(logs.Dir, "minenewpeon-stderr.log"), 100); out != "" {
 		secs = append(secs, system.Section{Title: "Daemon standard error output (last 100 lines)", Text: system.Redact(out)})
