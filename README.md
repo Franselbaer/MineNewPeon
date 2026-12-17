@@ -10,6 +10,8 @@ kept only if it comes up; otherwise the device returns to the previous one) and 
 daemon is tested against a real BFGMiner in the pipeline, and the image is boot-tested in an emulator. How to install it: see
 the [installation guide](docs/install.md).
 
+![The status page of the web interface: hashrate, temperature, best share and the charts of the last hour, day, week, month and year](docs/snap.png)
+
 ## Quick start
 
 Note: the Raspberry Pi 1 is supported but slow. Booting takes several minutes and the web interface needs patience
