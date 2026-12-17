@@ -18,6 +18,8 @@ Names that must never appear in this public repository (internal host names and 
 
 CI runs `tools/precommit.sh --all` on every pull request, so the checks cannot be skipped with `--no-verify`. The hook never talks to the network.
 
+**Documentation only:** a pull request that changes only Markdown files and images (README, `docs/`) may carry `[skip ci]` in the message of its last commit. No workflow starts, and the pull request can be merged at once (no check is required). The local hook still checks every commit for secrets and private addresses, which is then the only check of the text. If a pull request changes anything else, do not use `[skip ci]`.
+
 ## Pipeline notes
 
 - CI runs on pull requests only (into `dev`: Go checks; into `main`: also the functional test with the real BFGMiner; pull requests that touch `image/alpine` also build and boot-test the image). A tag `vX.Y.Z` builds the release and the images. Details are in [design.md](design.md).
