@@ -32,7 +32,7 @@ const signedOut = () => {
     $('#init').timezone.value = c.timezone || 'Europe/Berlin';
     return;
   }
-  $('#s').hidden = false; $('#p').hidden = false; $('#b').hidden = false; $('#u').hidden = false; checkUpdate();
+  $('#s').hidden = false; $('#l').hidden = false; loadSyslog(); $('#p').hidden = false; $('#b').hidden = false; $('#u').hidden = false; checkUpdate();
   const f = $('#s'); f.timezone.value = c.timezone || ''; f.expected_devices.value = c.expected_devices || 0; f.expected_mhs.value = c.expected_mhs || 0;
 })();
 async function sendPassword(f, msg) {
@@ -49,6 +49,26 @@ $('#s').onsubmit = async e => { e.preventDefault(); const f = e.target; busy('Sa
   try {
     const r = await fetch('/api/settings', { method: 'POST', body: JSON.stringify({ timezone: f.timezone.value, expected_devices: +f.expected_devices.value, expected_mhs: +f.expected_mhs.value }) });
     $('#msg1').textContent = r.ok ? 'Saved' : await r.text();
+  } finally { $('#busy').hidden = true; } };
+
+// Remote syslog host.
+const syslogStates = { off: 'Off.', sending: 'Sending.', waiting: 'Waiting for the first line.', error: 'Error.' };
+async function loadSyslog() {
+  const r = await fetch('/api/syslog');
+  if (!r.ok) { $('#l').hidden = true; return; }
+  const c = await r.json(), f = $('#l');
+  f.enabled.checked = c.enabled; f.host.value = c.host || ''; f.port.value = c.port || 514; f.proto.value = c.proto || 'udp'; f.shares.checked = c.shares;
+  const st = c.status;
+  let t = syslogStates[st.state] || st.state;
+  if (st.state !== 'off') t += ' ' + st.target + ': ' + st.sent + ' lines sent' + (st.dropped ? ', ' + st.dropped + ' dropped' : '') + '.';
+  if (st.last_error) t += ' Last error: ' + st.last_error;
+  $('#lstatus').textContent = t;
+}
+$('#l').onsubmit = async e => { e.preventDefault(); const f = e.target; busy('Saving...');
+  try {
+    const r = await fetch('/api/syslog', { method: 'POST', body: JSON.stringify({ enabled: f.enabled.checked, host: f.host.value, port: +f.port.value, proto: f.proto.value, shares: f.shares.checked }) });
+    $('#msg4').textContent = r.ok ? 'Saved' : await r.text();
+    if (r.ok) setTimeout(loadSyslog, 1500); // the first lines go out within a moment
   } finally { $('#busy').hidden = true; } };
 
 // Backup: the download is a plain link. Restoring sends the file; when the backup carries a password the browser has to sign in again.

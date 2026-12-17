@@ -48,6 +48,10 @@ type Set struct {
 	Keep     int
 	TotalCap int64
 
+	// Forward, if set, gets every line that is written to a log: the name of the log, the syslog priority the line came
+	// with (-1: none) and the line. It must not block. Set it before the first Open.
+	Forward func(source string, pri int, line string)
+
 	now func() time.Time
 	// mu serialises the rotation of all logs of the set and the check of the total cap.
 	mu    sync.Mutex
@@ -123,11 +127,11 @@ func (l *Log) Write(p []byte) (int, error) {
 		if i < 0 {
 			break
 		}
-		l.writeLine(strings.TrimRight(string(l.partial[:i]), "\r"))
+		l.writeLine(-1, strings.TrimRight(string(l.partial[:i]), "\r"))
 		l.partial = l.partial[i+1:]
 	}
 	if len(l.partial) > 4*maxLine { // no newline for a long time: write what there is, do not grow without limit
-		l.writeLine(string(l.partial))
+		l.writeLine(-1, string(l.partial))
 		l.partial = nil
 	} else if len(l.partial) > 0 {
 		l.partial = append([]byte(nil), l.partial...) // do not hold on to the old buffer
@@ -137,7 +141,14 @@ func (l *Log) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (l *Log) writeLine(line string) {
+// WritePri writes one line that came with a syslog priority (system and kernel messages). Write has no priority.
+func (l *Log) WritePri(pri int, line string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.writeLine(pri, strings.TrimRight(line, "\r\n"))
+}
+
+func (l *Log) writeLine(pri int, line string) {
 	if line == "" || line == l.prev {
 		return // empty lines are of no use; the miner prints some messages on stdout and stderr: write them once
 	}
@@ -157,6 +168,9 @@ func (l *Log) writeLine(line string) {
 		if err := l.openFile(); err != nil {
 			return
 		}
+	}
+	if fw := l.set.Forward; fw != nil {
+		fw(l.name, pri, line)
 	}
 	n, err := l.f.Write(b)
 	l.size += int64(n)

@@ -17,6 +17,14 @@
 <p>Expected devices <i class="info" tabindex="0" title="If fewer devices are active than this number, an alert is shown on the status page. 0 turns the check off.">i</i> <input name="expected_devices" type="number" min="0"></p>
 <p>Expected hashrate (MH/s) <i class="info" tabindex="0" title="If the hashrate falls below this value, an alert is shown. 0 turns the check off. Also used to estimate the time per share for suggested pools.">i</i> <input name="expected_mhs" type="number" min="0" step="any"></p>
 <button>Save settings</button> <span id="msg1"></span></form>
+<form id="l" hidden><h3>Remote syslog</h3>
+<p>Copy all logs (daemon, miner, proxy, system and kernel) to a syslog host in your network, so they survive a restart and can be searched in one place. The logs on this device stay in RAM and are rotated, see the Diagnostics page.</p>
+<p><label><input name="enabled" type="checkbox"> Send the logs to a syslog host</label></p>
+<p>Host <i class="info" tabindex="0" title="Name or IP address of the syslog host, for example loghost.lan or 192.168.1.10.">i</i> <input name="host" placeholder="loghost.lan"></p>
+<p>Port <input name="port" type="number" min="1" max="65535" value="514"> Protocol <select name="proto"><option value="udp">UDP</option><option value="tcp">TCP</option></select></p>
+<p><label><input name="shares" type="checkbox"> Also send the line for every accepted share</label> <i class="info" tabindex="0" title="The miner prints a line for every accepted share. They show that the miner is alive, but they are most of what it prints. Turn this off to keep them out of the syslog host.">i</i></p>
+<p class="alert"><b>Not encrypted.</b> Syslog crosses the network as plain text. The lines contain the pool addresses and the user name of the pool (usually your wallet address). Use it only in a network you trust.</p>
+<button>Save</button> <span id="msg4"></span> <span id="lstatus"></span></form>
 <form id="p" hidden><h3>Change password</h3>
 <p><input name="password" type="password" placeholder="New password (min. 8)" autocomplete="new-password" minlength="8" required></p>
 <p><input name="repeat" type="password" placeholder="Repeat password" autocomplete="new-password" minlength="8" required></p>

@@ -460,3 +460,88 @@ func TestSystemLogOnlyInTheBrowserDiag(t *testing.T) {
 		t.Errorf("a token reads the system log: %.300s", b)
 	}
 }
+
+// fakeSyslog stands in for the sender of the remote syslog lines.
+type fakeSyslog struct {
+	got logs.ForwardConfig
+	st  logs.ForwardStatus
+}
+
+func (f *fakeSyslog) Configure(c logs.ForwardConfig) { f.got = c }
+func (f *fakeSyslog) Status() logs.ForwardStatus     { return f.st }
+
+func TestSyslogSettings(t *testing.T) {
+	s, _, h, token := apiSetup(t)
+	fake := &fakeSyslog{}
+	s.Syslog = fake
+	get := func() syslogOut {
+		w := do(h, "GET", "/api/syslog", "", "geheimgeheim", nil)
+		if w.Code != 200 {
+			t.Fatalf("GET: %d %s", w.Code, w.Body)
+		}
+		var o syslogOut
+		if err := json.Unmarshal(w.Body.Bytes(), &o); err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	if o := get(); o.Enabled || o.Port != 514 || o.Proto != "udp" || !o.Shares || o.Status.State != "off" {
+		t.Fatalf("defaults %+v", o)
+	}
+	ok := `{"enabled":true,"host":"loghost.lan","port":1514,"proto":"tcp","shares":false}`
+	if w := do(h, "POST", "/api/syslog", ok, "geheimgeheim", nil); w.Code != 200 {
+		t.Fatalf("POST: %d %s", w.Code, w.Body)
+	}
+	if want := (logs.ForwardConfig{Enabled: true, Host: "loghost.lan", Port: 1514, Proto: "tcp"}); fake.got != want {
+		t.Errorf("sender got %+v, want %+v", fake.got, want)
+	}
+	if o := get(); !o.Enabled || o.Host != "loghost.lan" || o.Port != 1514 || o.Proto != "tcp" || o.Shares {
+		t.Errorf("saved %+v", o)
+	}
+	for name, bad := range map[string]string{
+		"no host":     `{"enabled":true,"host":" ","port":514,"proto":"udp"}`,
+		"bad host":    `{"enabled":true,"host":"a b;c","port":514,"proto":"udp"}`,
+		"url":         `{"enabled":true,"host":"http://x","port":514,"proto":"udp"}`,
+		"port zero":   `{"enabled":false,"host":"x","port":0,"proto":"udp"}`,
+		"port big":    `{"enabled":false,"host":"x","port":70000,"proto":"udp"}`,
+		"protocol":    `{"enabled":false,"host":"x","port":514,"proto":"tls"}`,
+		"not json":    `{`,
+		"long host":   `{"enabled":true,"host":"` + strings.Repeat("a", 300) + `","port":514,"proto":"udp"}`,
+		"empty proto": `{"enabled":false,"host":"x","port":514,"proto":""}`,
+	} {
+		if c := do(h, "POST", "/api/syslog", bad, "geheimgeheim", nil).Code; c != 400 {
+			t.Errorf("%s: status %d, want 400", name, c)
+		}
+	}
+	// switched off with an empty host is fine: the setting is just cleared
+	if c := do(h, "POST", "/api/syslog", `{"enabled":false,"host":"","port":514,"proto":"udp","shares":true}`, "geheimgeheim", nil).Code; c != 200 {
+		t.Errorf("switch off: %d", c)
+	}
+	// a token does not reach the setting, and the diagnostics a token reads do not name the host
+	if c := apiGet(h, "/api/syslog", token, nil).Code; c == 200 {
+		t.Errorf("a token reads /api/syslog")
+	}
+	fake.st = logs.ForwardStatus{Enabled: true, Target: "loghost.lan:1514 (tcp)", Sent: 7, LastError: "connection refused"}
+	if b := do(h, "GET", "/api/diag", "", "geheimgeheim", nil).Body.String(); !strings.Contains(b, "Remote syslog") || !strings.Contains(b, "loghost.lan:1514") || !strings.Contains(b, "connection refused") {
+		t.Errorf("the diagnostics lack the remote syslog section: %.400s", b)
+	}
+	if b := apiGet(h, "/api/v1/diag", token, nil).Body.String(); strings.Contains(b, "loghost.lan") || strings.Contains(b, "Remote syslog") {
+		t.Errorf("a token reads the syslog host: %.300s", b)
+	}
+}
+
+func TestSyslogState(t *testing.T) {
+	for _, c := range []struct {
+		st   logs.ForwardStatus
+		want string
+	}{
+		{logs.ForwardStatus{}, "off"},
+		{logs.ForwardStatus{Enabled: true}, "waiting"},
+		{logs.ForwardStatus{Enabled: true, Connected: true}, "sending"},
+		{logs.ForwardStatus{Enabled: true, LastError: "x"}, "error"},
+	} {
+		if got := syslogState(c.st).State; got != c.want {
+			t.Errorf("%+v: %s, want %s", c.st, got, c.want)
+		}
+	}
+}

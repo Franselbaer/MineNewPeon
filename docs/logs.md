@@ -45,6 +45,31 @@ and miner and proxy keep their last 300 lines in memory only, as before.
   of the daemon it continues at the end, so nothing is written twice. The Diagnostics page shows the kernel part from `dmesg`,
   which has the whole ring buffer.
 
-## Not yet
+## Remote syslog
 
-A remote syslog host that can be set in the web interface is planned and not part of this change.
+Under **Settings > Remote syslog** the logs can be copied to a syslog host in the network (a Linux machine with rsyslog, a NAS,
+a log server). Off by default.
+
+- **Setting:** host (name or IP address), port (default 514), protocol UDP or TCP, and a switch for the lines of the miner for
+  accepted shares. The setting applies at once, no restart.
+- **What goes out:** every line that is written to one of the log files: daemon, miner, proxy, system and kernel. Format
+  RFC 5424: `<priority>1 time host program - - - line`. The host field is the host name of the device, the program is
+  `minenewpeon`, `bfgminer`, `translator_sv2`, `system` or `kernel`. System and kernel lines keep their own priority; the
+  daemon, miner and proxy use the facilities local0, local1 and local2 (the proxy lines with `ERROR` and `WARN` as error and
+  warning).
+- **Lines for accepted shares** are sent by default: they are the sign that the miner is alive. Most of what the miner prints is
+  such lines (about 1.7 MB per day in the log), so the switch can leave them out; rejected shares and everything else still go.
+- **UDP** is one datagram per line, fast, and a lost line is not noticed. **TCP** is one line per message ending in a newline,
+  with a new connection after an error.
+- **If the host is down** the lines wait in a queue of 500; when it is full the oldest lines are dropped (the page shows how
+  many). The device tries again after 1 s, 2 s, 4 s and so on, at most every 30 s, and then sends what waits. Dropped lines
+  are not sent later; the log files on the device have them.
+- **Status:** the settings page and the Diagnostics page show whether lines go out, how many were sent or dropped, and the
+  last error. For UDP an error shows only when the system reports one (for example an unreachable host); a closed port on
+  the other side may stay unnoticed.
+- **Not encrypted.** Syslog over UDP or TCP is plain text. The lines have the pool addresses and the user name of the pool
+  (usually a wallet address). Use it in a network you trust. TLS is not available yet.
+- A token of the monitoring interface cannot read this setting, and the diagnostics it reads do not name the syslog host.
+
+To try it, a receiver can be as small as `nc -ul 514` (UDP) or `nc -l 514` (TCP) on the log host, or `rsyslog` with `imudp` or
+`imtcp` switched on.

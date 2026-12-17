@@ -37,19 +37,22 @@ func TestParseSyslog(t *testing.T) {
 func TestParseKmsg(t *testing.T) {
 	for _, c := range []struct {
 		in   string
+		pri  int
 		line string
 		ok   bool
 	}{
-		{"6,1203,54594574,-;NET: Registered PF_INET6 protocol family\n", "[   54.594574] NET: Registered PF_INET6 protocol family", true},
-		{"4,7,123,-,caller=T1;semicolon; inside\n", "[    0.000123] semicolon; inside", true},
-		{"6,1203,x,-;broken time", "", false},
-		{"no semicolon", "", false},
-		{"6,1;too few fields", "", false},
-		{"", "", false},
+		{"6,1203,54594574,-;NET: Registered PF_INET6 protocol family\n", 6, "[   54.594574] NET: Registered PF_INET6 protocol family", true},
+		{"4,7,123,-,caller=T1;semicolon; inside\n", 4, "[    0.000123] semicolon; inside", true},
+		{"6,1203,x,-;broken time", 0, "", false},
+		{"x,1203,5,-;broken priority", 0, "", false},
+		{"999,1203,5,-;priority out of range", 0, "", false},
+		{"no semicolon", 0, "", false},
+		{"6,1;too few fields", 0, "", false},
+		{"", 0, "", false},
 	} {
-		line, ok := ParseKmsg(c.in)
-		if line != c.line || ok != c.ok {
-			t.Errorf("ParseKmsg(%q) = %q, %v; want %q, %v", c.in, line, ok, c.line, c.ok)
+		pri, line, ok := ParseKmsg(c.in)
+		if pri != c.pri || line != c.line || ok != c.ok {
+			t.Errorf("ParseKmsg(%q) = %d, %q, %v; want %d, %q, %v", c.in, pri, line, ok, c.pri, c.line, c.ok)
 		}
 	}
 }
