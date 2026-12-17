@@ -118,6 +118,9 @@ func (s *Server) setSyslogConf(w http.ResponseWriter, r *http.Request) {
 	if s.Syslog != nil {
 		s.Syslog.Configure(SyslogForward(saved))
 	}
+	if saved.Enabled {
+		logs.Notify("remote syslog set") // a line through the system logger: it reaches the host if all works
+	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
 

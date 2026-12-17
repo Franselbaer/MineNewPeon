@@ -146,3 +146,19 @@ func ReadKmsg(ctx context.Context, path string, l *Log, skipHistory bool) error 
 	}()
 	return nil
 }
+
+// DevLog is the socket of the system logger.
+var DevLog = "/dev/log"
+
+// Notify sends one line to the system logger (daemon.info). The line takes the way of every other system message:
+// syslogd, the listener of the daemon, system.log and the remote syslog host. So it shows that this way works, also on a
+// device where no other program writes to the system log. It is best effort: without a system logger nothing happens.
+func Notify(msg string) {
+	c, err := net.DialTimeout("unixgram", DevLog, time.Second)
+	if err != nil {
+		return
+	}
+	defer c.Close()
+	_ = c.SetWriteDeadline(time.Now().Add(time.Second))
+	_, _ = fmt.Fprintf(c, "<30>minenewpeon: %s", strings.NewReplacer("\n", " ", "\r", " ").Replace(msg))
+}

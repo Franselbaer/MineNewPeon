@@ -327,6 +327,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	startSystemLogs(ctx, logSet)
+	logs.Notify("minenewpeon " + version + " started") // proves the way syslogd -> daemon -> system.log -> remote syslog
 	blocks := found.Load(filepath.Join(cfg.StateDir, "blocks.json"))
 	go sample(ctx, rt, st, statsFile, blocks)
 

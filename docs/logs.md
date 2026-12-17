@@ -45,6 +45,10 @@ and miner and proxy keep their last 300 lines in memory only, as before.
   of the daemon it continues at the end, so nothing is written twice. The Diagnostics page shows the kernel part from `dmesg`,
   which has the whole ring buffer.
 
+The daemon also writes one line to the system logger when it starts (`minenewpeon vX started`) and when the remote syslog
+setting is saved. The line takes the same way as every other system message, so a `system.log` that stays empty
+(nothing else writes to the system logger on this device) still shows that the way works.
+
 ## Remote syslog
 
 Under **Settings > Remote syslog** the logs can be copied to a syslog host in the network (a Linux machine with rsyslog, a NAS,
