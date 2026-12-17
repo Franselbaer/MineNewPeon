@@ -1,5 +1,7 @@
 # MineNewPeon
 
+<p align="center"><a href="docs/snap.png"><img src="docs/snap.png" width="560" alt="The status page of the web interface: hashrate, temperature, best share and the charts of the last hour, day, week, month and year"></a></p>
+
 A rebuild of [MinePeon](https://mineforeman.com/minepeon/) (Neil Fincham, GPLv3, discontinued in 2014): a small Linux image
 for the Raspberry Pi that starts a miner automatically and has a simple web interface to control and monitor it. It is
 meant for hobby hardware (USB ASIC and FPGA sticks), not as a profit project.
@@ -9,8 +11,6 @@ itself from the web interface as a whole system (A/B boot: the new system is wri
 kept only if it comes up; otherwise the device returns to the previous one) and keeps its settings across updates. The
 daemon is tested against a real BFGMiner in the pipeline, and the image is boot-tested in an emulator. How to install it: see
 the [installation guide](docs/install.md).
-
-![The status page of the web interface: hashrate, temperature, best share and the charts of the last hour, day, week, month and year](docs/snap.png)
 
 ## Quick start
 
