@@ -472,6 +472,8 @@ func (f *fakeSyslog) Status() logs.ForwardStatus     { return f.st }
 
 func TestSyslogSettings(t *testing.T) {
 	s, _, h, token := apiSetup(t)
+	defer func(old string) { logs.DevLog = old }(logs.DevLog)
+	logs.DevLog = filepath.Join(t.TempDir(), "none") // saving the setting writes a line to the system logger: not the one of this machine
 	fake := &fakeSyslog{}
 	s.Syslog = fake
 	get := func() syslogOut {
