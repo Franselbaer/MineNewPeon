@@ -11,7 +11,7 @@ import (
 
 func newTestForwarder(t *testing.T) *Forwarder {
 	t.Helper()
-	f := NewForwarder("pi")
+	f := NewForwarder()
 	t.Cleanup(f.Close)
 	return f
 }
@@ -45,12 +45,12 @@ func TestForwardUDPFormat(t *testing.T) {
 	f.Configure(cfg)
 	f.Send("miner", -1, " [2026-12-17 06:00:01] Pool 0 alive")
 	got := readDatagram(t, pc)
-	want := "<142>1 2026-12-17T06:00:01.250Z pi bfgminer - - -  [2026-12-17 06:00:01] Pool 0 alive"
+	want := "<142>1 2026-12-17T06:00:01.250Z 127.0.0.1 bfgminer - - -  [2026-12-17 06:00:01] Pool 0 alive"
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 	f.Send("system", 30, "Dec 17 06:00:02 udevd[1]: x")
-	if got := readDatagram(t, pc); !strings.HasPrefix(got, "<30>1 ") || !strings.Contains(got, " pi system - - - Dec 17 06:00:02 udevd[1]: x") {
+	if got := readDatagram(t, pc); !strings.HasPrefix(got, "<30>1 ") || !strings.Contains(got, " 127.0.0.1 system - - - Dec 17 06:00:02 udevd[1]: x") {
 		t.Errorf("a line with its own priority: %q", got)
 	}
 	deadline := time.Now().Add(5 * time.Second) // the count is updated just after the write
@@ -262,5 +262,25 @@ func TestRedact(t *testing.T) {
 	}
 	if RedactLine("fine") != "fine" {
 		t.Error("a line without a secret word changed")
+	}
+}
+
+// The sender is the name from the setting, else the address of this device on the way to the host.
+func TestForwardSenderNameIsTheNameOrTheAddress(t *testing.T) {
+	pc, cfg := udpTarget(t)
+	f := newTestForwarder(t)
+	f.Configure(cfg)
+	f.Send("miner", -1, "one")
+	if got := readDatagram(t, pc); !strings.Contains(got, "Z 127.0.0.1 bfgminer ") {
+		t.Errorf("without a name: %q", got)
+	}
+	cfg.Name = " pi-keller "
+	f.Configure(cfg)
+	f.Send("miner", -1, "two")
+	if got := readDatagram(t, pc); !strings.Contains(got, "Z pi-keller bfgminer ") {
+		t.Errorf("with a name: %q", got)
+	}
+	if senderName("", nil) != "-" {
+		t.Error("no connection and no name: the NILVALUE")
 	}
 }

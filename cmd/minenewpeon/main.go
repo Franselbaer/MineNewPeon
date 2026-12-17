@@ -264,8 +264,7 @@ func main() {
 		println(version)
 		return
 	}
-	host, _ := os.Hostname()
-	syslogFw := logs.NewForwarder(host)
+	syslogFw := logs.NewForwarder()
 	defer syslogFw.Close()
 	logSet := startLogs(logs.Dir, syslogFw)
 	store, err := config.Load(*confPath)
