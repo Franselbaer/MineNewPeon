@@ -44,7 +44,8 @@ const (
 	baseName = "minenewpeon-base"
 )
 
-var tagRe = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
+// tagRe matches a release tag: vX.Y.Z, or a pre-release vX.Y.Z-beta.N or vX.Y.Z-rc.N.
+var tagRe = regexp.MustCompile(`^v([0-9]+)\.([0-9]+)\.([0-9]+)(?:-(beta|rc)\.([0-9]+))?$`)
 
 type Asset struct {
 	Name string `json:"name"`
@@ -133,6 +134,8 @@ type Info struct {
 	// Versions are the last releases (newest first) that can be installed on this device, including the
 	// installed one. Older entries allow going back.
 	Versions []Version `json:"versions"`
+	// Beta tells whether beta and rc releases are offered (setting of the device).
+	Beta bool `json:"beta"`
 	// Base is the base generation of this device (marker file on the boot partition, 1 if there is none).
 	Base int `json:"base"`
 	// Breaking are the notes of the newest installable release that the user must acknowledge.
@@ -154,8 +157,11 @@ type NewImage struct {
 
 // Version is one installable release.
 type Version struct {
-	Tag      string   `json:"tag"`
-	Current  bool     `json:"current"`
+	Tag     string `json:"tag"`
+	Current bool   `json:"current"`
+	// Pre: beta or release candidate. Older: lower than the running version (going back).
+	Pre      bool     `json:"pre,omitempty"`
+	Older    bool     `json:"older,omitempty"`
 	Notes    string   `json:"notes"`
 	Breaking []string `json:"breaking,omitempty"`
 }
@@ -188,9 +194,15 @@ type Manager struct {
 	// unauthenticated GitHub limit (60 requests per hour and address). Zero: no cache.
 	CacheTTL time.Duration
 
-	cmu      sync.Mutex
-	cached   []Release
-	cachedAt time.Time
+	// Beta tells whether beta and rc releases are offered (nil: no). It is read on every query, so a change
+	// takes effect at once.
+	Beta func() bool
+
+	cmu   sync.Mutex
+	cache [2]struct { // index 0: without, 1: with beta and rc releases
+		rels []Release
+		at   time.Time
+	}
 
 	mu  sync.Mutex // serialises Install
 	smu sync.Mutex
@@ -236,35 +248,64 @@ func (m *Manager) Busy() bool {
 	return false
 }
 
-// parseTag splits "v1.2.3" into numbers.
-func parseTag(t string) ([3]int, bool) {
-	var v [3]int
-	if !tagRe.MatchString(t) {
+// tagVersion is a parsed release tag. Rank orders the stages of one version: beta (1), rc (2), final (3).
+type tagVersion struct {
+	num  [3]int
+	rank int
+	pre  int // number of the beta or rc
+}
+
+// parseTag splits "v1.2.3" or "v1.2.3-beta.4" into its parts.
+func parseTag(t string) (tagVersion, bool) {
+	var v tagVersion
+	m := tagRe.FindStringSubmatch(t)
+	if m == nil {
 		return v, false
 	}
-	for i, p := range strings.Split(t[1:], ".") {
-		n, err := strconv.Atoi(p)
+	for i := 0; i < 3; i++ {
+		n, err := strconv.Atoi(m[i+1])
 		if err != nil {
 			return v, false
 		}
-		v[i] = n
+		v.num[i] = n
+	}
+	v.rank = 3
+	if m[4] != "" {
+		n, err := strconv.Atoi(m[5])
+		if err != nil {
+			return v, false
+		}
+		v.rank, v.pre = 1, n
+		if m[4] == "rc" {
+			v.rank = 2
+		}
 	}
 	return v, true
 }
 
-// Newer tells whether a is a higher version than b. Invalid names are never newer.
+// IsPre tells whether the tag is a beta or release candidate (vX.Y.Z-beta.N, vX.Y.Z-rc.N).
+func IsPre(tag string) bool {
+	v, ok := parseTag(tag)
+	return ok && v.rank < 3
+}
+
+// Newer tells whether a is a higher version than b. Invalid names are never newer. Before the final release the
+// order is beta, then rc: v0.2.0-beta.2 < v0.2.0-rc.1 < v0.2.0.
 func Newer(a, b string) bool {
 	x, ok1 := parseTag(a)
 	y, ok2 := parseTag(b)
 	if !ok1 || !ok2 {
 		return false
 	}
-	for i := range x {
-		if x[i] != y[i] {
-			return x[i] > y[i]
+	for i := range x.num {
+		if x.num[i] != y.num[i] {
+			return x.num[i] > y.num[i]
 		}
 	}
-	return false
+	if x.rank != y.rank {
+		return x.rank > y.rank
+	}
+	return x.pre > y.pre
 }
 
 func (m *Manager) assetName(tag string) string {
@@ -339,22 +380,27 @@ func (m *Manager) bootReady() (bool, string) {
 }
 
 // releases returns the installable releases for this architecture, newest first. A release is installable if it has
-// the package and the checksum list. Drafts and pre-releases are skipped.
+// the package and the checksum list. Drafts are skipped; beta and rc releases only with the beta setting.
 func (m *Manager) releases(ctx context.Context) ([]Release, error) {
+	beta := m.Beta != nil && m.Beta()
+	i := 0
+	if beta {
+		i = 1
+	}
 	m.cmu.Lock()
 	defer m.cmu.Unlock()
-	if m.CacheTTL > 0 && m.cached != nil && time.Since(m.cachedAt) < m.CacheTTL {
-		return m.cached, nil
+	if c := &m.cache[i]; m.CacheTTL > 0 && c.rels != nil && time.Since(c.at) < m.CacheTTL {
+		return c.rels, nil
 	}
-	out, err := m.fetchReleases(ctx)
+	out, err := m.fetchReleases(ctx, beta)
 	if err == nil && m.CacheTTL > 0 {
-		m.cached, m.cachedAt = out, time.Now()
+		m.cache[i].rels, m.cache[i].at = out, time.Now()
 	}
 	return out, err
 }
 
-func (m *Manager) fetchReleases(ctx context.Context) ([]Release, error) {
-	b, err := m.fetcher().ReadAll(ctx, fmt.Sprintf("%s/repos/%s/releases?per_page=10", strings.TrimRight(m.APIBase, "/"), m.Repo), 4<<20)
+func (m *Manager) fetchReleases(ctx context.Context, beta bool) ([]Release, error) {
+	b, err := m.fetcher().ReadAll(ctx, fmt.Sprintf("%s/repos/%s/releases?per_page=30", strings.TrimRight(m.APIBase, "/"), m.Repo), 4<<20)
 	if err != nil {
 		return nil, err
 	}
@@ -364,7 +410,11 @@ func (m *Manager) fetchReleases(ctx context.Context) ([]Release, error) {
 	}
 	var out []Release
 	for _, r := range rel {
-		if r.Draft || r.Prerelease || !tagRe.MatchString(r.Tag) {
+		if r.Draft || !tagRe.MatchString(r.Tag) {
+			continue
+		}
+		// A pre-release is a tag with a beta or rc suffix. A final tag that GitHub marks as pre-release stays hidden.
+		if IsPre(r.Tag) && !beta || !IsPre(r.Tag) && r.Prerelease {
 			continue
 		}
 		// A release is listed if it holds the update package, or an info file (image-only releases, which
@@ -422,7 +472,7 @@ func findAsset(r Release, name string) *Asset {
 // Check asks for the newest version.
 func (m *Manager) Check(ctx context.Context) (Info, error) {
 	ok, why := m.supported()
-	info := Info{Current: m.Current, Supported: ok, Reason: why, SigEnforced: len(m.Keys) > 0 && m.RequireSig}
+	info := Info{Current: m.Current, Supported: ok, Reason: why, SigEnforced: len(m.Keys) > 0 && m.RequireSig, Beta: m.Beta != nil && m.Beta()}
 	if !ok {
 		return info, nil
 	}
@@ -456,7 +506,7 @@ func (m *Manager) Check(ctx context.Context) (Info, error) {
 		if i >= keepVersions {
 			break
 		}
-		v := Version{Tag: x.Tag, Current: x.Tag == m.Current, Notes: shorten(x.Body)}
+		v := Version{Tag: x.Tag, Current: x.Tag == m.Current, Pre: IsPre(x.Tag), Older: Newer(m.Current, x.Tag), Notes: shorten(x.Body)}
 		if x.Meta != nil {
 			v.Breaking = x.Meta.Breaking
 		}

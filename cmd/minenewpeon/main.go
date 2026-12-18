@@ -344,6 +344,7 @@ func main() {
 		Remount: func(rw bool) error { return system.RemountBoot(boot, rw) },
 		Restart: func() error { return system.Power("reboot") },
 	}
+	upd.Beta = func() bool { return store.Get().UpdateBeta }
 	if !strings.HasPrefix(installer.PackageArch(goruntime.GOARCH), "alpine-") {
 		upd.Arch = "" // only the Alpine image knows this update path
 	} else {

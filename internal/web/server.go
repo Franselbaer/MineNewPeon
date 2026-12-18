@@ -123,6 +123,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/diag/pools", s.diagPools)
 	mux.HandleFunc("GET /api/update", s.updateInfo)
 	mux.HandleFunc("POST /api/update/install", s.updateInstall)
+	mux.HandleFunc("POST /api/update/beta", s.updateBeta)
 	mux.HandleFunc("GET /api/apiconf", s.apiConf)
 	mux.HandleFunc("POST /api/apiconf", s.setAPIConf)
 	mux.HandleFunc("POST /api/apitoken", s.createAPIToken)
@@ -481,6 +482,26 @@ func (s *Server) updateInfo(w http.ResponseWriter, r *http.Request) {
 		out.Err = err.Error()
 	}
 	writeJSON(w, out)
+}
+
+// updateBeta switches the offer of beta and rc releases on or off. The release list is queried again at once.
+func (s *Server) updateBeta(w http.ResponseWriter, r *http.Request) {
+	if s.Update == nil {
+		http.Error(w, "Update is not active", http.StatusNotFound)
+		return
+	}
+	var in struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in); err != nil {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	if err := s.Cfg.Update(func(c *config.Config) { c.UpdateBeta = in.Enabled }); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
 }
 
 // updateInstall starts the update in the background. Progress is available at GET /api/update.

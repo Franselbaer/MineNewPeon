@@ -48,6 +48,7 @@ type fixture struct {
 	noSig    bool               // release without a signature file
 	slot     []byte             // boot set offered by the release (nil: none)
 	slotSum  string             // reported checksum of the boot set (empty: the right one)
+	pre      string             // tag of a beta or rc release the server lists as well (empty: none)
 	srv      *httptest.Server
 	boot     string
 	m        *Manager
@@ -70,7 +71,14 @@ func newFixture(t *testing.T, tag, current string, pkg []byte, sum string) *fixt
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	mux.HandleFunc("/repos/x/y/releases", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode([]Release{
+		var pre []Release
+		if f.pre != "" {
+			pre = []Release{{Tag: f.pre, Prerelease: true, Assets: []Asset{
+				{Name: "minenewpeon-" + f.pre + "-alpine-armv6.apkovl.tar.gz", URL: f.srv.URL + "/pkg"},
+				{Name: "SHA256SUMS-alpine-armv6", URL: f.srv.URL + "/sum"},
+			}}}
+		}
+		json.NewEncoder(w).Encode(append(pre, []Release{
 			{Tag: "v0.0.1", Assets: []Asset{}},
 			{Tag: tag, Body: "Notes", Assets: append([]Asset{
 				{Name: name, URL: f.srv.URL + "/pkg"},
@@ -78,7 +86,7 @@ func newFixture(t *testing.T, tag, current string, pkg []byte, sum string) *fixt
 				{Name: "SHA256SUMS-alpine-armv6.sig", URL: f.srv.URL + "/sig"},
 			}[:map[bool]int{true: 2, false: 3}[f.noSig]], f.slotAssets(tag)...)},
 			{Tag: "v9.9.9", Prerelease: true, Assets: []Asset{{Name: "minenewpeon-v9.9.9-alpine-armv6.apkovl.tar.gz", URL: f.srv.URL + "/pkg"}}},
-		})
+		}...))
 	})
 	mux.HandleFunc("/pkg", func(w http.ResponseWriter, r *http.Request) { w.Write(pkg) })
 	sums := func() []byte {
@@ -132,7 +140,11 @@ func TestNewer(t *testing.T) {
 		a, b string
 		want bool
 	}{{"v0.1.6", "v0.1.5", true}, {"v0.2.0", "v0.1.9", true}, {"v1.0.0", "v0.9.9", true}, {"v0.1.5", "v0.1.5", false},
-		{"v0.1.4", "v0.1.5", false}, {"v0.1.10", "v0.1.9", true}, {"dev", "v0.1.0", false}, {"v0.1.1", "dev", false}, {"v0.1.1-rc1", "v0.1.0", false}}
+		{"v0.1.4", "v0.1.5", false}, {"v0.1.10", "v0.1.9", true}, {"dev", "v0.1.0", false}, {"v0.1.1", "dev", false}, {"v0.1.1-rc1", "v0.1.0", false},
+		// beta < rc < final of the same version; a pre-release of a higher version is newer than a lower final
+		{"v0.2.0-beta.1", "v0.1.9", true}, {"v0.2.0-beta.2", "v0.2.0-beta.1", true}, {"v0.2.0-beta.10", "v0.2.0-beta.9", true},
+		{"v0.2.0-rc.1", "v0.2.0-beta.9", true}, {"v0.2.0", "v0.2.0-rc.1", true}, {"v0.2.0-rc.1", "v0.2.0", false},
+		{"v0.2.0-beta.1", "v0.2.0", false}, {"v0.2.0-beta.1", "v0.2.0-beta.1", false}, {"v0.2.0-alpha.1", "v0.1.0", false}}
 	for _, c := range cases {
 		if Newer(c.a, c.b) != c.want {
 			t.Errorf("Newer(%s,%s) != %v", c.a, c.b, c.want)
@@ -584,5 +596,41 @@ func TestNoSlotUpdateDuringTrial(t *testing.T) {
 	}
 	if fs.cleared || fs.got != nil || fs.trial != "" {
 		t.Fatalf("the way back was touched: cleared %v, written %v, trial %q", fs.cleared, fs.got != nil, fs.trial)
+	}
+}
+
+// Beta and rc releases are listed only with the beta setting, and sort before the final release of their version.
+func TestBetaOffer(t *testing.T) {
+	f := newFixture(t, "v0.2.0", "v0.1.6", apkovl(t, goodFiles...), "")
+	f.pre = "v0.3.0-beta.1"
+	info, err := f.m.Check(context.Background())
+	if err != nil || info.Beta || info.Latest != "v0.2.0" {
+		t.Fatalf("without beta: %+v %v", info, err)
+	}
+	for _, v := range info.Versions {
+		if v.Pre {
+			t.Fatalf("beta listed without the setting: %+v", info.Versions)
+		}
+	}
+	on := true
+	f.m.Beta = func() bool { return on }
+	info, err = f.m.Check(context.Background())
+	if err != nil || !info.Beta || info.Latest != "v0.3.0-beta.1" || !info.Available {
+		t.Fatalf("with beta: %+v %v", info, err)
+	}
+	if len(info.Versions) < 2 || !info.Versions[0].Pre || info.Versions[0].Older || info.Versions[1].Pre {
+		t.Fatalf("versions: %+v", info.Versions)
+	}
+	on = false
+	if info, _ = f.m.Check(context.Background()); info.Latest != "v0.2.0" {
+		t.Fatalf("switching beta off must hide it again: %+v", info)
+	}
+}
+
+func TestIsPre(t *testing.T) {
+	for tag, want := range map[string]bool{"v1.2.3": false, "v1.2.3-beta.1": true, "v1.2.3-rc.12": true, "v1.2.3-rc1": false, "dev": false} {
+		if IsPre(tag) != want {
+			t.Errorf("IsPre(%s) != %v", tag, want)
+		}
 	}
 }
