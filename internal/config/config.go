@@ -115,6 +115,8 @@ type Config struct {
 	API API `json:"api"`
 	// Syslog is the remote syslog host (off by default).
 	Syslog Syslog `json:"syslog"`
+	// UpdateBeta offers beta and rc releases in the software update (off by default).
+	UpdateBeta bool `json:"update_beta"`
 }
 
 // Store protects the configuration against concurrent access and saves it atomically.

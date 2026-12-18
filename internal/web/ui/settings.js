@@ -99,11 +99,11 @@ async function checkUpdate() {
     if (!r.ok) { $('#u').hidden = true; return; }
     const u = await r.json();
     const info = $('#uinfo'), btn = $('#ubtn');
-    btn.hidden = true; $('#unotes').hidden = true; $('#ubreak').hidden = true; renderVersions(u); renderNewImage(u); renderSlot(u);
+    btn.hidden = true; $('#unotes').hidden = true; $('#ubreak').hidden = true; renderBeta(u); renderVersions(u); renderNewImage(u); renderSlot(u);
     if (!u.supported) { info.textContent = 'Version ' + u.current + '. ' + (u.reason || 'Updates are not available here.'); return; }
     if (u.error) { info.textContent = 'Version ' + u.current + '. Could not check for updates: ' + u.error; return; }
     if (!u.available) { info.textContent = 'Version ' + u.current + '. You are up to date.'; return; }
-    info.textContent = 'Version ' + u.current + ' is installed. ' + u.latest + ' is available. Your settings, password and pools stay.' + (u.sig_enforced ? '' : ' Note: this update cannot be checked against a signature yet, only against its checksum.');
+    info.textContent = 'Version ' + u.current + ' is installed. ' + u.latest + (isPre(u.latest) ? ' (beta, for testing)' : '') + ' is available. Your settings, password and pools stay.' + (u.sig_enforced ? '' : ' Note: this update cannot be checked against a signature yet, only against its checksum.');
     if (u.notes) { $('#unotes').textContent = u.notes; $('#unotes').hidden = false; }
     const breaking = u.breaking || [];
     fillList($('#ubreaklist'), breaking); $('#ubreak').hidden = breaking.length === 0; $('#uack').checked = false;
@@ -114,6 +114,20 @@ async function checkUpdate() {
       startUpdate(u.latest, true, breaking.length > 0);
     };
   } catch (e) { $('#uinfo').textContent = 'Could not check for updates: ' + e; }
+}
+const isPre = t => /-(beta|rc)\.\d+$/.test(t);
+// The beta switch: saves the setting on the device and asks for the releases again.
+function renderBeta(u) {
+  const c = $('#ubeta');
+  c.checked = !!u.beta; $('#ubetanote').hidden = !u.beta;
+  c.onchange = async () => {
+    c.disabled = true; $('#ubetamsg').textContent = '';
+    try {
+      const r = await fetch('/api/update/beta', { method: 'POST', body: JSON.stringify({ enabled: c.checked }) });
+      if (!r.ok) throw new Error(await r.text());
+    } catch (e) { $('#ubetamsg').textContent = 'Could not save: ' + e.message; c.checked = !c.checked; c.disabled = false; return; }
+    c.disabled = false; $('#uinfo').textContent = 'Checking...'; checkUpdate();
+  };
 }
 // A/B boot: which slot runs and what the last slot switch did.
 function renderSlot(u) {
@@ -149,13 +163,11 @@ function renderVersions(u) {
   // the version offered by the main button is not listed a second time
   const others = (u.versions || []).filter(v => !v.current && !(u.available && v.tag === u.latest));
   $('#uvers').hidden = !u.supported || others.length === 0;
-  const num = t => t.slice(1).split('.').map(Number);
-  const older = t => { const a = num(t), b = num(u.current); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
   others.forEach(v => {
     const li = document.createElement('li'), b = document.createElement('button');
-    const back = older(v.tag), br = v.breaking || [];
+    const back = !!v.older, br = v.breaking || [];
     if (br.length) { const n = document.createElement('div'); n.textContent = v.tag + ' has breaking changes: ' + br.join(' / '); li.appendChild(n); }
-    b.type = 'button'; b.textContent = (back ? 'Go back to ' : 'Install ') + v.tag;
+    b.type = 'button'; b.textContent = (back ? 'Go back to ' : 'Install ') + v.tag + (v.pre ? ' (beta)' : '');
     b.onclick = () => {
       if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Click again: ' + (back ? 'go back to ' : 'install ') + v.tag + ' and restart'; return; }
       startUpdate(v.tag, true, br.length > 0);
